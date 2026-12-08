@@ -36,10 +36,10 @@ Flow reader, grammar, target dictionary, signatures
 | `isSecretPath` | function | `export function isSecretPath(data: ProjectData, path: string): boolean` | Whether a dotted path was declared secret, or sits under one that was. |
 | `isStoryBlock` | function | `export function isStoryBlock(block: FlowBlock): block is StoryBlock` |  |
 | `ListBlock` | interface | `export interface ListBlock` | A `compose:` or `test:`/`run:` block: a name and an ordered list of names. |
-| `META_KEYS` | variable | `META_KEYS = [` | The keys REQ-LANG-2 allows, and nothing else. |
+| `META_KEYS` | variable | `META_KEYS = [` | The keys the requirement allows, and nothing else. |
 | `normaliseWords` | function | `export function normaliseWords(text: string): string` | Lower-cased, whitespace collapsed. |
 | `parseMeta` | function | `export function parseMeta(raw: string, where: Where): { meta: StoryMeta; diagnostics: Diagnostic[] }` | Parse the metadata inside a header's parentheses. |
-| `parseOnFailure` | function | `export function parseOnFailure(` | `stop` \| `continue` \| `compensate:<story>` (REQ-AUTO-4). |
+| `parseOnFailure` | function | `export function parseOnFailure(` | `stop` \| `continue` \| `compensate:<story>`. |
 | `parseTargets` | function | `export function parseTargets(` | Read a `targets.yaml` body. |
 | `phraseKey` | function | `export function phraseKey(phrase: string): string` | The form two phrases are compared by when deciding they name the same thing. |
 | `Project` | interface | `export interface Project` |  |
@@ -57,7 +57,7 @@ Flow reader, grammar, target dictionary, signatures
 | `TargetDeclaration` | typealias | `export type TargetDeclaration ` | What `targets.yaml` may say about one element. |
 | `TargetDictionary` | class | `export class TargetDictionary` |  |
 | `TargetResolution` | interface | `export interface TargetResolution` |  |
-| `TargetScope` | typealias | `export type TargetScope = "page" \| "dialog" \| "frame" \| "desktop" \| "window";` | Where an element lives, when it is not on the page itself (LLD §3.2). |
+| `TargetScope` | typealias | `export type TargetScope = "page" \| "dialog" \| "frame" \| "desktop" \| "window";` | Where an element lives, when it is not on the page itself. |
 | `TargetStatus` | typealias | `export type TargetStatus = "bound" \| "unbound" \| "ambiguous";` |  |
 | `Verb` | interface | `export interface Verb` |  |
 | `VerbMatch` | interface | `export interface VerbMatch` |  |

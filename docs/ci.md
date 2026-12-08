@@ -1,28 +1,28 @@
 # Continuous integration, and the two desktop gates
 
-Status: T12.4, revised for Draft 2.18 · For the repository owner
+For the repository owner
 
 The repository lives at `github.com/SvatahLabs/Yam` and GitHub Actions is the
 only CI. `.github/workflows/ci.yml` runs on every push and pull request;
 `.github/workflows/release.yml` runs on a tag or a manual dispatch and is the
-only place a publish can happen (`scripts/publish.mjs`, T8.5).
+only place a publish can happen (`scripts/publish.mjs`).
 
 ## 1. What runs on GitHub's hosted runners, today
 
 | Job | Runner | What it proves |
 |---|---|---|
-| `workspace` | ubuntu, macOS, Windows | the six-command contract, the licence check, compatibility, privacy mode, the examples (REQ-NFR-7) |
-| `quick-start` | ubuntu | the ten-minute quick start, timed, and the committed bindings reproduce (REQ-PKG-2) |
-| `runtime-conformance` | ubuntu with a JDK | the Java runtime writes the published schemas and agrees with the fixture (REQ-STD-3) |
-| `clients-smoke` | ubuntu with a JDK and a Python | the generated clients have not drifted and drive a live service (REQ-SDK-1, 2) |
-| `app-installers` | ubuntu, macOS, Windows | the app packages on all three and the packaged app opens a project (REQ-ADE-6) |
-| `desktop-conformance` (windows, uia) | Windows | the Windows UI Automation gate (REQ-ADP-6) |
-| `desktop-conformance` (macos, ax) | macOS | the macOS Accessibility gate (REQ-ADP-7) |
+| `workspace` | ubuntu, macOS, Windows | the six-command contract, the licence check, compatibility, privacy mode, the examples |
+| `quick-start` | ubuntu | the ten-minute quick start, timed, and the committed bindings reproduce |
+| `runtime-conformance` | ubuntu with a JDK | the Java runtime writes the published schemas and agrees with the fixture |
+| `clients-smoke` | ubuntu with a JDK and a Python | the generated clients have not drifted and drive a live service |
+| `app-installers` | ubuntu, macOS, Windows | the app packages on all three and the packaged app opens a project |
+| `desktop-conformance` (windows, uia) | Windows | the Windows UI Automation gate |
+| `desktop-conformance` (macos, ax) | macOS | the macOS Accessibility gate |
 | `yam-on-yam` | macOS | Yam drives the packaged Yam through the command line and MCP. Its command-line pass over the accessibility tree is a script, which may drive Yam only after a person names Yam for scripts on the broker the suite uses — it runs on a broker of its own, never the person's (`export YAM_BROKER_STATE_DIR=…`, then `yam access grant app.drive Yam --agent unattributed --until 30m` and the suite, both with it); without that it is reported `blocked`, as it is in CI, where nobody can |
 | `registry-mcp` | ubuntu, **nightly** and on dispatch | the published `@svatah/yam-mcp` from npm, in an empty directory: the README's browser install, `surface doctor`, and one page connected and read over the protocol |
-| `self-parity` | macOS, **nightly** and on dispatch | Yam verifies Yam: every check in `evals/self/checks.yaml` run through Yam and through an external oracle, passing only at 100 percent agreement (REQ-SELF-2). Green since 2026-09-21; nightly while it costs 26 minutes a run |
-| `desktop-conformance-linux` | ubuntu | the Linux AT-SPI gate (SF-23), against the packaged app on a virtual display. Blocking since Draft 2.29; what it measured is in the [support matrix](reference/generated/support-matrix.md) |
-| `appium-emulator` | ubuntu with an Android emulator, **nightly** and on dispatch | Android Chrome replays the Appium adapter's conformance subset against the sample application (REQ-ADP-5). Green since 2026-09-21 |
+| `self-parity` | macOS, **nightly** and on dispatch | Yam verifies Yam: every check in `evals/self/checks.yaml` run through Yam and through an external oracle, passing only at 100 percent agreement. Green since 2026-09-21; nightly while it costs 26 minutes a run |
+| `desktop-conformance-linux` | ubuntu | the Linux AT-SPI gate, against the packaged app on a virtual display. Blocking; what it measured is in the [support matrix](reference/generated/support-matrix.md) |
+| `appium-emulator` | ubuntu with an Android emulator, **nightly** and on dispatch | Android Chrome replays the Appium adapter's conformance subset against the sample application. Green since 2026-09-21 |
 | `grounding-eval` | ubuntu | replays the committed answer cache; never spends |
 | `model-evals` | ubuntu, on the schedule | the grounding and healing numbers against the real gateway, with the repository's `ANTHROPIC_API_KEY` — it skips, saying so, while the repository has none, which is today |
 
@@ -49,7 +49,7 @@ week of nightlies has been green.
 
 Nightly is not advisory: each fails its leg when its gate could not run — exit 2
 from the two adapter gates, a run that compared nothing from `self-parity` —
-exactly as the desktop legs fail on exit 2. §5 says what each needs and how to
+exactly as the desktop legs fail on exit 2. Section 5 says what each needs and how to
 run it by hand.
 
 ## 2. The macOS AX gate, and the runner it would need if hosted macOS stopped granting it
@@ -61,15 +61,15 @@ permission. It can: the scheduled run of 2026-09-16 (run 35051197120) printed
 checks on the same kind of runner.
 
 So `scripts/desktop-conformance.mjs` exiting **2** — "this runner cannot host the
-gate" — fails the leg, as exit 1, "the adapter is not conformant", always has
-(T7.2). It used to pass with a warning, which would have kept the leg green over
+gate" — fails the leg, as exit 1, "the adapter is not conformant", always has.
+It used to pass with a warning, which would have kept the leg green over
 a gate that had stopped running.
 
 The gate launches the app on a throwaway profile, with a broker state and a stop
 registry of its own inside it, and removes all three when it ends; it quits only
 the app it launched. It finds the app by its name, as the accessibility API does,
 so it also exits 2 when a Yam it did not start is already running — on a
-person's Mac that may be their own, and the gate would read it (W2U-40).
+person's Mac that may be their own, and the gate would read it.
 
 If a future hosted image stops granting it, attach one Mac. About twenty minutes:
 
@@ -82,7 +82,7 @@ If a future hosted image stops granting it, attach one Mac. About twenty minutes
    commands GitHub showed to download and configure the runner. Do not use a
    container and do not run it as a launch daemon or over SSH: a process
    outside the user's Aqua session cannot open a window an accessibility client
-   can read (LLD §7.5, P8-F1). To survive a reboot use a launch *agent*
+   can read. To survive a reboot use a launch *agent*
    (`~/Library/LaunchAgents/`), leave the machine logged in, and keep the
    display awake with `caffeinate -disu` in the same session. A locked display
    is not a usable one, and `yam surface doctor --adapter ax` says so.
@@ -109,7 +109,7 @@ If a future hosted image stops granting it, attach one Mac. About twenty minutes
    `macos-latest` to the label set `[self-hosted, macOS, ax-gate]` and the next
    push runs the gate there. `tools/repo-checks/test/ci.test.ts` still requires
    the two legs to have different hosts and to run no test suite beside the
-   gate (T12.1).
+   gate.
 
 ## 3. What each desktop leg publishes
 
@@ -117,7 +117,7 @@ Each desktop leg publishes an artifact:
 
 | Leg | Artifact | What to read first |
 |---|---|---|
-| macOS, ax | `reports/adapter-ax.md` | the **Bridge** line: nodes, wall time, ms per node, and the one-minute load average with the CPU count. A per-node cost without the load beside it is not a number (LLD §7.5). |
+| macOS, ax | `reports/adapter-ax.md` | the **Bridge** line: nodes, wall time, ms per node, and the one-minute load average with the CPU count. A per-node cost without the load beside it is not a number. |
 | Windows, uia | `reports/adapter-uia.md` | the same line, and whether any variant was retried |
 | Linux, atspi (nightly) | `reports/adapter-atspi.md`, what the app printed at each launch, its `app-debug.log`, and the Xvfb and registry logs | on a failure, the launch logs first: nobody has yet seen what this leg prints when it works |
 
@@ -127,7 +127,7 @@ named cannot be compared with anybody's.
 
 ## 4. Status
 
-- Every leg in §1 runs on hosted runners, on every push and on the nightly
+- Every leg in section 1 runs on hosted runners, on every push and on the nightly
   schedule — except `model-evals`, which runs on the schedule and on a manual
   dispatch — and was green at `669430e` and in the scheduled runs after it.
   `self-parity`, `desktop-conformance-linux` and `appium-emulator` were added
@@ -175,8 +175,7 @@ The suite's own build (`pnpm --filter @svatah/yam-desktop package:test`) is
 `apps/desktop/out-test/yam-test-linux-<arch>/yam-test` on Linux, and its
 `chrome-sandbox` takes the same two lines. It is "Yam Test" on screen and in
 Access, but its folder and executable have no space: Chromium starts the sandbox
-helper by a path it splits at spaces, and "Yam Test-linux-arm64" did not start
-(W5-51).
+helper by a path it splits at spaces, and "Yam Test-linux-arm64" did not start.
 
 Without a desktop — a server, a container, or what CI does — make the session
 first, in the shell that will run the two commands above:
@@ -241,7 +240,7 @@ node packages/cli/dist/bin.js eval self --report /tmp/self-parity.md
 
 `seed-app-recents` puts the fixtures project first in **your own** Yam's Recent
 list, and refuses without `--my-profile`: the gate's accessibility side still
-starts the app on your profile (W2-06), and its flows open the first recent
+starts the app on your profile, and its flows open the first recent
 project. The gate's other app, the one its attaching side drives, runs on a
 throwaway profile with a broker of its own.
 
@@ -251,7 +250,7 @@ reports and is for a person, not for CI.
 ### The X11 display suite — its own leg, and by hand
 
 The display driver's suite (computer control, wave 3a) runs in a CI leg of
-its own, `display-conformance-x11` (CA-K08): two Xvfb servers, the suite with
+its own, `display-conformance-x11`: two Xvfb servers, the suite with
 no window manager and under openbox, and scenarios 3 and 13. It places
 windows, moves the pointer and presses keys across a whole X server, so it
 does not run in the workspace

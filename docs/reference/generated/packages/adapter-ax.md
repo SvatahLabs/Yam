@@ -13,46 +13,46 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `accessibilityGranted` | function | `export async function accessibilityGranted(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean \| undefined>` | Whether Accessibility is granted, without showing anything. |
-| `automationIdOf` | function | `export function automationIdOf(node: AxNode): string \| undefined` | The `automationId` candidate's value (LLD §3.3, §7.5). |
-| `AX_ADAPTER_NAME` | variable | `AX_ADAPTER_NAME = "ax"` | The name this adapter is selected by in `yam.config.yaml` (LLD §2.4). |
-| `AX_CAPABILITIES` | variable | `AX_CAPABILITIES: Capabilities ` | What this adapter can do (LLD §2.4). |
-| `AX_SUBROLE_MAP` | variable | `AX_SUBROLE_MAP: Readonly<Record<string, string>> ` | The subroles that mean something different from their role (LLD §7.5). |
-| `AX_SUBROLE_NAME` | variable | `AX_SUBROLE_NAME: Readonly<Record<string, string>> ` | The accessible name a window-chrome control has by virtue of its subrole (P8-F3, LLD §7.5). |
+| `automationIdOf` | function | `export function automationIdOf(node: AxNode): string \| undefined` | The `automationId` candidate's value. |
+| `AX_ADAPTER_NAME` | variable | `AX_ADAPTER_NAME = "ax"` | The name this adapter is selected by in `yam.config.yaml`. |
+| `AX_CAPABILITIES` | variable | `AX_CAPABILITIES: Capabilities ` | What this adapter can do. |
+| `AX_SUBROLE_MAP` | variable | `AX_SUBROLE_MAP: Readonly<Record<string, string>> ` | The subroles that mean something different from their role. |
+| `AX_SUBROLE_NAME` | variable | `AX_SUBROLE_NAME: Readonly<Record<string, string>> ` | The accessible name a window-chrome control has by virtue of its subrole. |
 | `AxAdapterOptions` | interface | `export interface AxAdapterOptions` |  |
 | `AxBridge` | interface | `export interface AxBridge` | What the adapter needs from macOS. |
 | `AxBridgeError` | class | `export class AxBridgeError extends Error` |  |
 | `AxCheckContext` | interface | `export interface AxCheckContext` |  |
 | `AxCommand` | typealias | `export type AxCommand ` | An action the bridge performs on one element, addressed by its path. |
-| `AxHolder` | interface | `export interface AxHolder` | The program macOS holds to its per-program permissions here, as the screen helper answered it (D4, YB-10, RC-2): a program's name, its path where macOS gave one, and whether it is Yam. |
-| `AxIdentity` | interface | `export interface AxIdentity` | Who a running application actually is (native-feedback D4). |
-| `AxNode` | interface | `export interface AxNode` | One accessibility element, flattened (LLD §7.5). |
+| `AxHolder` | interface | `export interface AxHolder` | The program macOS holds to its per-program permissions here, as the screen helper answered it: a program's name, its path where macOS gave one, and whether it is Yam. |
+| `AxIdentity` | interface | `export interface AxIdentity` | Who a running application actually is. |
+| `AxNode` | interface | `export interface AxNode` | One accessibility element, flattened. |
 | `AxPermission` | interface | `export interface AxPermission` |  |
 | `AxPermissionState` | typealias | `export type AxPermissionState ` | Why an accessibility call could not be made. |
-| `AxSession` | interface | `export interface AxSession` | Whether anything in this login session owns a window (Draft 2.12 §7.5, P9-F7). |
-| `AxSnapshotCost` | interface | `export interface AxSnapshotCost` | What one `snapshot()` cost, which Draft 2.8 §7.5 requires the desktop conformance report to publish: "The desktop conformance report records nodes read, wall time, and milliseconds per node." |
+| `AxSession` | interface | `export interface AxSession` | Whether anything in this login session owns a window. |
+| `AxSnapshotCost` | interface | `export interface AxSnapshotCost` | What one `snapshot()` cost, which an earlier draft requires the desktop conformance report to publish: "The desktop conformance report records nodes read, wall time, and milliseconds per node." |
 | `AxSnapshotNode` | interface | `export interface AxSnapshotNode extends SnapshotNode` | A snapshot node, plus what only the walk knows. |
 | `AxSurface` | class | `export class AxSurface implements AgentSurface` |  |
 | `AxWindow` | interface | `export interface AxWindow` | What the bridge was asked to do, and what came back. |
 | `childIndex` | function | `export function childIndex(nodes: readonly AxNode[]): Map<number, number[]>` | The `children` index `controlPathOf` needs, for callers that have only nodes. |
-| `controlPathOf` | function | `export function controlPathOf(` | `Window[Yam]/AXGroup[2]/AXButton[Run]` (LLD §3.3, §7.5). |
+| `controlPathOf` | function | `export function controlPathOf(` | `Window[Yam]/AXGroup[2]/AXButton[Run]`. |
 | `ConvertOptions` | interface | `export interface ConvertOptions` |  |
 | `convertTree` | function | `export function convertTree(nodes: readonly AxNode[], options: ConvertOptions): AxSnapshotNode[]` | Flatten one window's tree into snapshot nodes. |
-| `createAxSurface` | function | `export function createAxSurface(config:` | The factory the registry calls (LLD §2.4). |
+| `createAxSurface` | function | `export function createAxSurface(config:` | The factory the registry calls. |
 | `evaluateAxPredicate` | function | `export function evaluateAxPredicate(` |  |
 | `forgetScreenHelperHolder` | function | `export function forgetScreenHelperHolder(): void` | For a test: ask the screen helper again. |
 | `GrantRunner` | interface | `export interface GrantRunner` | How this module reaches the host; replaced in tests. |
-| `insideDialog` | function | `export function insideDialog(nodes: readonly AxNode[], index: number): boolean` | Whether a node is in a dialog: a window whose subrole is `AXDialog` or `AXSystemDialog`, or a sheet (YB-03). |
+| `insideDialog` | function | `export function insideDialog(nodes: readonly AxNode[], index: number): boolean` | Whether a node is in a dialog: a window whose subrole is `AXDialog` or `AXSystemDialog`, or a sheet. |
 | `insideList` | function | `export function insideList(nodes: readonly AxNode[], index: number): boolean` | Whether this node is inside a list (see `roleOf`). |
 | `insidePopUp` | function | `export function insidePopUp(nodes: readonly AxNode[], index: number): boolean` | Whether this node is inside a pop-up button's menu (see `roleOf`). |
 | `isTextual` | function | `export function isTextual(node: AxNode): boolean` |  |
 | `isYamProgram` | function | `export function isYamProgram(who: ResponsibleProgram): boolean` | Whether a responsible program is Yam itself: the app, or the test build. |
 | `keyChord` | function | `export function keyChord(key: string): { text: string; code?: number; using: string[] }` | A key name → what System Events sends. |
-| `literalValue` | function | `export function literalValue(ref: ValueRef): string` | The literal a `ValueRef` names; an unresolved one is a caller mistake (LLD §8.2). |
+| `literalValue` | function | `export function literalValue(ref: ValueRef): string` | The literal a `ValueRef` names; an unresolved one is a caller mistake. |
 | `LOGIN_WINDOW` | variable | `LOGIN_WINDOW = "loginwindow"` | The process that owns the screen when nobody is at it. |
-| `machineLoad` | function | `export function machineLoad(): { loadAverage1m: number; cpus: number }` | What the machine was doing when a read finished (Draft 2.10 §7.5, P8-F2). |
+| `machineLoad` | function | `export function machineLoad(): { loadAverage1m: number; cpus: number }` | What the machine was doing when a read finished. |
 | `matchNodes` | function | `export function matchNodes(` | Every node the candidate matches, in snapshot order. |
 | `nameFor` | function | `export function nameFor(who: ResponsibleProgram): string` | How to say "add this program" when the program has a name. |
-| `nameOf` | function | `export function nameOf(node: AxNode): string` | The accessible name (REQ-SURF-4). |
+| `nameOf` | function | `export function nameOf(node: AxNode): string` | The accessible name. |
 | `osascriptBridge` | function | `export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge` | The real bridge: `osascript`, System Events, and this machine. |
 | `OsascriptBridgeOptions` | interface | `export interface OsascriptBridgeOptions` |  |
 | `OsascriptLanguage` | typealias | `export type OsascriptLanguage = "JavaScript" \| "AppleScript";` | Which `osascript` dialect a script is written in. |
@@ -65,9 +65,9 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `ResponsibleProgram` | interface | `export interface ResponsibleProgram` | The application a macOS permission would be attached to. |
 | `roleOf` | function | `export function roleOf(` | `AXRole` → an ARIA role, with the subrole consulted first. |
 | `runOsascript` | function | `export async function runOsascript(` | Run one JXA script, with a hard deadline. |
-| `saidBy` | function | `export function saidBy(node:` | The words an element itself puts on the screen (native-feedback D3). |
-| `screenHelperHolder` | function | `export async function screenHelperHolder(platform: NodeJS.Platform = process.platform): Promise<AxHolder \| undefined>` | Who macOS checks for this process's `osascript` children, as the screen helper answers it (D4, YB-10). |
+| `saidBy` | function | `export function saidBy(node:` | The words an element itself puts on the screen. |
+| `screenHelperHolder` | function | `export async function screenHelperHolder(platform: NodeJS.Platform = process.platform): Promise<AxHolder \| undefined>` | Who macOS checks for this process's `osascript` children, as the screen helper answers it. |
 | `screenRecordingGranted` | function | `export async function screenRecordingGranted(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean \| undefined>` | Is Screen Recording granted? |
-| `statesOf` | function | `export function statesOf(node: AxNode): NodeState[]` | The states LLD §2.2 lists, from the attributes macOS exposes. |
-| `synthesise` | function | `export function synthesise(` | The candidate bundle for one element, best first (REQ-REC-3, LLD §3.3). |
+| `statesOf` | function | `export function statesOf(node: AxNode): NodeState[]` | The states the design lists, from the attributes macOS exposes. |
+| `synthesise` | function | `export function synthesise(` | The candidate bundle for one element, best first. |
 | `valueOf` | function | `export function valueOf(node: AxNode): string \| undefined` | The value a `read("value")` and a `value` predicate see. |

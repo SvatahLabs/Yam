@@ -18,19 +18,19 @@ Grounding, record session and report
 | `CaptureOutcome` | interface | `export interface CaptureOutcome` |  |
 | `DEFAULT_MAX_SNAPSHOT_TOKENS` | variable | `DEFAULT_MAX_SNAPSHOT_TOKENS = 8_000` |  |
 | `DEFAULT_MIN_CONFIDENCE` | variable | `DEFAULT_MIN_CONFIDENCE = 0.5` |  |
-| `entryFor` | function | `export async function entryFor(` | A binding entry for an element a *person* chose (T5.7, REQ-ADE-4). |
-| `EnvironmentRefused` | class | `export class EnvironmentRefused extends Error` | Recording against production is refused (REQ-AUTO-7, LLD §11). |
+| `entryFor` | function | `export async function entryFor(` | A binding entry for an element a *person* chose. |
+| `EnvironmentRefused` | class | `export class EnvironmentRefused extends Error` | Recording against production is refused. |
 | `ground` | function | `export async function ground(` |  |
 | `GROUNDING_THRESHOLD` | variable | `GROUNDING_THRESHOLD = 0.95` |  |
 | `GroundingAnswer` | typealias | `export type GroundingAnswer = z.infer<typeof groundingAnswerSchema>;` |  |
 | `groundingAnswerSchema` | variable | `groundingAnswerSchema = z` | The answer shape. |
 | `GroundingCase` | interface | `export interface GroundingCase` |  |
-| `GroundingDecision` | interface | `export interface GroundingDecision` | Everything one grounding decision produced, for the record report (REQ-REC-8). |
+| `GroundingDecision` | interface | `export interface GroundingDecision` | Everything one grounding decision produced, for the record report. |
 | `GroundingEvalOptions` | interface | `export interface GroundingEvalOptions` |  |
 | `GroundingEvalOutcome` | typealias | `export type GroundingEvalOutcome ` |  |
 | `GroundingEvalReport` | interface | `export interface GroundingEvalReport` |  |
 | `GroundingEvalResult` | interface | `export interface GroundingEvalResult` |  |
-| `GroundingProposal` | interface | `export interface GroundingProposal` | What a reviewer is shown for one target (REQ-ADE-4). |
+| `GroundingProposal` | interface | `export interface GroundingProposal` | What a reviewer is shown for one target. |
 | `GroundingQuestionParts` | interface | `export interface GroundingQuestionParts` |  |
 | `GroundingResult` | interface | `export interface GroundingResult` |  |
 | `GroundingTarget` | interface | `export interface GroundingTarget` |  |
@@ -47,17 +47,17 @@ Grounding, record session and report
 | `PruneOptions` | interface | `export interface PruneOptions` |  |
 | `question` | function | `export function question(parts: GroundingQuestionParts): string` | The volatile half: this step, this page. |
 | `record` | function | `export async function record(options: RecordSessionOptions): Promise<RecordReport>` |  |
-| `RecordedStep` | interface | `export interface RecordedStep` | One step of the session, as the report records it (REQ-REC-8). |
-| `recorderBindGrounder` | function | `export function recorderBindGrounder(options: PluginOptions):` | `bind()`'s record mode (LLD §6.5). |
-| `recorderRegrounder` | function | `export function recorderRegrounder(options: PluginOptions):` | The healer's `Regrounder` (LLD §10, REQ-HEAL-1's model half). |
+| `RecordedStep` | interface | `export interface RecordedStep` | One step of the session, as the report records it. |
+| `recorderBindGrounder` | function | `export function recorderBindGrounder(options: PluginOptions):` | `bind()`'s record mode. |
+| `recorderRegrounder` | function | `export function recorderRegrounder(options: PluginOptions):` | The healer's `Regrounder`. |
 | `RecordReport` | interface | `export interface RecordReport` |  |
 | `RecordSessionOptions` | interface | `export interface RecordSessionOptions` |  |
 | `renderCapturedFlow` | function | `export function renderCapturedFlow(outcome: Pick<CaptureOutcome, "story" \| "steps" \| "inputs">, about: { readonly baseUrl?: string; readonly at?: Date }): strin` | The flow file for a captured story. |
 | `renderGroundingEvalMarkdown` | function | `export function renderGroundingEvalMarkdown(report: GroundingEvalReport): string` |  |
 | `renderGroundingEvalSummary` | function | `export function renderGroundingEvalSummary(report: GroundingEvalReport): string` | What `yam eval grounding` prints. |
 | `renderReport` | function | `export function renderReport(report: RecordReport): string` | What `yam record` prints when it finishes. |
-| `reportJson` | function | `export function reportJson(report: RecordReport): string` | The file written beside the bindings (REQ-REC-9). |
-| `ReviewDecision` | typealias | `export type ReviewDecision ` | What the reviewer said (REQ-ADE-4). |
+| `reportJson` | function | `export function reportJson(report: RecordReport): string` | The file written beside the bindings. |
+| `ReviewDecision` | typealias | `export type ReviewDecision ` | What the reviewer said. |
 | `runGroundingEval` | function | `export async function runGroundingEval(` |  |
 | `segmentOf` | function | `export function segmentOf(url: string \| undefined): string` | The page segment of an element id, from where the element was: `/login` → `login`, `/` → `home`. |
 | `storyOrder` | function | `export function storyOrder(plan: Plan, options: RecordSessionOptions): string[]` | The order the run blocks give, narrowed by `--flow` and `--story`. |

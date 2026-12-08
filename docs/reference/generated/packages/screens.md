@@ -12,12 +12,12 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 
 | Export | Kind | Signature | |
 |---|---|---|---|
-| `accessLoaded` | function | `export function accessLoaded(before: AccessState \| undefined, read: AccessState): AccessState` | A load of Access, put in place of what a view had (W3B-80). |
+| `accessLoaded` | function | `export function accessLoaded(before: AccessState \| undefined, read: AccessState): AccessState` | A load of Access, put in place of what a view had. |
 | `AccessRequestRow` | interface | `export interface AccessRequestRow` |  |
 | `AccessState` | interface | `export interface AccessState extends ScreenStateBase` |  |
-| `AccessSwitch` | interface | `export interface AccessSwitch` | One switch on Access (D12). |
+| `AccessSwitch` | interface | `export interface AccessSwitch` | One switch on Access. |
 | `ACT_NOT_SENT` | variable | `ACT_NOT_SENT = "Allowed once, not sent yet"` | What an allowed act that waits is, before why: the person allowed it, and it has not happened. |
-| `Action` | interface | `export interface Action` | One action (LLD §13.7). |
+| `Action` | interface | `export interface Action` | One action. |
 | `ActionArgs` | interface | `export interface ActionArgs extends ScreenParams` | What an action was given: the screen's params, plus whatever the row supplied. |
 | `actionById` | function | `export function actionById(id: string): Action \| undefined` | One action by id, or `undefined`. |
 | `ActionCommandInput` | interface | `export interface ActionCommandInput` | What the inspector's form holds at the moment Copy is pressed. |
@@ -25,27 +25,27 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ActionCommands` | interface | `export interface ActionCommands` |  |
 | `ActionInput` | interface | `export interface ActionInput` | One thing an action must be given before it runs. |
 | `ActionOutcome` | interface | `export interface ActionOutcome` | What an action answered with. |
-| `ACTIONS` | variable | `ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...ACCESS_ACTIONS, ...GO_TO]` | Every action, in palette order: Actions first, then Go to (LLD §13.7). |
+| `ACTIONS` | variable | `ACTIONS: readonly Action[] = [...ACTIONS_ONLY,...ACCESS_ACTIONS,...GO_TO]` | Every action, in palette order: Actions first, then Go to. |
 | `actionsForScreen` | function | `export function actionsForScreen(screen: ScreenId): readonly Action[]` | The actions a screen offers, in registry order. |
-| `ADAPTER_WORDS` | variable | `ADAPTER_WORDS: Readonly<Record<string, string>> ` | Each adapter in words: what "Connect using" offers and a list names (EX-04). |
+| `ADAPTER_WORDS` | variable | `ADAPTER_WORDS: Readonly<Record<string, string>> ` | Each adapter in words: what "Connect using" offers and a list names. |
 | `adapterWords` | function | `export function adapterWords(adapter: string): string` | An adapter's name in words, or a plain fallback for one this build does not know. |
 | `addressLabel` | function | `export function addressLabel(address: string): string` | An address as a label: the host and the path. |
-| `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp", "--profile", "computer"] } as const` | The server command an agent is told to use when the service has not said (SF-07, PK-05, D8). |
-| `agentName` | function | `export function agentName(label: string, others: readonly string[] = []): { readonly name: string; readonly folder?: string }` | An agent's label as a person reads it (EX-04). |
-| `agentResumedSentence` | function | `export function agentResumedSentence(name: string, by?: string, platform?: string): string` | One agent's stop lifted (W5-201): said once, by its name, as its stop was. |
+| `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp", "--profile", "computer"] } as const` | The server command an agent is told to use when the service has not said. |
+| `agentName` | function | `export function agentName(label: string, others: readonly string[] = []): { readonly name: string; readonly folder?: string }` | An agent's label as a person reads it. |
+| `agentResumedSentence` | function | `export function agentResumedSentence(name: string, by?: string, platform?: string): string` | One agent's stop lifted: said once, by its name, as its stop was. |
 | `AgentsState` | interface | `export interface AgentsState extends ScreenStateBase` |  |
-| `agentStoppedSentence` | function | `export function agentStoppedSentence(name: string, stop: { readonly by?: string }, options: StopWordsOptions = {}): string` | One agent stopped, by its name (design §8; W5-201): said as a stop of every agent is, of it. |
+| `agentStoppedSentence` | function | `export function agentStoppedSentence(name: string, stop: { readonly by?: string }, options: StopWordsOptions = {}): string` | One agent stopped, by its name: said as a stop of every agent is, of it. |
 | `agentTestView` | function | `export function agentTestView(value: unknown): AgentTestView \| undefined` | `surface.test-agent`'s value → what the panel says was verified. |
-| `AgentTestView` | interface | `export interface AgentTestView` | What a connection test came to, for the agent panel (T16, SF-07). |
+| `AgentTestView` | interface | `export interface AgentTestView` | What a connection test came to, for the agent panel (T16). |
 | `ago` | function | `export function ago(at: string \| undefined, now: number): string \| undefined` | `"run 22 min ago"`, from an ISO timestamp and the moment now. |
-| `ALLOWED_WAITS` | variable | `ALLOWED_WAITS = "Allowed. It runs once your hands have been off the keyboard and mouse for 3 seconds."` | An act the person has just allowed, waiting out their hand (W5-419; CC-16; the owner, 2026-11-03: "Wait, then run"): the key or click that allowed it is their hand, so it runs once their hands have been off the keyboard and mouse for the grace. |
-| `AllowedAct` | interface | `export interface AllowedAct` | An act the person allowed once that has not been sent (W5-740): what its answer's *Allow once* gave, listed while the act waits (W5-671) — for the person's hands, another program, or its turn. |
-| `allowedActs` | function | `export function allowedActs(state: AccessState \| undefined, now: number = Date.now()): AllowedAct[]` | The acts the person allowed once that wait to be sent, one row an act, in the order they were allowed (W5-740). |
-| `allowedActWhy` | function | `export function allowedActWhy(state: AccessState \| undefined, now: number = Date.now()): string` | Why an allowed act waits, where a view can tell (W5-740): a pause holds every agent's clicks and keys. |
-| `allowedSentence` | function | `export function allowedSentence(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | What Access says while an act the person has just allowed waits out their hand (W5-419; W5-520), in place of the pause's sentence: that it is allowed and runs once their hands have been off for 3 seconds — by the agent's name when one agent waits and the view can name it. |
-| `allowedWaitsNotice` | function | `export function allowedWaitsNotice(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | The notice over Waiting that an allowed act waits for the person's hands (W5-520), where no act's row says it (W5-740): an *Allow once* is said on its row with why, and the notice beside it said it twice. |
+| `ALLOWED_WAITS` | variable | `ALLOWED_WAITS = "Allowed. It runs once your hands have been off the keyboard and mouse for 3 seconds."` | An act the person has just allowed, waiting out their hand (the owner, 2026-11-03: "Wait, then run"): the key or click that allowed it is their hand, so it runs once their hands have been off the keyboard and mouse for the grace. |
+| `AllowedAct` | interface | `export interface AllowedAct` | An act the person allowed once that has not been sent: what its answer's *Allow once* gave, listed while the act waits — for the person's hands, another program, or its turn. |
+| `allowedActs` | function | `export function allowedActs(state: AccessState \| undefined, now: number = Date.now()): AllowedAct[]` | The acts the person allowed once that wait to be sent, one row an act, in the order they were allowed. |
+| `allowedActWhy` | function | `export function allowedActWhy(state: AccessState \| undefined, now: number = Date.now()): string` | Why an allowed act waits, where a view can tell: a pause holds every agent's clicks and keys. |
+| `allowedSentence` | function | `export function allowedSentence(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | What Access says while an act the person has just allowed waits out their hand, in place of the pause's sentence: that it is allowed and runs once their hands have been off for 3 seconds — by the agent's name when one agent waits and the view can name it. |
+| `allowedWaitsNotice` | function | `export function allowedWaitsNotice(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | The notice over Waiting that an allowed act waits for the person's hands, where no act's row says it: an *Allow once* is said on its row with why, and the notice beside it said it twice. |
 | `allowedWaitsSentence` | function | `export function allowedWaitsSentence(name?: string, by?: "another-program"): string` | The same by the agent's name, "Allowed. |
-| `alsoAsked` | function | `export function alsoAsked(asks: ReadonlyArray<{ readonly permission: string }>, preview: readonly string[]): string \| undefined` | Why a batch's request asks for more of an app than it would do (W5-428): a click's request on GNOME also asked to "type and press keys in gedit", and nothing said why. |
+| `alsoAsked` | function | `export function alsoAsked(asks: ReadonlyArray<{ readonly permission: string }>, preview: readonly string[]): string \| undefined` | Why a batch's request asks for more of an app than it would do: a click's request on GNOME also asked to "type and press keys in gedit", and nothing said why. |
 | `Answer` | interface | `export interface Answer` | What answered: the action, and whether it worked. |
 | `ApiRequestResponse` | interface | `export interface ApiRequestResponse` |  |
 | `ApiRequestRow` | interface | `export interface ApiRequestRow` |  |
@@ -53,30 +53,30 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ApiResponseView` | interface | `export interface ApiResponseView` | What `POST /api/request` answered, when one has been sent on this screen. |
 | `ApiState` | interface | `export interface ApiState extends ScreenStateBase` |  |
 | `APP_FIXES` | variable | `APP_FIXES = { retry: "app.retry", reopen: "app.reopen", chooseProject: "app.choose-project" } as const` | The fixes only the app can make, so not in the registry: load the screen again (which starts a broker that is gone), start the service again, and choose another folder. |
-| `applyAccessEvent` | function | `export function applyAccessEvent(state: AccessState, event: ServiceEventLike): AccessState` | Fold one of the broker's access events into the state (design §16.4), as the run screen folds a run's. |
-| `applyEvent` | function | `export function applyEvent(state: RunState, event: ServiceEventLike): RunState` | Fold one event into a run's state (LLD §13.5's stream, §13.7's live screen). |
-| `applyHealEvent` | function | `export function applyHealEvent(state: HealState, event: ServiceEventLike): HealState` | Fold one event into the Heal screen's state (LLD §13.5's stream). |
-| `applyRecordEvent` | function | `export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceEventLike): T` | Fold one event into the Record screen's state (LLD §13.5's stream). |
-| `applySessionEvent` | function | `export function applySessionEvent(state: SessionState, event: ServiceEventLike): SessionState` | An event on Session, folded (W5-331): the record half by `applyRecordEvent`, and the bar's subtitle and status said again from it, so the bar says what the mode row does. |
-| `argsFor` | function | `export function argsFor(action: Action, state: ScreenStateBase, given: ActionArgs, own?: ScreenStateBase): ActionArgs` | What an action is run with: what it is given, and over it what its screen shows (`Action.shown`, W5-374). |
-| `AuditResponse` | interface | `export interface AuditResponse` | One `audit.jsonl` line (LLD §3.4, REQ-AUTO-6). |
+| `applyAccessEvent` | function | `export function applyAccessEvent(state: AccessState, event: ServiceEventLike): AccessState` | Fold one of the broker's access events into the state, as the run screen folds a run's. |
+| `applyEvent` | function | `export function applyEvent(state: RunState, event: ServiceEventLike): RunState` | Fold one event into a run's state. |
+| `applyHealEvent` | function | `export function applyHealEvent(state: HealState, event: ServiceEventLike): HealState` | Fold one event into the Heal screen's state. |
+| `applyRecordEvent` | function | `export function applyRecordEvent<T extends RecordView>(given: T, event: ServiceEventLike): T` | Fold one event into the Record screen's state. |
+| `applySessionEvent` | function | `export function applySessionEvent(state: SessionState, event: ServiceEventLike): SessionState` | An event on Session, folded: the record half by `applyRecordEvent`, and the bar's subtitle and status said again from it, so the bar says what the mode row does. |
+| `argsFor` | function | `export function argsFor(action: Action, state: ScreenStateBase, given: ActionArgs, own?: ScreenStateBase): ActionArgs` | What an action is run with: what it is given, and over it what its screen shows (`Action.shown`). |
+| `AuditResponse` | interface | `export interface AuditResponse` | One `audit.jsonl` line. |
 | `AuditRow` | interface | `export interface AuditRow` |  |
 | `AUTHORING_SCREENS` | variable | `AUTHORING_SCREENS = [` |  |
 | `base64` | function | `export function base64(bytes: Uint8Array): string` | Bytes as base64, without `Buffer` or `btoa`: the model runs in a renderer and in Node. |
-| `BIND_SENTENCE` | variable | `BIND_SENTENCE = "Yam runs the flow and binds each step to the control it means, asking you first where it is unsure."` | What Bind targets' session does, in the status bar (W5-283): it runs the flow and binds each step, so "Yam writes down what you do" — the capture's sentence — said what it does not. |
+| `BIND_SENTENCE` | variable | `BIND_SENTENCE = "Yam runs the flow and binds each step to the control it means, asking you first where it is unsure."` | What Bind targets' session does, in the status bar: it runs the flow and binds each step, so "Yam writes down what you do" — the capture's sentence — said what it does not. |
 | `BindingCandidate` | interface | `export interface BindingCandidate` |  |
-| `bindingChip` | function | `export function bindingChip(record: RecordView): string` | What a running bind waits for, as the chip beside Session's name says it (W5-717). |
+| `bindingChip` | function | `export function bindingChip(record: RecordView): string` | What a running bind waits for, as the chip beside Session's name says it. |
 | `BindingFileResponse` | interface | `export interface BindingFileResponse` | `GET /bindings/:id`, parsed: the YAML `yam bindings show` prints. |
 | `BindingInspector` | interface | `export interface BindingInspector` | What the inspector shows about the selected binding (the `Bindings` artboard). |
 | `BindingListRow` | interface | `export interface BindingListRow` | `GET /bindings` — the list, which is ids and file paths and nothing else. |
 | `BindingRow` | interface | `export interface BindingRow` |  |
-| `bindingSaid` | function | `export function bindingSaid(record: RecordView): string` | What Yam is doing while Bind targets runs, as Do's status line says it (W5-717): that it binds, what it waits for, and the Stop that ends it. |
+| `bindingSaid` | function | `export function bindingSaid(record: RecordView): string` | What Yam is doing while Bind targets runs, as Do's status line says it: that it binds, what it waits for, and the Stop that ends it. |
 | `BindingsState` | interface | `export interface BindingsState extends ScreenStateBase` |  |
-| `bindRunning` | function | `export function bindRunning(record: RecordView): boolean` | Whether Bind targets' session is open and running, in any mode (W5-717). |
-| `capturingSaid` | function | `export function capturingSaid(record: RecordView): string` | What Yam is doing while a capture records, as Do's status line and the cockpit's Do say it (W5-550): that it records what the person does, on which page, and how many steps so far. |
+| `bindRunning` | function | `export function bindRunning(record: RecordView): boolean` | Whether Bind targets' session is open and running, in any mode. |
+| `capturingSaid` | function | `export function capturingSaid(record: RecordView): string` | What Yam is doing while a capture records, as Do's status line and the cockpit's Do say it: that it records what the person does, on which page, and how many steps so far. |
 | `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped" \| "unchecked" \| "held" \| "paused";` |  |
 | `chipOf` | function | `export function chipOf(` | Which state the chip is in. |
-| `ChordReport` | interface | `export interface ChordReport` | The app's chord report, as Access's state carries it (CA-U04). |
+| `ChordReport` | interface | `export interface ChordReport` | The app's chord report, as Access's state carries it. |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |
 | `CONFIRM_SETTLE_MS` | variable | `CONFIRM_SETTLE_MS = 500` | How long after the answer key a Return must come to confirm it: sooner, it came with typing. |
 | `ConfirmedAnswer` | typealias | `export type ConfirmedAnswer = "once" \| "disconnect" \| "always" \| "handover" \| "never";` | What a confirmed answer does. |
@@ -86,31 +86,31 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `confirmStep` | function | `export function confirmStep(pending: PendingAnswer, key: { readonly return: boolean }, now: number, shownRequest: string \| undefined): ConfirmStep` | What a key does while `pending` waits: Return, past the settle time and on the request still shown, sends it; anything else cancels it, with why. |
 | `ConfirmStep` | typealias | `export type ConfirmStep = { readonly kind: "send" } \| { readonly kind: "cancel"; readonly said: string };` | What a key does to a pending answer. |
 | `CONNECT_KINDS` | variable | `CONNECT_KINDS: readonly ConnectKindWords[] = [` |  |
-| `connectArgs` | function | `export function connectArgs(` | The connect action's arguments for a kind (CA-X03): the adapter the person chose under *Advanced*, or the first of the kind's adapters that is ready. |
+| `connectArgs` | function | `export function connectArgs(` | The connect action's arguments for a kind: the adapter the person chose under *Advanced*, or the first of the kind's adapters that is ready. |
 | `ConnectKind` | typealias | `export type ConnectKind = "page" \| "app" \| "api" \| "program";` | The four things the form offers, in the order a new person meets them. |
 | `ConnectKindWords` | interface | `export interface ConnectKindWords` |  |
 | `DataResponse` | interface | `export interface DataResponse` |  |
 | `DataRow` | interface | `export interface DataRow` |  |
 | `DataState` | interface | `export interface DataState extends ScreenStateBase` |  |
 | `defaultScreenOf` | function | `export function defaultScreenOf(section: SectionId): ScreenId` | The screen a section opens on: the first row of its sub-rail. |
-| `DESKTOP_HOLDER` | variable | `DESKTOP_HOLDER = "Yam desktop"` | How this desktop names itself when it takes a target (SF-13, T16). |
+| `DESKTOP_HOLDER` | variable | `DESKTOP_HOLDER = "Yam desktop"` | How this desktop names itself when it takes a target (T16). |
 | `Diagnostic` | interface | `export interface Diagnostic` |  |
-| `disconnectLabel` | function | `export function disconnectLabel(surface: { readonly sessions: readonly SurfaceSessionRow[]; readonly selected?: string }): string` | What Disconnect is called on Session's bar (W5-332): with one session open and none chosen it ends that one, and the inspector says "Nothing selected", so it says which: "Disconnect the screen". |
+| `disconnectLabel` | function | `export function disconnectLabel(surface: { readonly sessions: readonly SurfaceSessionRow[]; readonly selected?: string }): string` | What Disconnect is called on Session's bar: with one session open and none chosen it ends that one, and the inspector says "Nothing selected", so it says which: "Disconnect the screen". |
 | `dotted` | variable | `dotted = (...parts: ReadonlyArray<string \| undefined>): string =>` | `["a", "b"]` → `"a · b"`, dropping the empties. |
-| `drawnFindings` | function | `export function drawnFindings(text: string, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a sentence the model wrote breaks as it is drawn (W2U-17). |
+| `drawnFindings` | function | `export function drawnFindings(text: string, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a sentence the model wrote breaks as it is drawn. |
 | `endsAnswer` | function | `export function endsAnswer(answer: Answer, event: { readonly kind: string }, before?: ScreenStateBase, after?: ScreenStateBase): boolean` | Whether `event`, which folded the screen in view from `before` to `after`, ends `answer`. |
 | `envelopeError` | function | `export function envelopeError(value: unknown): string \| undefined` | The `error.message` of a failed/refused envelope, when it carries one. |
 | `EVERY_SCREEN_IS_MODELLED` | variable | `EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>` | Every screen id has exactly one screen. |
-| `everythingSentence` | function | `export function everythingSentence(request: AccessRequestRow): string \| undefined` | What a request would allow, said plainly when it is everything (design §3.4, §17 T1; W1B-15): a shell, a terminal or an interpreter runs anything the person can, and the escape from an agent's tree is one line of the system's own tools. |
+| `everythingSentence` | function | `export function everythingSentence(request: AccessRequestRow): string \| undefined` | What a request would allow, said plainly when it is everything: a shell, a terminal or an interpreter runs anything the person can, and the escape from an agent's tree is one line of the system's own tools. |
 | `exactly` | function | `export function exactly(at: string \| undefined): string \| undefined` | The exact time, for a hover: "Wednesday 9 September 2026, 18:51" in the person's own locale and zone. |
-| `failedWhat` | function | `export function failedWhat(record: Pick<RecordView, "failure" \| "stopped" \| "endedSaid" \| "sentences" \| "captured">): string \| undefined` | What failed, for a header or a title, when a session failed and nobody stopped it (W5-1004; W5-1079): "Recording stopped" stood over a bind that recorded nothing and that nobody stopped, in the app and then the cockpit. |
-| `Failure` | interface | `export interface Failure` | A failure as a renderer has it (W2U-58): what the system said, and — when it knows them — the code that came with it and what raised it. |
+| `failedWhat` | function | `export function failedWhat(record: Pick<RecordView, "failure" \| "stopped" \| "endedSaid" \| "sentences" \| "captured">): string \| undefined` | What failed, for a header or a title, when a session failed and nobody stopped it: "Recording stopped" stood over a bind that recorded nothing and that nobody stopped, in the app and then the cockpit. |
+| `Failure` | interface | `export interface Failure` | A failure as a renderer has it: what the system said, and — when it knows them — the code that came with it and what raised it. |
 | `FailureAction` | interface | `export interface FailureAction` |  |
-| `FailureKind` | typealias | `export type FailureKind ` | An error says what happened and what to do (EX-05; computer-control CA-X05). |
+| `FailureKind` | typealias | `export type FailureKind ` | An error says what happened and what to do. |
 | `failureLine` | function | `export function failureLine(failure: string \| Failure, fallback?: string): string` | The same, as one line for a terminal (the cockpit): the sentence and the command that fixes it. |
-| `FailureRead` | interface | `export interface FailureRead` | What a failure said, taken apart (EX-05; the wave 2U verification, W2U-57). |
-| `FAILURES` | variable | `FAILURES: readonly Entry[] = [` | The catalogue, first match wins (EX-05). |
-| `failureWords` | function | `export function failureWords(failure: string \| Failure, fallback = "That did not work. Details says what Yam was told."): FailureWords` | A raw message as a person reads it (EX-05): the catalogue's sentence and action when it knows the failure; otherwise the message itself when it is already a sentence with nothing a person cannot act on in it, and a plain "That did not work" with the message behind Details when it is not. |
+| `FailureRead` | interface | `export interface FailureRead` | What a failure said, taken apart (the wave 2U verification). |
+| `FAILURES` | variable | `FAILURES: readonly Entry[] = [` | The catalogue, first match wins. |
+| `failureWords` | function | `export function failureWords(failure: string \| Failure, fallback = "That did not work. Details says what Yam was told."): FailureWords` | A raw message as a person reads it: the catalogue's sentence and action when it knows the failure; otherwise the message itself when it is already a sentence with nothing a person cannot act on in it, and a plain "That did not work" with the message behind Details when it is not. |
 | `FailureWords` | interface | `export interface FailureWords` |  |
 | `FakeCall` | interface | `export interface FakeCall` | What the fake was asked, in order. |
 | `FakeNotFound` | class | `export class FakeNotFound extends Error` | A route the fixtures have no answer for. |
@@ -121,57 +121,57 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `FlowRow` | interface | `export interface FlowRow` | One row of the flow list (the `Main` artboard's left column). |
 | `flowsScreen` | variable | `flowsScreen: Screen<FlowsState> ` |  |
 | `FlowsState` | interface | `export interface FlowsState extends ScreenStateBase` |  |
-| `folderOf` | variable | `folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() \|\| path` | A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). |
-| `foldGone` | function | `export function foldGone(rows: readonly AccessState["agents"][number][]): GoneAgent[]` | An agent's gone connections as one line with a count (W5-1116), the same in the app's Agents section and the cockpit's Agents pane. g8 (s1h): the list piled up nine rows of the same names, one for each time claude-code had connected and gone, and the fold said "9 agents not connected now" for two. |
+| `folderOf` | variable | `folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() \|\| path` | A folder by its name, the last part of its path: a path is a hover away, not a label. |
+| `foldGone` | function | `export function foldGone(rows: readonly AccessState["agents"][number][]): GoneAgent[]` | An agent's gone connections as one line with a count, the same in the app's Agents section and the cockpit's Agents pane. g8 (s1h): the list piled up nine rows of the same names, one for each time claude-code had connected and gone, and the fold said "9 agents not connected now" for two. |
 | `foldName` | function | `declare function foldName(name: string): string;` | A name as a person reads it: two names that fold to the same are, to a person, the same name. |
-| `GoneAgent` | typealias | `export type GoneAgent = AccessState["agents"][number] & { readonly times: number };` | A gone agent, drawn once for all the times it connected and went (W5-1116). |
-| `goneTimes` | function | `export function goneTimes(one: GoneAgent): string` | What a folded gone agent's line says after its name (W5-1116): how many times it connected, when more than once. |
-| `hasHidden` | function | `export function hasHidden(scope: string): boolean` | Whether a scope has a character a person could not see, or one that could pass for a mark of Yam's own (W3A-19). |
-| `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why (REQ-HEAL-2). |
+| `GoneAgent` | typealias | `export type GoneAgent = AccessState["agents"][number] & { readonly times: number };` | A gone agent, drawn once for all the times it connected and went. |
+| `goneTimes` | function | `export function goneTimes(one: GoneAgent): string` | What a folded gone agent's line says after its name: how many times it connected, when more than once. |
+| `hasHidden` | function | `export function hasHidden(scope: string): boolean` | Whether a scope has a character a person could not see, or one that could pass for a mark of Yam's own. |
+| `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why. |
 | `HealState` | interface | `export interface HealState extends ScreenStateBase` |  |
-| `heldName` | function | `export function heldName(hold: { readonly target: string; readonly label?: string; readonly kind?: string; readonly adapter?: string }): string` | What a hold is on, as a person reads it (W2U-75; the glossary): an app by its name, a page by its address, anything else by what its session was opened on — never by the key the broker files the hold under. |
-| `heldWords` | function | `export function heldWords(keys: readonly string[], buttons: readonly string[]): string` | What may still be held down, in a person's words (design §8; CA-K05): a helper that could not let go — its release-only replacement stopped as well — leaves keys and buttons down, and the person is told which, to press and let go of each (of it, where there is one). |
+| `heldName` | function | `export function heldName(hold: { readonly target: string; readonly label?: string; readonly kind?: string; readonly adapter?: string }): string` | What a hold is on, as a person reads it (the glossary): an app by its name, a page by its address, anything else by what its session was opened on — never by the key the broker files the hold under. |
+| `heldWords` | function | `export function heldWords(keys: readonly string[], buttons: readonly string[]): string` | What may still be held down, in a person's words: a helper that could not let go — its release-only replacement stopped as well — leaves keys and buttons down, and the person is told which, to press and let go of each (of it, where there is one). |
 | `HIDDEN` | variable | `HIDDEN = "•••"` | What is drawn where a secret was: the dots a password field draws. |
-| `HIDDEN_CHARACTERS` | variable | `HIDDEN_CHARACTERS ` | What a request says when what it asks for has such characters (W2U-35): in words, with what the marks are. |
+| `HIDDEN_CHARACTERS` | variable | `HIDDEN_CHARACTERS ` | What a request says when what it asks for has such characters: in words, with what the marks are. |
 | `hideAddressSecrets` | function | `export function hideAddressSecrets(text: string): string` | Text with every address in it kept but for its user name and password and its secret-looking values (`secretKey`) — for *Details*, *Copy*, and any place the system's own words are drawn. |
 | `importResultView` | function | `export function importResultView(value: unknown): ImportState["result"]` | `POST /migrate`'s answer → the rows the screen shows. |
 | `ImportState` | interface | `export interface ImportState extends ScreenStateBase` |  |
-| `INPUT_SHOWN_MS` | variable | `INPUT_SHOWN_MS = 10_000` | How long the chip says "controlling" after a batch of input (design §16.2). |
+| `INPUT_SHOWN_MS` | variable | `INPUT_SHOWN_MS = 10_000` | How long the chip says "controlling" after a batch of input. |
 | `InputsCommand` | interface | `export interface InputsCommand` | What the sentence's command does: run the file or one story, or bind the file's targets. |
 | `inputsSentence` | function | `export function inputsSentence(needs: readonly NeededInputs[], command: InputsCommand): string` | The sentence: who needs what, that Yam's window cannot give it yet, and the command that can, with an `--input` for each. |
-| `isProject` | function | `export function isProject(answer: unknown): boolean` | Whether `GET /project`'s answer is a project (W2U-91, CX-03). |
-| `kindNotReadyWords` | function | `export function kindNotReadyWords(` | Why a kind cannot be connected to here (W5-1006): the reason of its first way, in the kind's own order, that is not ready. |
-| `KNOWN_WORDS` | variable | `KNOWN_WORDS: Readonly<Record<KnownEffect, { readonly label: string; readonly sentence: string }>> ` | A known program's setting, in a person's words (D12). |
-| `KnownEffect` | typealias | `export type KnownEffect = "allow" \| "ask" \| "deny";` | A known program's setting (D12). |
-| `KnownRow` | interface | `export interface KnownRow` | One line of the known programs (D12). |
-| `letGoWords` | function | `export function letGoWords(keys: readonly string[], buttons: readonly string[]): string` | What to do about it: let go of "it", or of "each" where more than one thing is down (W3B-104: "each" was said of Shift alone). |
-| `loadRecord` | function | `export async function loadRecord(` | Load the **record** mode's half of a Session (TV-M04). |
-| `loadSurface` | function | `export async function loadSurface(` | Load the **do** mode's half of a Session (TV-M04). |
+| `isProject` | function | `export function isProject(answer: unknown): boolean` | Whether `GET /project`'s answer is a project. |
+| `kindNotReadyWords` | function | `export function kindNotReadyWords(` | Why a kind cannot be connected to here: the reason of its first way, in the kind's own order, that is not ready. |
+| `KNOWN_WORDS` | variable | `KNOWN_WORDS: Readonly<Record<KnownEffect, { readonly label: string; readonly sentence: string }>> ` | A known program's setting, in a person's words. |
+| `KnownEffect` | typealias | `export type KnownEffect = "allow" \| "ask" \| "deny";` | A known program's setting. |
+| `KnownRow` | interface | `export interface KnownRow` | One line of the known programs. |
+| `letGoWords` | function | `export function letGoWords(keys: readonly string[], buttons: readonly string[]): string` | What to do about it: let go of "it", or of "each" where more than one thing is down (: "each" was said of Shift alone). |
+| `loadRecord` | function | `export async function loadRecord(` | Load the **record** mode's half of a Session. |
+| `loadSurface` | function | `export async function loadSurface(` | Load the **do** mode's half of a Session. |
 | `missingInputOfMessage` | function | `export function missingInputOfMessage(message: string): NeededInputs \| undefined` | The input a failed session's message says was not given, or nothing for any other message. |
 | `missingInputsOf` | function | `export function missingInputsOf(cause: unknown): NeededInputs[] \| undefined` | The inputs a refused run names (`POST /run`'s 400 `missing-inputs`), or nothing for any other failure. |
-| `modeExplain` | function | `export function modeExplain(state: { readonly mode: SessionMode; readonly record: RecordView }): string` | What the chosen mode does, as the mode row says it (W5-470): under Bind targets, what its session does. |
+| `modeExplain` | function | `export function modeExplain(state: { readonly mode: SessionMode; readonly record: RecordView }): string` | What the chosen mode does, as the mode row says it: under Bind targets, what its session does. |
 | `modeFrom` | function | `export function modeFrom(value: unknown): SessionMode` | `--mode`, validated against the model's own list; `do` when unsaid. |
-| `namesBreak` | function | `export function namesBreak(word: string, head: string): string` | Where a word too wide for its line breaks (W5-173): of `head`, the most of `word` one line holds, as much as ends where two of its names part — all of it when the next character starts a name ("/", "\\" or "@"), else up to its last "/" or "\\", or to its last "@"; and all of it when no such place leaves more than a separator on the line, a name wider than the line being broken at the line's edge. |
+| `namesBreak` | function | `export function namesBreak(word: string, head: string): string` | Where a word too wide for its line breaks: of `head`, the most of `word` one line holds, as much as ends where two of its names part — all of it when the next character starts a name ("/", "\\" or "@"), else up to its last "/" or "\\", or to its last "@"; and all of it when no such place leaves more than a separator on the line, a name wider than the line being broken at the line's edge. |
 | `neededInputs` | function | `export function neededInputs(stories: ProjectResponse["stories"], file: string): NeededInputs[]` | The inputs each story of a file needs and has no default for, in the file's order: none for a story that needs none. |
 | `NeededInputs` | interface | `export interface NeededInputs` | One story's inputs that have no default: what must be given for it to run. |
-| `NEEDS_PROJECT` | variable | `NEEDS_PROJECT ` | What needs a project on Session, said before a person starts it (W2U-91). |
+| `NEEDS_PROJECT` | variable | `NEEDS_PROJECT ` | What needs a project on Session, said before a person starts it. |
 | `needsProject` | function | `export function needsProject(screen: ScreenId): boolean` |  |
-| `NOT_PAIRED` | variable | `NOT_PAIRED = "not paired — this is the name it gives itself"` | What a view says beside the name of an asker that is not a paired agent (design §7.1; W2-13): its name is its own declaration, which any client can make — a paired agent's included, and in letters that only look the same. |
-| `NOT_PAIRED_NAME` | variable | `NOT_PAIRED_NAME = "not paired — it uses the name of an agent you paired"` | What a view says instead when that name is, or reads as, the name of an agent the person paired (W2U-32): "Claude Code", or "Claude Cоde" with a Cyrillic о. |
-| `NOT_RUN_CHIP` | variable | `NOT_RUN_CHIP = ["The act you allowed did not run", "Allowed act did not run", "Did not run"] as const` | The chip's words for it (W5-524), each whole, fewest last. |
-| `NOT_RUN_SHOWN_MS` | variable | `NOT_RUN_SHOWN_MS = 30_000` | How long an allowed act that did not run is said after the broker says so (W5-524). |
-| `notReadyWords` | function | `export function notReadyWords(row: { readonly adapter: string; readonly registered: boolean; readonly platform: readonly string[]; readonly reason?: string }, p` | Why an adapter is not ready here, in a person's words (EX-04). |
-| `notRunSentence` | function | `export function notRunSentence(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | What Access says of an act the person allowed that did not run (W5-524), in the allowed wait's place: the broker's words, once, for NOT_RUN_SHOWN_MS after they were heard. |
-| `outcomeOf` | function | `export function outcomeOf(summary: SummaryResponse): Pill` | How a summary's outcome reads, in one place (T10.4 added `stopped`). |
+| `NOT_PAIRED` | variable | `NOT_PAIRED = "not paired — this is the name it gives itself"` | What a view says beside the name of an asker that is not a paired agent: its name is its own declaration, which any client can make — a paired agent's included, and in letters that only look the same. |
+| `NOT_PAIRED_NAME` | variable | `NOT_PAIRED_NAME = "not paired — it uses the name of an agent you paired"` | What a view says instead when that name is, or reads as, the name of an agent the person paired: "Claude Code", or "Claude Cоde" with a Cyrillic о. |
+| `NOT_RUN_CHIP` | variable | `NOT_RUN_CHIP = ["The act you allowed did not run", "Allowed act did not run", "Did not run"] as const` | The chip's words for it, each whole, fewest last. |
+| `NOT_RUN_SHOWN_MS` | variable | `NOT_RUN_SHOWN_MS = 30_000` | How long an allowed act that did not run is said after the broker says so. |
+| `notReadyWords` | function | `export function notReadyWords(row: { readonly adapter: string; readonly registered: boolean; readonly platform: readonly string[]; readonly reason?: string }, p` | Why an adapter is not ready here, in a person's words. |
+| `notRunSentence` | function | `export function notRunSentence(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | What Access says of an act the person allowed that did not run, in the allowed wait's place: the broker's words, once, for NOT_RUN_SHOWN_MS after they were heard. |
+| `outcomeOf` | function | `export function outcomeOf(summary: SummaryResponse): Pill` | How a summary's outcome reads, in one place (added `stopped`). |
 | `parseBinding` | function | `export function parseBinding(text: string): BindingFileResponse \| undefined` | One binding file's YAML → the shape a screen reads, or `undefined`. |
-| `pausedBy` | function | `export function pausedBy(state: AccessState \| undefined, now: number = Date.now()): "person" \| "another-program" \| undefined` | Whose input agents wait for now (CC-16; W4-51): a person's when any pause not yet over is a person's, another program's when every one is; undefined when none is. |
-| `pausedSentence` | function | `export function pausedSentence(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | What a view says while agents wait (CC-16; W4-51): the person's sentence or another program's; undefined when none waits. |
-| `pausedUntil` | function | `export function pausedUntil(state: AccessState \| undefined, now: number = Date.now()): number \| undefined` | The latest end of a pause for a person that has not ended by `now` (CC-16), if any. |
+| `pausedBy` | function | `export function pausedBy(state: AccessState \| undefined, now: number = Date.now()): "person" \| "another-program" \| undefined` | Whose input agents wait for now: a person's when any pause not yet over is a person's, another program's when every one is; undefined when none is. |
+| `pausedSentence` | function | `export function pausedSentence(state: AccessState \| undefined, now: number = Date.now()): string \| undefined` | What a view says while agents wait: the person's sentence or another program's; undefined when none waits. |
+| `pausedUntil` | function | `export function pausedUntil(state: AccessState \| undefined, now: number = Date.now()): number \| undefined` | The latest end of a pause for a person that has not ended by `now`, if any. |
 | `PendingAnswer` | interface | `export interface PendingAnswer` | An answer key pressed and waiting for its Return. |
 | `PERMISSION_IDS` | variable | `PERMISSION_IDS = [` | The permission identifiers the broker uses (contract `PERMISSIONS`); `repo-checks` keeps the two lists equal. |
 | `PERMISSION_WORDS` | variable | `PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> ` | Every permission the broker has, in words. |
 | `PermissionId` | typealias | `export type PermissionId = (typeof PERMISSION_IDS)[number];` |  |
-| `PERSON_PAUSED` | variable | `PERSON_PAUSED = "Paused while you use the keyboard or mouse"` | A person's hand wins (CC-16; CA-D04): what the chip, Access, the cockpit and `yam access watch` say while agent input waits for someone at the computer, and of a screen where a person's input cannot be told from Yam's. |
+| `PERSON_PAUSED` | variable | `PERSON_PAUSED = "Paused while you use the keyboard or mouse"` | A person's hand wins: what the chip, Access, the cockpit and `yam access watch` say while agent input waits for someone at the computer, and of a screen where a person's input cannot be told from Yam's. |
 | `PERSON_PAUSED_SENTENCE` | variable | `PERSON_PAUSED_SENTENCE = `${PERSON_PAUSED}. Agents' clicks and keys wait until 3 seconds after the keyboard and mouse are left alone.`` |  |
 | `PERSON_RESUMED` | variable | `PERSON_RESUMED = "Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds."` |  |
 | `PERSON_WINS` | variable | `PERSON_WINS = "Your keyboard and mouse win: an agent's clicks and keys wait while you use them."` |  |
@@ -184,25 +184,25 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `pngDataUrl` | function | `export function pngDataUrl(bytes: Uint8Array): string` | A PNG as a `data:` URL. |
 | `pngInfo` | function | `export function pngInfo(bytes: Uint8Array): PngInfo \| undefined` | The width, height and density of a PNG, read from its chunks — or `undefined` for bytes that are not one. |
 | `PngInfo` | interface | `export interface PngInfo` | What the PNG's own header says about it. |
-| `policyText` | function | `export function policyText(policy: string \| { compensate?: string } \| undefined): string \| undefined` | An `onFailure` policy as one phrase (REQ-AUTO-4). |
-| `presenceWords` | function | `export function presenceWords(detectable: boolean, reason: string): string` | A screen session's row on whether a person's input can be told apart (CA-D04): said with why where it cannot. |
+| `policyText` | function | `export function policyText(policy: string \| { compensate?: string } \| undefined): string \| undefined` | An `onFailure` policy as one phrase. |
+| `presenceWords` | function | `export function presenceWords(detectable: boolean, reason: string): string` | A screen session's row on whether a person's input can be told apart: said with why where it cannot. |
 | `previewScale` | function | `export function previewScale(input:` | Infer the scale between a snapshot's boxes and a picture of the same surface. |
 | `PreviewScale` | interface | `export interface PreviewScale` | How many picture pixels one box unit is, and why that number. |
 | `problemFor` | function | `export function problemFor(code: string \| undefined, raw: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |
-| `PROGRAM_PAUSED` | variable | `PROGRAM_PAUSED = "Paused: another program is sending keys or clicks"` | Another program's injected keys and clicks pause agents as a person's hand does, where Yam can tell them from its own (X11's X RECORD; W4-51): said as another program, never a person. |
+| `PROGRAM_PAUSED` | variable | `PROGRAM_PAUSED = "Paused: another program is sending keys or clicks"` | Another program's injected keys and clicks pause agents as a person's hand does, where Yam can tell them from its own (X11's X RECORD): said as another program, never a person. |
 | `PROGRAM_PAUSED_SENTENCE` | variable | `PROGRAM_PAUSED_SENTENCE = `${PROGRAM_PAUSED}. Agents' clicks and keys wait until 3 seconds after it stops.`` |  |
 | `ProjectResponse` | interface | `export interface ProjectResponse` | What the service's answers look like, as far as a screen reads them. |
 | `RAIL` | variable | `RAIL: ReadonlyArray<` |  |
 | `readFailure` | function | `export function readFailure(failure: string \| Failure): FailureRead` | A failure's text, taken apart into what was said, its code and its status. |
-| `RecordDecision` | interface | `export interface RecordDecision` | One grounding waiting on a reviewer (REQ-ADE-4, the `record.decision` event). |
-| `recordGone` | function | `export function recordGone(project: unknown, record: RecordView): ServiceEventLike \| undefined` | The session Record follows, gone with its service (W5-700), as an event to fold. |
+| `RecordDecision` | interface | `export interface RecordDecision` | One grounding waiting on a reviewer (the `record.decision` event). |
+| `recordGone` | function | `export function recordGone(project: unknown, record: RecordView): ServiceEventLike \| undefined` | The session Record follows, gone with its service, as an event to fold. |
 | `RecordLoad` | typealias | `export type RecordLoad = RecordView & Omit<ScreenStateBase, "screen">;` | The view, plus the provenance the loader collected for it. |
-| `RecordView` | interface | `export interface RecordView` | What the **record** mode of Session is about (TV-M04). |
+| `RecordView` | interface | `export interface RecordView` | What the **record** mode of Session is about. |
 | `refAt` | function | `export function refAt(` | The control under a point of the picture: the smallest box that contains it. |
-| `refusalText` | function | `export function refusalText(cause: unknown): string` | What a refused call said, in the words of whoever refused it (W2U-57): the message in the body the service or the broker sent — the app's client keeps the body as text — and the error's own words when there is none. |
+| `refusalText` | function | `export function refusalText(cause: unknown): string` | What a refused call said, in the words of whoever refused it: the message in the body the service or the broker sent — the app's client keeps the body as text — and the error's own words when there is none. |
 | `relative` | function | `export function relative(at: string \| undefined, now: number): string \| undefined` | A time, relative to now: "in 6 minutes", "4 minutes ago", "just now". |
-| `resumedSentence` | function | `export function resumedSentence(by?: string, platform?: string): string` | A stop lifted, by a person (W5-83, W5-205): said once, as the stop was, with where they lifted it. |
-| `risksApart` | function | `export function risksApart(lines: readonly string[]): { readonly risks: readonly string[]; readonly would: readonly string[] }` | A batch's lines, its risks apart (W3B-54): the broker says each sensitive application's risk first, among the lines of what the batch would do, and every view drew it as the first "It would" line — the agent's content, in its type — and then said the risk again in other words. |
+| `resumedSentence` | function | `export function resumedSentence(by?: string, platform?: string): string` | A stop lifted, by a person: said once, as the stop was, with where they lifted it. |
+| `risksApart` | function | `export function risksApart(lines: readonly string[]): { readonly risks: readonly string[]; readonly would: readonly string[] }` | A batch's lines, its risks apart: the broker says each sensitive application's risk first, among the lines of what the batch would do, and every view drew it as the first "It would" line — the agent's content, in its type — and then said the risk again in other words. |
 | `RunInspector` | interface | `export interface RunInspector` |  |
 | `runScreen` | variable | `runScreen: Screen<RunState> ` |  |
 | `RunsFilters` | interface | `export interface RunsFilters` | The filter chips the artboard shows. |
@@ -216,101 +216,101 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `said` | function | `export function said(permission: string, scope: readonly string[], place?: string): SaidAsk` | An ask or a permission, as a sentence's parts: "start" + "bash -c npm run build". |
 | `SaidAsk` | interface | `export interface SaidAsk` | One ask in words: the verb, and the scope exactly as asked. |
 | `SaidSentence` | interface | `export interface SaidSentence` | One sentence the person said, and what became of it. |
-| `SayView` | interface | `export interface SayView` | The **say** mode's own state (TV-15). |
-| `scopeArguments` | function | `export function scopeArguments(scope: string): string[]` | A scope as the arguments a person judges (design §7.1; W2U-15): the words between its spaces, in order, each drawn whole. |
+| `SayView` | interface | `export interface SayView` | The **say** mode's own state. |
+| `scopeArguments` | function | `export function scopeArguments(scope: string): string[]` | A scope as the arguments a person judges: the words between its spaces, in order, each drawn whole. |
 | `ScopePiece` | interface | `export interface ScopePiece` | One piece of a scope as it is drawn: what it says, or a character a person could not see, as a mark. |
-| `scopePieces` | function | `export function scopePieces(text: string): ScopePiece[]` | A scope, or one of its arguments, as the pieces a renderer draws (design §7.1; W2U-35). |
-| `Screen` | interface | `export interface Screen<S extends ScreenStateBase = ScreenStateBase>` | One screen (LLD §13.7). |
-| `SCREEN_IDS` | variable | `SCREEN_IDS = [` | The twelve screens (LLD §13.7). |
+| `scopePieces` | function | `export function scopePieces(text: string): ScopePiece[]` | A scope, or one of its arguments, as the pieces a renderer draws. |
+| `Screen` | interface | `export interface Screen<S extends ScreenStateBase = ScreenStateBase>` | One screen. |
+| `SCREEN_IDS` | variable | `SCREEN_IDS = [` | The twelve screens. |
 | `screenById` | function | `export function screenById(id: ScreenId): Screen<ScreenStateBase>` | One screen by id. |
 | `ScreenId` | typealias | `export type ScreenId = (typeof SCREEN_IDS)[number];` |  |
 | `ScreenParams` | interface | `export interface ScreenParams` | What a screen was asked to show: which flow, which run, which binding. |
-| `SCREENS` | variable | `SCREENS: readonly Screen<ScreenStateBase>[] = [` | Every screen, in rail order (LLD §13.7's information architecture). |
+| `SCREENS` | variable | `SCREENS: readonly Screen<ScreenStateBase>[] = [` | Every screen, in rail order. |
 | `ScreenService` | interface | `export interface ScreenService` |  |
 | `ScreenStateBase` | interface | `export interface ScreenStateBase` | Every screen's state carries these, so a renderer's chrome is written once. |
 | `SECONDARY_SCREENS` | variable | `SECONDARY_SCREENS = [` |  |
 | `SECRET_PLACEHOLDER` | variable | `SECRET_PLACEHOLDER = `<${SECRET_VARIABLE}>`` | What stands for the secret in a copied MCP call, in `args` and in `secrets`. |
 | `SECRET_VARIABLE` | variable | `SECRET_VARIABLE = "YAM_SECRET"` | The environment variable a copied command reads a secret from. |
-| `secretField` | function | `export function secretField(described: Record<string, unknown> \| undefined): boolean` | Whether a described control takes a secret (SF-15). |
+| `secretField` | function | `export function secretField(described: Record<string, unknown> \| undefined): boolean` | Whether a described control takes a secret. |
 | `secretKey` | function | `export function secretKey(name: string): boolean` | Whether a query or fragment key names a secret, by its words. |
 | `Section` | interface | `export interface Section` |  |
-| `SectionId` | typealias | `export type SectionId = "session" \| "automations" \| "activity" \| "settings";` | The four destinations (`SF-16`, `REQ-ADE-11`). |
+| `SectionId` | typealias | `export type SectionId = "session" \| "automations" \| "activity" \| "settings";` | The four destinations. |
 | `sectionOf` | function | `export function sectionOf(screen: ScreenId): SectionId` |  |
 | `SECTIONS` | variable | `SECTIONS: readonly Section[] = [` |  |
 | `ServiceConnectionInfo` | interface | `export interface ServiceConnectionInfo` | Where the connection is, for the renderers' chrome and for `--json`. |
 | `ServiceEventLike` | interface | `export interface ServiceEventLike` | One line of the event stream, as far as a screen cares. |
-| `SESSION_MODE_WORDS` | variable | `SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: string; readonly explain: string }>> ` | The three ways of working, each with the line that says what it does (CA-X03; the glossary keeps the names and explains them). |
-| `SESSION_MODES` | variable | `SESSION_MODES = ["do", "record", "say"] as const` | Session's three modes (REQ-ADE-14, Draft 2.27). |
+| `SESSION_MODE_WORDS` | variable | `SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: string; readonly explain: string }>> ` | The three ways of working, each with the line that says what it does (the glossary keeps the names and explains them). |
+| `SESSION_MODES` | variable | `SESSION_MODES = ["do", "record", "say"] as const` | Session's three modes. |
 | `sessionKindWord` | function | `export function sessionKindWord(kind: string, adapter: string): string` | What a session is, by its surface's kind and adapter: "Page", "App", "API", "Program", "Phone". |
-| `sessionListReadAgain` | function | `export function sessionListReadAgain(event: ServiceEventLike): boolean` | Whether Session reads its list of sessions again after this event (W5-531). |
+| `sessionListReadAgain` | function | `export function sessionListReadAgain(event: ServiceEventLike): boolean` | Whether Session reads its list of sessions again after this event. |
 | `SessionMode` | typealias | `export type SessionMode = (typeof SESSION_MODES)[number];` |  |
 | `sessionName` | function | `export function sessionName(row: { readonly kind: string; readonly adapter: string; readonly label?: string }, at: number): string` | A session named by what it is: "Page · shop.example.com/pay". |
 | `sessionScreen` | variable | `sessionScreen: Screen<SessionState> ` |  |
 | `SessionState` | interface | `export interface SessionState extends ScreenStateBase` |  |
-| `sessionsUnderStop` | function | `export function sessionsUnderStop<T extends { readonly sessions: readonly SurfaceSessionRow[] }>(surface: T, stopped: boolean): T` | The open sessions under a stop, or after it (W5-332): each one's pill said again from its status, as the broker's `access.stopped` and `access.resumed` change it, with no reload. |
+| `sessionsUnderStop` | function | `export function sessionsUnderStop<T extends { readonly sessions: readonly SurfaceSessionRow[] }>(surface: T, stopped: boolean): T` | The open sessions under a stop, or after it: each one's pill said again from its status, as the broker's `access.stopped` and `access.resumed` change it, with no reload. |
 | `SettingsState` | interface | `export interface SettingsState extends ScreenStateBase` |  |
 | `shellWord` | function | `export function shellWord(value: string): string` | One shell word, single-quoted when it needs to be. |
-| `shortWho` | function | `export function shortWho(name: string): string` | A who in whole words where a column is narrower than it (W5-1136): the cockpit's name column cuts a name in its middle, which tells "p2b-agent-screens" from "p2b-agent-screens-2", and cut these words into "programs y…ot agents". |
+| `shortWho` | function | `export function shortWho(name: string): string` | A who in whole words where a column is narrower than it: the cockpit's name column cuts a name in its middle, which tells "p2b-agent-screens" from "p2b-agent-screens-2", and cut these words into "programs y…ot agents". |
 | `SHOWN_SESSION_MODES` | variable | `SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"]` |  |
 | `Sources` | class | `export class Sources` | Collects the endpoints a load touched and the first thing that went wrong. |
 | `stamp` | function | `export function stamp(at: string \| undefined, startedAt: string \| undefined): string` | `2026-09-05T09:13:42.896Z` and the run's start → `08.451`, the mockup's stamp. |
-| `stateFor` | function | `export function stateFor(action: Action, state: ScreenStateBase, own?: ScreenStateBase): ScreenStateBase` | The state an action is judged and run over (W5-450): the screen's, or — pressed over another screen — its own screen's, where the view holds it. |
-| `statusSaysNow` | function | `export function statusSaysNow(state: ScreenStateBase): boolean` | Whether a screen's status line says what is happening now (W5-621), not what the screen is for: a capture recording what the person does (W5-550), or, in Do, how the capture that was recording ended. |
-| `StatusTone` | typealias | `export type StatusTone = "pass" \| "fail" \| "skip" \| "healed" \| "abort" \| "info" \| "neutral";` | A status word with the colour token beside it (LLD §13.7: never colour alone). |
-| `statusUnanswered` | variable | `statusUnanswered = (state: AccessState \| undefined): boolean => statusUnread(state) && state?.you.unanswered === true` | Whether that read went unanswered (W5-1415): the service took the ask and gave no answer in the read's wait — running, and not answering — where one that answered with a failure, or could not be reached, is said as stopped. |
-| `statusUnread` | variable | `statusUnread = (state: AccessState \| undefined): boolean => state?.you.reason === UNREACHED` | Whether Access's read of the person's status failed: Yam's service — the broker — did not answer (the red panel's "Yam could not check who may use your computer", W5-1185). |
+| `stateFor` | function | `export function stateFor(action: Action, state: ScreenStateBase, own?: ScreenStateBase): ScreenStateBase` | The state an action is judged and run over: the screen's, or — pressed over another screen — its own screen's, where the view holds it. |
+| `statusSaysNow` | function | `export function statusSaysNow(state: ScreenStateBase): boolean` | Whether a screen's status line says what is happening now, not what the screen is for: a capture recording what the person does, or, in Do, how the capture that was recording ended. |
+| `StatusTone` | typealias | `export type StatusTone = "pass" \| "fail" \| "skip" \| "healed" \| "abort" \| "info" \| "neutral";` | A status word with the colour token beside it (: never colour alone). |
+| `statusUnanswered` | variable | `statusUnanswered = (state: AccessState \| undefined): boolean => statusUnread(state) && state?.you.unanswered === true` | Whether that read went unanswered: the service took the ask and gave no answer in the read's wait — running, and not answering — where one that answered with a failure, or could not be reached, is said as stopped. |
+| `statusUnread` | variable | `statusUnread = (state: AccessState \| undefined): boolean => state?.you.reason === UNREACHED` | Whether Access's read of the person's status failed: Yam's service — the broker — did not answer (the red panel's "Yam could not check who may use your computer"). |
 | `StepInspector` | interface | `export interface StepInspector` | What the inspector shows about the selected step. |
 | `StepResultResponse` | interface | `export interface StepResultResponse` |  |
-| `stillHeldSentence` | function | `export function stillHeldSentence(keys: readonly string[], buttons: readonly string[]): string` | The whole sentence Access, the cockpit and `yam access watch` say of what may still be held down (design §8). |
+| `stillHeldSentence` | function | `export function stillHeldSentence(keys: readonly string[], buttons: readonly string[]): string` | The whole sentence Access, the cockpit and `yam access watch` say of what may still be held down. |
 | `stopKeysBy` | variable | `stopKeysBy = (names: string): string => `The stop keys (${names})`` | The stop keys' `by`, with their names as the program that saw them shows them: "The stop keys (Ctrl+Alt+Shift+Esc)". |
-| `stopKeysShown` | function | `export function stopKeysShown(platform: string \| undefined): string` | The stop keys as each system's views name them (W5-152, W5-205): what the app's Access says beside its chord, and what every view says of a stop the keys made — whatever spelling the program that wrote the stop used (the X11 screen helper wrote "Ctrl+Alt+Shift+Escape" until W5-222; it writes these names now). |
-| `stopKeysWords` | function | `export function stopKeysWords(chord: ChordReport \| undefined, freed?: StopKeysFreed): StopKeysWords` | The stop keys in words, from the app's chord report (W5-1071; W5-1061). |
-| `StopKeysWords` | interface | `export interface StopKeysWords` | What a view says of the stop keys (W5-1071). |
-| `STOPPED_BY` | variable | `STOPPED_BY ` | What made a stop, as the stop file's `by` records it (W5-200): each way a person stops agents writes its own, so that every view can say which. |
-| `stoppedSentence` | function | `export function stoppedSentence(stop: { readonly by?: string }, options: StopWordsOptions = {}): string` | Every agent stopped, as the person's views say it (design §8; W5-83, W5-205): who stopped them and how, what the stop did, and how to let them act again (`resume`, each view's own: "press R", "choose Resume") — or, `brief`, who and how to resume alone. |
-| `stopWords` | function | `export function stopWords(by: string \| undefined, whom: string, options: StopWordsOptions & { readonly past?: boolean } = {}): { readonly who: string; readonly ` | A stop's opening sentence in two parts, who and what they did (W5-220): Recent puts who acted in a column of its own, and said the record's label and a verb, "The stop keys (Ctrl+Alt+Shift+Escape) stopped every agent", "yam stop stopped every agent", "You stopped every agent" for the tray. |
+| `stopKeysShown` | function | `export function stopKeysShown(platform: string \| undefined): string` | The stop keys as each system's views name them: what the app's Access says beside its chord, and what every view says of a stop the keys made — whatever spelling the program that wrote the stop used (the X11 screen helper wrote "Ctrl+Alt+Shift+Escape" until; it writes these names now). |
+| `stopKeysWords` | function | `export function stopKeysWords(chord: ChordReport \| undefined, freed?: StopKeysFreed): StopKeysWords` | The stop keys in words, from the app's chord report. |
+| `StopKeysWords` | interface | `export interface StopKeysWords` | What a view says of the stop keys. |
+| `STOPPED_BY` | variable | `STOPPED_BY ` | What made a stop, as the stop file's `by` records it: each way a person stops agents writes its own, so that every view can say which. |
+| `stoppedSentence` | function | `export function stoppedSentence(stop: { readonly by?: string }, options: StopWordsOptions = {}): string` | Every agent stopped, as the person's views say it: who stopped them and how, what the stop did, and how to let them act again (`resume`, each view's own: "press R", "choose Resume") — or, `brief`, who and how to resume alone. |
+| `stopWords` | function | `export function stopWords(by: string \| undefined, whom: string, options: StopWordsOptions & { readonly past?: boolean } = {}): { readonly who: string; readonly ` | A stop's opening sentence in two parts, who and what they did: Recent puts who acted in a column of its own, and said the record's label and a verb, "The stop keys (Ctrl+Alt+Shift+Escape) stopped every agent", "yam stop stopped every agent", "You stopped every agent" for the tray. |
 | `StopWordsOptions` | interface | `export interface StopWordsOptions` | How a view says a stop. |
-| `StreamCallbacks` | interface | `export interface StreamCallbacks` | What a subscriber is told about the stream itself, as against the events on it (W2U-59). |
+| `StreamCallbacks` | interface | `export interface StreamCallbacks` | What a subscriber is told about the stream itself, as against the events on it. |
 | `SummaryResponse` | interface | `export interface SummaryResponse` |  |
 | `SurfaceActionField` | interface | `export interface SurfaceActionField` | One field of an action's form, as the catalogue describes it. |
 | `SurfaceActionOffer` | interface | `export interface SurfaceActionOffer` | One action this surface can perform, with what it needs. |
 | `SurfaceAdapterRow` | interface | `export interface SurfaceAdapterRow` | One adapter the service reported, with its readiness and, when not, why. |
-| `SurfaceAgentSetup` | interface | `export interface SurfaceAgentSetup` | What a generic MCP client needs to reach the same sessions (SF-07, T16). |
+| `SurfaceAgentSetup` | interface | `export interface SurfaceAgentSetup` | What a generic MCP client needs to reach the same sessions (T16). |
 | `SurfaceBox` | typealias | `export type SurfaceBox = readonly [number, number, number, number];` | `[x, y, width, height]`, in the adapter's own units. |
 | `SurfaceElementView` | interface | `export interface SurfaceElementView` | What `describe` said about the selected control. |
 | `SurfaceLoad` | typealias | `export type SurfaceLoad = SurfaceView & Omit<ScreenStateBase, "screen">;` | The view, plus the provenance the loader collected for it. |
-| `surfaceOutcomeView` | function | `export function surfaceOutcomeView(value: unknown): SurfaceOutcomeView \| undefined` | What an act and its postcondition came to (SF-11, T15). |
-| `SurfaceOutcomeView` | interface | `export interface SurfaceOutcomeView` | What an act (and its optional postcondition) came to (SF-11). |
+| `surfaceOutcomeView` | function | `export function surfaceOutcomeView(value: unknown): SurfaceOutcomeView \| undefined` | What an act and its postcondition came to (T15). |
+| `SurfaceOutcomeView` | interface | `export interface SurfaceOutcomeView` | What an act (and its optional postcondition) came to. |
 | `SurfacePlatformGroup` | interface | `export interface SurfacePlatformGroup` | A platform family, with its adapters and any targets discovered under it. |
 | `SurfacePreview` | typealias | `export type SurfacePreview ` | A picture of the surface beside its tree (T15), or why there is none. |
 | `SurfaceProblem` | interface | `export interface SurfaceProblem` |  |
-| `SurfaceProblemKind` | typealias | `export type SurfaceProblemKind ` | A state the inspector is in that is not "ready" (SF-17). |
-| `SurfaceSessionRow` | interface | `export interface SurfaceSessionRow` | One open session, an agent's or a person's (SF-05, SF-13). |
+| `SurfaceProblemKind` | typealias | `export type SurfaceProblemKind ` | A state the inspector is in that is not "ready". |
+| `SurfaceSessionRow` | interface | `export interface SurfaceSessionRow` | One open session, an agent's or a person's. |
 | `SurfaceSessionView` | interface | `export interface SurfaceSessionView` | The session the inspector is about. |
 | `SurfaceTargetRow` | interface | `export interface SurfaceTargetRow` | One target the service discovered — an adapter, or a URL through one. |
 | `SurfaceTreeLine` | interface | `export interface SurfaceTreeLine` | One line of the semantic tree, as the inspector draws it. |
-| `SurfaceView` | interface | `export interface SurfaceView` | What the **do** mode of Session is about (TV-M04). |
-| `SwitchState` | typealias | `export type SwitchState = "off" \| "ask" \| "allowed";` | A switch's state (D12). |
-| `TAKEN_BACK_SAID` | variable | `TAKEN_BACK_SAID = "Taken back: it will not run."` | What every view says of an act taken back while it waited (W5-708), as the watch says it (W5-741), where the act cannot be named. |
+| `SurfaceView` | interface | `export interface SurfaceView` | What the **do** mode of Session is about. |
+| `SwitchState` | typealias | `export type SwitchState = "off" \| "ask" \| "allowed";` | A switch's state. |
+| `TAKEN_BACK_SAID` | variable | `TAKEN_BACK_SAID = "Taken back: it will not run."` | What every view says of an act taken back while it waited, as the watch says it, where the act cannot be named. |
 | `targetName` | function | `export function targetName(key: string): string` | A target's name for a sentence, from its key alone: what `heldName` says when nothing else is known. |
 | `ToolsResponse` | interface | `export interface ToolsResponse` | `GET /tools` — `{ tools: { tools, refused }, invocations }`. |
 | `TREE_MAX_NODES` | variable | `TREE_MAX_NODES = 200` | How many nodes the inspector's tree asks for. |
 | `treeLines` | function | `export function treeLines(` | A snapshot's flat nodes → the indented lines the tree pane draws. |
-| `UNNAMED_HOLDER` | variable | `UNNAMED_HOLDER = "a program macOS did not name: Yam cannot tell whether it is Yam"` | Whom a permission is given to, where macOS named no program (W5-76): the doctor says Yam cannot tell whether it is Yam, and so does every view. |
-| `unpairedMark` | function | `export function unpairedMark(name: string, pairedNames: readonly string[]): string` | The mark beside an unpaired asker's name, for a view that has the names of the agents the person paired (W2U-32): `NOT_PAIRED_NAME` when its name is, or reads as, one of theirs, `NOT_PAIRED` otherwise. |
+| `UNNAMED_HOLDER` | variable | `UNNAMED_HOLDER = "a program macOS did not name: Yam cannot tell whether it is Yam"` | Whom a permission is given to, where macOS named no program: the doctor says Yam cannot tell whether it is Yam, and so does every view. |
+| `unpairedMark` | function | `export function unpairedMark(name: string, pairedNames: readonly string[]): string` | The mark beside an unpaired asker's name, for a view that has the names of the agents the person paired: `NOT_PAIRED_NAME` when its name is, or reads as, one of theirs, `NOT_PAIRED` otherwise. |
 | `untilWords` | function | `export function untilWords(at: string \| undefined, now: number): string \| undefined` | How long a permission for a while still lasts: "for 2 hours more", "for a moment more", or "ended 4 minutes ago" once it has. |
-| `viewRefusedSentence` | variable | `viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count)}.`` | The watch's sentence (`yam access watch`), in Recent's words: the program, as the app and the cockpit say it (W5-481). |
-| `viewRefusedWords` | function | `export function viewRefusedWords(count = 1): string` | An agent refused the program where the person answers Yam (W5-203): the terminal a cockpit or `yam access watch` runs in, refused before anyone is asked (W5-86, W5-204). |
-| `visibleScope` | function | `export function visibleScope(scope: string): string` | A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). |
-| `waitingNote` | function | `export function waitingNote(state: AccessState, now: number = Date.now()): string` | What Waiting's title says beside it (W5-740): the requests, and the acts allowed that are not sent yet; "nothing" with neither. |
-| `webReachedWords` | function | `export function webReachedWords(host: string): string` | A web host an agent reached, on Recent's line (YB-60). |
-| `webViaWords` | function | `export function webViaWords(via: string): string` | How it went unasked (YB-60): a handover, something the person gave it, or what agents may by default. |
-| `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; W2U-12): nothing yet. |
-| `whyOf` | function | `export function whyOf(permission: string, count?: number, place?: string): string` | Why a permission matters, in the second person; of one thing when `count` is 1 (W5-1271): a request to type into gedit alone read "It types and presses keys in these apps." |
-| `withAgentServer` | function | `export function withAgentServer(` | A paired configuration, naming the same server as the bare one (D8). |
-| `withSessionsReadAgain` | function | `export async function withSessionsReadAgain(service: ScreenService, params: ScreenParams = {}): Promise<(state: SessionState) => SessionState>` | Session's surface half read again, as a fold into the state Session holds when it answers (W5-531): the record half, its sentences and its Stop, as they stand, and the bar said again from the new list. |
+| `viewRefusedSentence` | variable | `viewRefusedSentence = (name: string, count = 1): string => `${name} ${viewRefusedWords(count)}.`` | The watch's sentence (`yam access watch`), in Recent's words: the program, as the app and the cockpit say it. |
+| `viewRefusedWords` | function | `export function viewRefusedWords(count = 1): string` | An agent refused the program where the person answers Yam: the terminal a cockpit or `yam access watch` runs in, refused before anyone is asked. |
+| `visibleScope` | function | `export function visibleScope(scope: string): string` | A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's. |
+| `waitingNote` | function | `export function waitingNote(state: AccessState, now: number = Date.now()): string` | What Waiting's title says beside it: the requests, and the acts allowed that are not sent yet; "nothing" with neither. |
+| `webReachedWords` | function | `export function webReachedWords(host: string): string` | A web host an agent reached, on Recent's line. |
+| `webViaWords` | function | `export function webViaWords(via: string): string` | How it went unasked: a handover, something the person gave it, or what agents may by default. |
+| `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words: nothing yet. |
+| `whyOf` | function | `export function whyOf(permission: string, count?: number, place?: string): string` | Why a permission matters, in the second person; of one thing when `count` is 1: a request to type into gedit alone read "It types and presses keys in these apps." |
+| `withAgentServer` | function | `export function withAgentServer(` | A paired configuration, naming the same server as the bare one. |
+| `withSessionsReadAgain` | function | `export async function withSessionsReadAgain(service: ScreenService, params: ScreenParams = {}): Promise<(state: SessionState) => SessionState>` | Session's surface half read again, as a fold into the state Session holds when it answers: the record half, its sentences and its Stop, as they stand, and the bar said again from the new list. |
 | `WORDS_RULES` | variable | `WORDS_RULES: readonly WordsRule[] = [` |  |
 | `WordsFinding` | interface | `export interface WordsFinding` | One finding: which rule, the words that matched, and the string they were in. |
 | `wordsFindings` | function | `export function wordsFindings(text: string, where: { code?: boolean; yours?: boolean } = {}, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a string breaks. |
 | `WordsRule` | interface | `export interface WordsRule` | A rule, the reason it exists, and what it finds in a string. |
-| `yamApart` | function | `export function yamApart(lines: readonly string[]): { readonly would: readonly string[]; readonly yam: readonly string[] }` | What Yam does itself for a batch, apart from what the agent would do (W5-1133): the broker says it among the batch's lines, first — "Yam puts the keyboard back in gedit, then types" (W5-1106) — and every view drew it as the first thing the agent would do: "It would Yam puts the keyboard back in gedit, then types; type into gedit: …". |
+| `yamApart` | function | `export function yamApart(lines: readonly string[]): { readonly would: readonly string[]; readonly yam: readonly string[] }` | What Yam does itself for a batch, apart from what the agent would do: the broker says it among the batch's lines, first — "Yam puts the keyboard back in gedit, then types" — and every view drew it as the first thing the agent would do: "It would Yam puts the keyboard back in gedit, then types; type into gedit: …". |

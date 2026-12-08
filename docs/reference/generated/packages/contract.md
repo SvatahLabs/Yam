@@ -13,37 +13,37 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `ACCESS_OPERATIONS` | variable | `ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [` |  |
-| `AccessCaller` | typealias | `export type AccessCaller ` | Who may call an access operation (design §3.5, §14.1). |
+| `AccessCaller` | typealias | `export type AccessCaller ` | Who may call an access operation. |
 | `accessOperationByName` | function | `export function accessOperationByName(name: string): AccessOperationDescriptor \| undefined` |  |
 | `AccessOperationDescriptor` | interface | `export interface AccessOperationDescriptor` |  |
 | `AccessRequest` | typealias | `export type AccessRequest = z.infer<typeof accessRequestSchema>;` |  |
 | `accessRequestSchema` | variable | `accessRequestSchema = z.object(` |  |
 | `actInputSchema` | variable | `actInputSchema = z.object(` |  |
 | `actOutputSchema` | variable | `actOutputSchema = resultEnvelopeSchema.extend(` |  |
-| `applicationSentence` | function | `export function applicationSentence(name: string, application: string \| undefined): string \| undefined` | A permission's sentence about one application (design §7.3; W4-20), where the catalogue's says "these applications" or "these windows" of the list a request shows beside it. |
-| `CAPABILITIES` | variable | `CAPABILITIES = ["screen", "pointer", "keyboard", "clipboard", "windows", "programs", "apps"] as const` | The capabilities Access has a switch for (D12, the owner's decision of 2026-10-14; design §5.4). |
+| `applicationSentence` | function | `export function applicationSentence(name: string, application: string \| undefined): string \| undefined` | A permission's sentence about one application, where the catalogue's says "these applications" or "these windows" of the list a request shows beside it. |
+| `CAPABILITIES` | variable | `CAPABILITIES = ["screen", "pointer", "keyboard", "clipboard", "windows", "programs", "apps"] as const` | The capabilities Access has a switch for (the owner's decision of 2026-10-14). |
 | `capabilitiesInputSchema` | variable | `capabilitiesInputSchema = z.object(` |  |
 | `capabilitiesOutputSchema` | variable | `capabilitiesOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `Capability` | typealias | `export type Capability = (typeof CAPABILITIES)[number];` |  |
-| `CAPABILITY_PERMISSIONS` | variable | `CAPABILITY_PERMISSIONS: Readonly<Record<Capability, readonly Permission[]>> ` | Which permissions each switch covers (design §5.4). |
+| `CAPABILITY_PERMISSIONS` | variable | `CAPABILITY_PERMISSIONS: Readonly<Record<Capability, readonly Permission[]>> ` | Which permissions each switch covers. |
 | `CAPABILITY_WORDS` | variable | `CAPABILITY_WORDS: Readonly<Record<Capability, { readonly name: string; readonly covers: string }>> ` | What each switch is called and covers, in a person's words: every view draws these and nothing restates them. |
 | `capabilityOf` | function | `export function capabilityOf(permission: string): Capability \| undefined` | The switch a permission is under, or none. |
 | `capabilitySchema` | variable | `capabilitySchema = z.enum(CAPABILITIES)` |  |
-| `catalogueFingerprint` | function | `export function catalogueFingerprint(): string` | A fingerprint of the contract this build serves (T18, SF-03). |
+| `catalogueFingerprint` | function | `export function catalogueFingerprint(): string` | A fingerprint of the contract this build serves (T18). |
 | `checkInputSchema` | variable | `checkInputSchema = z.object(` |  |
 | `checkOutputSchema` | variable | `checkOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `CLI_EXIT_CODES` | variable | `CLI_EXIT_CODES ` |  |
 | `CliFlag` | interface | `export interface CliFlag` |  |
-| `CLIPBOARD_CHORDS` | variable | `CLIPBOARD_CHORDS ` | Chords that read or write the clipboard (design §12.1): they need `clipboard.read` or `clipboard.write` beside the keyboard. |
-| `clipboardInputSchema` | variable | `clipboardInputSchema = z.object(` | The clipboard of a display session (design §14.1; CC-10, CA-D06): read, or replaced and read back. |
+| `CLIPBOARD_CHORDS` | variable | `CLIPBOARD_CHORDS ` | Chords that read or write the clipboard: they need `clipboard.read` or `clipboard.write` beside the keyboard. |
+| `clipboardInputSchema` | variable | `clipboardInputSchema = z.object(` | The clipboard of a display session: read, or replaced and read back. |
 | `clipboardOutputSchema` | variable | `clipboardOutputSchema = resultEnvelopeSchema.extend({ result: clipboardResultSchema })` |  |
 | `closeInputSchema` | variable | `closeInputSchema = z.object(` |  |
 | `closeOutputSchema` | variable | `closeOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `COMPUTER_TOOLS` | variable | `COMPUTER_TOOLS: readonly ComputerTool[] = [` |  |
 | `ComputerTool` | interface | `export interface ComputerTool` | One `computer_*` tool: a thin mapping onto `screenshot` or `input` on one display session per MCP connection. |
-| `connectInputSchema` | variable | `connectInputSchema = z` | What `connect` may be pointed at (SF-04, T18). |
+| `connectInputSchema` | variable | `connectInputSchema = z` | What `connect` may be pointed at (T18). |
 | `connectOutputSchema` | variable | `connectOutputSchema = resultEnvelopeSchema.extend(` |  |
-| `controlInputSchema` | variable | `controlInputSchema = z.object(` | Take, release, or ask who holds a target (SF-13, T16). |
+| `controlInputSchema` | variable | `controlInputSchema = z.object(` | Take, release, or ask who holds a target (T16). |
 | `controlOutputSchema` | variable | `controlOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `DECIDED_ELSEWHERE` | variable | `DECIDED_ELSEWHERE: readonly DecidedElsewhere[] = [` | Every service route and MCP tool that runs a project's code or changes it, or starts a program, without going through the broker's dispatcher. |
 | `DecidedElsewhere` | interface | `export interface DecidedElsewhere` |  |
@@ -54,48 +54,48 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `ErrorCode` | typealias | `export type ErrorCode = (typeof ERROR_CODES)[number];` |  |
 | `ErrorNext` | typealias | `export type ErrorNext = z.infer<typeof errorNextSchema>;` |  |
 | `errorNextSchema` | variable | `errorNextSchema = z.object(` |  |
-| `eventsInputSchema` | variable | `eventsInputSchema = z.object(` | What a session did (T17, SF-19, SF-21). |
+| `eventsInputSchema` | variable | `eventsInputSchema = z.object(` | What a session did (T17). |
 | `eventsOutputSchema` | variable | `eventsOutputSchema = resultEnvelopeSchema.extend(` |  |
-| `executableKey` | function | `export function executableKey(path: string): string` | An executable's full path as the guard compares two of them (design §4, §10.2, §12.4; W5-120): the exclusions, a grant's `exe:` and its denial, and the sensitive set's executables against the path the operating system gives a window's owner. |
+| `executableKey` | function | `export function executableKey(path: string): string` | An executable's full path as the guard compares two of them: the exclusions, a grant's `exe:` and its denial, and the sensitive set's executables against the path the operating system gives a window's owner. |
 | `Grant` | typealias | `export type Grant = z.infer<typeof grantSchema>;` |  |
 | `grantLifetimeSchema` | variable | `grantLifetimeSchema = z.discriminatedUnion("kind", [` |  |
 | `grantSchema` | variable | `grantSchema = z.object(` |  |
-| `HANDOVER_KEEPS` | variable | `HANDOVER_KEEPS ` | What a handover leaves as it was, and what it does not cover (D2, HM-06), in words a person and an agent both read: the form, Yam's window and the answer. |
-| `HANDOVER_PERMISSIONS` | variable | `HANDOVER_PERMISSIONS: readonly Permission[] = [` | What a handover gives an agent (D2): every permission it uses on this computer, with scope `*`, until it disconnects or a person stops it. |
-| `HANDOVER_WORDS` | variable | `HANDOVER_WORDS: readonly string[] = [` | What a handover lets an agent do, in a person's words, one line each (D2): the form and Yam's window say all of it. |
-| `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS = [` | Never driven, whatever is granted (design §10.2). |
-| `HELD_BY_THE_HELPER` | variable | `HELD_BY_THE_HELPER ` | The holder row where macOS holds Yam's own screen helper (W5-1311): the doctor named "osascript", a program nobody started, and said its permissions "would let every program it starts" drive, which is a terminal's case, not this one. |
-| `heldByTheHelper` | function | `export function heldByTheHelper(holder: { readonly path?: string } \| undefined): boolean` | Whether macOS holds Yam's own screen helper to the permissions: no app holds the broker (W5-1311). |
-| `inputInputSchema` | variable | `inputInputSchema = z.object(` | Input on a display session (computer-control design §12.1, CA-K01): a batch of up to fifty pointer and key events, resolved against the decision point as a whole and then run in order, each checked again where it is injected (CA-K05). |
+| `HANDOVER_KEEPS` | variable | `HANDOVER_KEEPS ` | What a handover leaves as it was, and what it does not cover, in words a person and an agent both read: the form, Yam's window and the answer. |
+| `HANDOVER_PERMISSIONS` | variable | `HANDOVER_PERMISSIONS: readonly Permission[] = [` | What a handover gives an agent: every permission it uses on this computer, with scope `*`, until it disconnects or a person stops it. |
+| `HANDOVER_WORDS` | variable | `HANDOVER_WORDS: readonly string[] = [` | What a handover lets an agent do, in a person's words, one line each: the form and Yam's window say all of it. |
+| `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS = [` | Never driven, whatever is granted. |
+| `HELD_BY_THE_HELPER` | variable | `HELD_BY_THE_HELPER ` | The holder row where macOS holds Yam's own screen helper: the doctor named "osascript", a program nobody started, and said its permissions "would let every program it starts" drive, which is a terminal's case, not this one. |
+| `heldByTheHelper` | function | `export function heldByTheHelper(holder: { readonly path?: string } \| undefined): boolean` | Whether macOS holds Yam's own screen helper to the permissions: no app holds the broker. |
+| `inputInputSchema` | variable | `inputInputSchema = z.object(` | Input on a display session: a batch of up to fifty pointer and key events, resolved against the decision point as a whole and then run in order, each checked again where it is injected. |
 | `inputOutputSchema` | variable | `inputOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `INTERPRETER_EXECUTABLE` | variable | `INTERPRETER_EXECUTABLE = /^(node\|nodejs\|npx\|npm\|pnpm\|yarn\|bun\|deno\|python\d*(\.\d+)?)(\.exe)?$/i` | Interpreters and the package runners that start them. |
 | `KNOWN_EFFECTS` | variable | `KNOWN_EFFECTS = ["allow", "ask", "deny"] as const` | A known program's setting: *Allow*, *Ask* (what anything unlisted gets) or *Deny*. |
 | `KnownEffect` | typealias | `export type KnownEffect = (typeof KNOWN_EFFECTS)[number];` |  |
 | `knownEffectSchema` | variable | `knownEffectSchema = z.enum(KNOWN_EFFECTS)` |  |
 | `KnownIdentity` | typealias | `export type KnownIdentity = z.infer<typeof knownIdentitySchema>;` |  |
-| `knownIdentitySchema` | variable | `knownIdentitySchema = z.discriminatedUnion("kind", [` | Who a known program is (D12): an identity Yam verifies — a paired agent by its record, or an executable by its real path (and, on macOS, its code signature) — or a name an agent declares, which any agent can declare, so a name may be *Ask* or *Deny* and never *Allow*. |
+| `knownIdentitySchema` | variable | `knownIdentitySchema = z.discriminatedUnion("kind", [` | Who a known program is: an identity Yam verifies — a paired agent by its record, or an executable by its real path (and, on macOS, its code signature) — or a name an agent declares, which any agent can declare, so a name may be *Ask* or *Deny* and never *Allow*. |
 | `KnownProgram` | typealias | `export type KnownProgram = z.infer<typeof knownProgramSchema>;` |  |
 | `knownProgramSchema` | variable | `knownProgramSchema = z.object(` |  |
 | `LINUX_APPLICATIONS` | variable | `LINUX_APPLICATIONS: readonly LinuxApplication[] = [` |  |
-| `LINUX_NEVER_EXECUTABLES` | variable | `LINUX_NEVER_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables)` | The executable names never driven on Linux, lower case (§10.2's hard exclusions). |
+| `LINUX_NEVER_EXECUTABLES` | variable | `LINUX_NEVER_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables)` | The executable names never driven on Linux, lower case. |
 | `LINUX_SENSITIVE_EXECUTABLES` | variable | `LINUX_SENSITIVE_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => one.executables)` | The executable names of the sensitive set on Linux, lower case: what `*` does not cover there. |
-| `LINUX_SENSITIVE_NAMES` | variable | `LINUX_SENSITIVE_NAMES: readonly string[] = [` | The names of the sensitive set on Linux, lower case, as a guard set's `sensitive` names them: the executables', and the name of each program known by the script it runs (YB-35: `desktop icons`, which the driver gives GNOME's desktop beside `gjs`), so that `*` never covers it by any name. |
+| `LINUX_SENSITIVE_NAMES` | variable | `LINUX_SENSITIVE_NAMES: readonly string[] = [` | The names of the sensitive set on Linux, lower case, as a guard set's `sensitive` names them: the executables', and the name of each program known by the script it runs (: `desktop icons`, which the driver gives GNOME's desktop beside `gjs`), so that `*` never covers it by any name. |
 | `linuxApplication` | function | `export function linuxApplication(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }):` | What a process is as an application on Linux X11: the names a scope may name it by (its executable's file name, the system's name for the process, and a person's name for it), the name a person reads, and whether it is in the sensitive set or never driven. |
-| `LinuxApplication` | interface | `export interface LinuxApplication` | How an application is known on Linux X11 (design §4, §10.2; CA-K05). |
+| `LinuxApplication` | interface | `export interface LinuxApplication` | How an application is known on Linux X11. |
 | `linuxNamesFor` | function | `export function linuxNamesFor(entry: string): string[]` | Every executable name a person's name for an application stands for on Linux, lower case: what a scope entry matches. |
-| `linuxScriptName` | function | `export function linuxScriptName(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): string \| undefined` | The name a process is known by beside its executable's and its process's, lower case, by the script it runs (YB-35): `desktop icons` for GNOME's desktop. |
-| `linuxScriptRow` | function | `export function linuxScriptRow(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): LinuxApplication \| undefined` | The row a process is by the script it runs (YB-35): its interpreter, by executable file name or process name, is one the row names, and its script is an absolute path that ends as the row says. |
-| `LOADER_EXECUTABLE` | variable | `LOADER_EXECUTABLE = /^ld(64\|-[\w.-]+)?\.so(\.\d+)*$/i` | The dynamic loader run as a program (`ld-linux-x86-64.so.2 /usr/bin/node …`): it runs whatever program it is handed, so it is never *Allow* either (the wave 4 verification's re-check of W3B-41; an application was judged so already, W3B-112). |
+| `linuxScriptName` | function | `export function linuxScriptName(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): string \| undefined` | The name a process is known by beside its executable's and its process's, lower case, by the script it runs: `desktop icons` for GNOME's desktop. |
+| `linuxScriptRow` | function | `export function linuxScriptRow(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): LinuxApplication \| undefined` | The row a process is by the script it runs: its interpreter, by executable file name or process name, is one the row names, and its script is an absolute path that ends as the row says. |
+| `LOADER_EXECUTABLE` | variable | `LOADER_EXECUTABLE = /^ld(64\|-[\w.-]+)?\.so(\.\d+)*$/i` | The dynamic loader run as a program (`ld-linux-x86-64.so.2 /usr/bin/node …`): it runs whatever program it is handed, so it is never *Allow* either (the wave 4 verification's re-check of; an application was judged so already). |
 | `macApplication` | function | `export function macApplication(owner: { readonly executable?: string; readonly name?: string; readonly bundle?: string }):` | What a process is as an application on macOS: the names a scope may name it by (its executable's file name, the system's name for the process, its bundle identifier, and a person's name for it), the name a person reads, and whether it is in the sensitive set or never driven. |
-| `MacApplication` | interface | `export interface MacApplication` | How an application is known on macOS (design §4, §10.2; CA-D02). |
+| `MacApplication` | interface | `export interface MacApplication` | How an application is known on macOS. |
 | `macNamesFor` | function | `export function macNamesFor(entry: string): string[]` | Every name a person's name, a bundle identifier or an executable name stands for on macOS, lower case: what a scope entry matches. |
 | `MACOS_APPLICATIONS` | variable | `MACOS_APPLICATIONS: readonly MacApplication[] = [` |  |
-| `MACOS_HELPER_INTERPRETER` | variable | `MACOS_HELPER_INTERPRETER = "/usr/bin/osascript"` | The one interpreter Yam's macOS screen helper runs on (CC-15). macOS holds it to the permissions itself where no app holds the broker above it: a broker a yam command started in a login with no app, such as over ssh (W5-1311). |
-| `MACOS_HELPER_WORDS` | variable | `MACOS_HELPER_WORDS = "Yam's own screen helper (osascript)"` | Yam's macOS screen helper, as a person reads it where macOS holds it to the permissions (W5-1311). |
-| `MACOS_NEVER_NAMES` | variable | `MACOS_NEVER_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => [...one.bundles, ...one.executables])` | The bundle identifiers and executable names never driven on macOS, lower case (§10.2's hard exclusions). |
+| `MACOS_HELPER_INTERPRETER` | variable | `MACOS_HELPER_INTERPRETER = "/usr/bin/osascript"` | The one interpreter Yam's macOS screen helper runs on. macOS holds it to the permissions itself where no app holds the broker above it: a broker a yam command started in a login with no app, such as over ssh. |
+| `MACOS_HELPER_WORDS` | variable | `MACOS_HELPER_WORDS = "Yam's own screen helper (osascript)"` | Yam's macOS screen helper, as a person reads it where macOS holds it to the permissions. |
+| `MACOS_NEVER_NAMES` | variable | `MACOS_NEVER_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => [...one.bundles,...one.executables])` | The bundle identifiers and executable names never driven on macOS, lower case. |
 | `MACOS_SENSITIVE_NAMES` | variable | `MACOS_SENSITIVE_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => [...one.bundles, ...one.executables])` | The bundle identifiers and executable names of the sensitive set on macOS, lower case: what `*` does not cover there. |
-| `McpProfile` | typealias | `export type McpProfile = "surface" \| "computer";` | The MCP tool profiles (computer-control design §14.2). |
-| `NAME_NOT_ALLOWED` | variable | `NAME_NOT_ALLOWED ` | Why a name an agent gives itself is never *Allow* (D12): the sentence Access and the command line say. |
+| `McpProfile` | typealias | `export type McpProfile = "surface" \| "computer";` | The MCP tool profiles. |
+| `NAME_NOT_ALLOWED` | variable | `NAME_NOT_ALLOWED ` | Why a name an agent gives itself is never *Allow*: the sentence Access and the command line say. |
 | `NEXT_KINDS` | variable | `NEXT_KINDS = ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"] as const` |  |
 | `NextKind` | typealias | `export type NextKind = (typeof NEXT_KINDS)[number];` |  |
 | `operationByCliSubcommand` | function | `export function operationByCliSubcommand(sub: string): OperationDescriptor \| undefined` |  |
@@ -104,9 +104,9 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `operationByServicePath` | function | `export function operationByServicePath(method: string, path: string): OperationDescriptor \| undefined` |  |
 | `OperationDescriptor` | interface | `export interface OperationDescriptor` |  |
 | `OPERATIONS` | variable | `OPERATIONS: readonly OperationDescriptor[] = [` |  |
-| `operationsInProfile` | function | `export function operationsInProfile(profile: McpProfile): OperationDescriptor[]` | The operations an MCP profile lists as tools (design §14.2). |
+| `operationsInProfile` | function | `export function operationsInProfile(profile: McpProfile): OperationDescriptor[]` | The operations an MCP profile lists as tools. |
 | `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const` | Every platform's reserved chords together (`OS_RESERVED_CHORDS_BY_PLATFORM`): what a page is never sent, whatever computer it runs on. |
-| `OS_RESERVED_CHORDS_BY_PLATFORM` | variable | `OS_RESERVED_CHORDS_BY_PLATFORM ` | Chords the operating system or window manager consumes, on each platform: they need `input.system` there, and the display posts them where the system acts on them, judged by no window (YB-29). |
+| `OS_RESERVED_CHORDS_BY_PLATFORM` | variable | `OS_RESERVED_CHORDS_BY_PLATFORM ` | Chords the operating system or window manager consumes, on each platform: they need `input.system` there, and the display posts them where the system acts on them, judged by no window. |
 | `osReservedChords` | function | `export function osReservedChords(platform?: string): readonly string[]` | The chords one platform's system keeps for itself; every platform's together where no platform is named. |
 | `Permission` | typealias | `export type Permission = (typeof PERMISSIONS)[number]["name"];` |  |
 | `PERMISSION_NAMES` | variable | `PERMISSION_NAMES: readonly Permission[] = PERMISSIONS.map((one) => one.name)` |  |
@@ -117,18 +117,18 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `PERMISSIONS` | variable | `PERMISSIONS = [` |  |
 | `permissionSchema` | variable | `permissionSchema = z.enum(PERMISSION_NAMES as [Permission, ...Permission[]])` |  |
 | `PermissionScope` | typealias | `export type PermissionScope ` | What a permission's scope names. |
-| `placeOf` | function | `export function placeOf(words: string): string` | Where something is done, in a person's words (W5-580): "on the desktop", "on the top bar", and "in" an application. |
-| `pointInputSchema` | variable | `pointInputSchema = z.object(` | What is at a point of a display session's frame (design §14.1, §15; CA-D06): the application, its window and the element there, and the nearest element at or above it a click acts on (W4-71), as far as `screen.view` shows that window. |
+| `placeOf` | function | `export function placeOf(words: string): string` | Where something is done, in a person's words: "on the desktop", "on the top bar", and "in" an application. |
+| `pointInputSchema` | variable | `pointInputSchema = z.object(` | What is at a point of a display session's frame: the application, its window and the element there, and the nearest element at or above it a click acts on, as far as `screen.view` shows that window. |
 | `pointOutputSchema` | variable | `pointOutputSchema = resultEnvelopeSchema.extend({ result: pointResultSchema })` |  |
 | `Principal` | typealias | `export type Principal = z.infer<typeof principalSchema>;` |  |
-| `principalSchema` | variable | `principalSchema = z.object(` | Who is asking (design §3.1). |
+| `principalSchema` | variable | `principalSchema = z.object(` | Who is asking. |
 | `readInputSchema` | variable | `readInputSchema = z.object(` |  |
 | `readOutputSchema` | variable | `readOutputSchema = resultEnvelopeSchema.extend(` |  |
-| `requestInputSchema` | variable | `requestInputSchema = z.object(` | An HTTP request, on a surface that is one (T15, SF-04). |
+| `requestInputSchema` | variable | `requestInputSchema = z.object(` | An HTTP request, on a surface that is one (T15). |
 | `requestOutputSchema` | variable | `requestOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `ResultEnvelope` | typealias | `export type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;` |  |
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema = z.object(` |  |
-| `RUNS_CODE_NOT_ALLOWED` | variable | `RUNS_CODE_NOT_ALLOWED ` | Why a program that runs whatever code it is handed is never *Allow* (D12): as the program that started an agent's server, it names every agent and script it runs, not one. |
+| `RUNS_CODE_NOT_ALLOWED` | variable | `RUNS_CODE_NOT_ALLOWED ` | Why a program that runs whatever code it is handed is never *Allow*: as the program that started an agent's server, it names every agent and script it runs, not one. |
 | `runsAnyCode` | function | `export function runsAnyCode(executable: string): boolean` | Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter, a shell or the dynamic loader. |
 | `sameExecutable` | function | `export function sameExecutable(a: string, b: string): boolean` | Whether two executables' full paths are one file as the guard compares them (`executableKey`). |
 | `screenshotInputSchema` | variable | `screenshotInputSchema = z.object(` |  |
@@ -136,10 +136,10 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `SENSITIVE_APPLICATIONS` | variable | `SENSITIVE_APPLICATIONS = [` | Covered only by a grant that names the application; no wildcard reaches them. |
 | `sessionsInputSchema` | variable | `sessionsInputSchema = z.object({})` |  |
 | `sessionsOutputSchema` | variable | `sessionsOutputSchema = resultEnvelopeSchema.extend(` |  |
-| `SHELL_EXECUTABLE` | variable | `SHELL_EXECUTABLE ` | Shells, and the interpreters a configuration's chain keeps: each runs whatever it is handed too — a JVM any jar, PyPy and GNOME's gjs any script, and Fedora's node, which is `node-22` behind its link (W3B-41's re-check). |
+| `SHELL_EXECUTABLE` | variable | `SHELL_EXECUTABLE ` | Shells, and the interpreters a configuration's chain keeps: each runs whatever it is handed too — a JVM any jar, PyPy and GNOME's gjs any script, and Fedora's node, which is `node-22` behind its link. |
 | `snapshotInputSchema` | variable | `snapshotInputSchema = z.object(` |  |
 | `snapshotOutputSchema` | variable | `snapshotOutputSchema = resultEnvelopeSchema.extend(` |  |
-| `STOP_CHORD` | variable | `STOP_CHORD = "ctrl+alt+shift+Escape"` | The stop chord (design §8): every agent stops when a person presses it. |
+| `STOP_CHORD` | variable | `STOP_CHORD = "ctrl+alt+shift+Escape"` | The stop chord: every agent stops when a person presses it. |
 | `SURFACE_CLI_SUBCOMMANDS` | variable | `SURFACE_CLI_SUBCOMMANDS = OPERATIONS.map((op) => op.cli.subcommand)` |  |
 | `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES = operationsInProfile("surface").map((op) => op.mcp.toolName)` | The `surface` profile's tools: what every MCP server lists. |
 | `SWITCH_STATES` | variable | `SWITCH_STATES = ["off", "ask", "allowed"] as const` | A switch: *Off* is a deny no grant overrides; *Ask* is the grants and the defaults as they are; *Allowed* lets the programs you allow use it without asking. |
@@ -148,15 +148,15 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `switchStateSchema` | variable | `switchStateSchema = z.enum(SWITCH_STATES)` |  |
 | `targetsInputSchema` | variable | `targetsInputSchema = z.object(` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema = resultEnvelopeSchema.extend(` |  |
-| `TERMINAL_NOTE` | variable | `TERMINAL_NOTE = "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it."` | What acting in a terminal means, said in the harness's first three lines and in the request the agent reads (YB-25): why the terminal comes into it at all, which the owner could not tell when a cmd+space meant for Spotlight would have landed in iTerm2 (YB-30), and that a handover does not cover it. |
-| `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE ` | What `*` means in an application scope, said in full wherever `*` is offered (design §4). |
-| `WINDOW_YOU_MAY_NOT_USE` | variable | `WINDOW_YOU_MAY_NOT_USE = "a window you may not use"` | What a refusal says in place of an application it may not name (design §7.3). |
-| `windowInputSchema` | variable | `windowInputSchema = z.object(` | A window of a display session (design §14.1; CC-11, CA-D06): focused, moved, resized, minimised, maximised, restored or closed, and read back. |
+| `TERMINAL_NOTE` | variable | `TERMINAL_NOTE = "Your terminal has the keyboard, so it would land there and run as commands. A handover does not cover it."` | What acting in a terminal means, said in the harness's first three lines and in the request the agent reads: why the terminal comes into it at all, which the owner could not tell when a cmd+space meant for Spotlight would have landed in iTerm2, and that a handover does not cover it. |
+| `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE ` | What `*` means in an application scope, said in full wherever `*` is offered. |
+| `WINDOW_YOU_MAY_NOT_USE` | variable | `WINDOW_YOU_MAY_NOT_USE = "a window you may not use"` | What a refusal says in place of an application it may not name. |
+| `windowInputSchema` | variable | `windowInputSchema = z.object(` | A window of a display session: focused, moved, resized, minimised, maximised, restored or closed, and read back. |
 | `windowOutputSchema` | variable | `windowOutputSchema = resultEnvelopeSchema.extend({ result: windowResultSchema })` |  |
 | `WINDOWS_APPLICATIONS` | variable | `WINDOWS_APPLICATIONS: readonly WindowsApplication[] = [` |  |
-| `WINDOWS_NEVER_EXECUTABLES` | variable | `WINDOWS_NEVER_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables)` | The executable names never driven on Windows, lower case (§10.2's hard exclusions). |
+| `WINDOWS_NEVER_EXECUTABLES` | variable | `WINDOWS_NEVER_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables)` | The executable names never driven on Windows, lower case. |
 | `WINDOWS_SENSITIVE_EXECUTABLES` | variable | `WINDOWS_SENSITIVE_EXECUTABLES: readonly string[] = WINDOWS_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => one.executables)` | The executable names of the sensitive set on Windows, lower case: what `*` does not cover there. |
 | `windowsApplication` | function | `export function windowsApplication(owner: { readonly executable?: string; readonly name?: string }):` | What a process is as an application on Windows: the names a scope may name it by (its executable's file name, with and without `.exe`, and a person's name for it), the name a person reads, and whether it is in the sensitive set or never driven. |
-| `WindowsApplication` | interface | `export interface WindowsApplication` | How an application is known on Windows (design §4, §10.2, §13.4; CA-D03, W5-41). |
+| `WindowsApplication` | interface | `export interface WindowsApplication` | How an application is known on Windows. |
 | `windowsNamesFor` | function | `export function windowsNamesFor(entry: string): string[]` | Every executable name a person's name for an application stands for on Windows, lower case, each with `.exe`: what a scope entry matches. |
-| `yourTerminal` | function | `export function yourTerminal(name: string): string` | A terminal as an agent and its harness read it (YB-25; the owner, 2026-11-11): named, by what is in front and not by the agent's words. |
+| `yourTerminal` | function | `export function yourTerminal(name: string): string` | A terminal as an agent and its harness read it (the owner, 2026-11-11): named, by what is in front and not by the agent's words. |

@@ -764,6 +764,9 @@ export interface McpServerOptions extends LaunchPolicy {
   readonly build?: { readonly version: string; readonly commit: string };
 }
 
+/** The page an agent reads before it uses Yam (release-0.2.12 § 4), named in the server's instructions. */
+const AGENT_GUIDE_URL = "https://github.com/SvatahLabs/Yam/blob/main/docs/agents/guide.md";
+
 /** The profiles a server can offer (design §14.2). */
 export type McpProfileName = "surface" | "computer" | "automation";
 const PROFILE_NAMES: readonly McpProfileName[] = ["surface", "computer", "automation"];
@@ -840,6 +843,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         "reason: one answer then lets you see, click, type, drive applications and start programs until you " +
         "disconnect, and the person is not asked again for each step. Use `access_status` to see what you may do. A refusal whose `next` says `do-not-retry` is the person's answer: do not ask again. When " +
         "`next` says `tell-person`, repeat its sentence to the person as it is." +
+        // The whole protocol, for an agent, on one page (release-0.2.12 § 4).
+        ` Before you use these tools, read the Agent guide: ${AGENT_GUIDE_URL}.` +
         ` Yam MCP ${build.version} (${build.commit}).`,
     },
   );

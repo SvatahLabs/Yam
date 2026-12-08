@@ -13,10 +13,10 @@ WebDriver BiDi adapter (independence proof)
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `Actionability` | interface | `interface Actionability` |  |
-| `actionabilityOf` | function | `declare function actionabilityOf(options:` | The actionability facts for one element (LLD §7.3). |
-| `BIDI_ADAPTER_NAME` | variable | `BIDI_ADAPTER_NAME = "bidi"` | The name this adapter is selected by in `yam.config.yaml` (LLD §2.4). |
+| `actionabilityOf` | function | `declare function actionabilityOf(options:` | The actionability facts for one element. |
+| `BIDI_ADAPTER_NAME` | variable | `BIDI_ADAPTER_NAME = "bidi"` | The name this adapter is selected by in `yam.config.yaml`. |
 | `BIDI_BROWSER_ENV` | variable | `BIDI_BROWSER_ENV = "YAM_BIDI_BROWSER"` | `YAM_BIDI_BROWSER`: the Gecko binary to launch. |
-| `BIDI_CAPABILITIES` | variable | `BIDI_CAPABILITIES: Capabilities ` | What this adapter can do (LLD §2.4, §7.3). |
+| `BIDI_CAPABILITIES` | variable | `BIDI_CAPABILITIES: Capabilities ` | What this adapter can do. |
 | `BIDI_URL_ENV` | variable | `BIDI_URL_ENV = "YAM_BIDI_URL"` | `YAM_BIDI_URL`: attach to a BiDi endpoint someone else is hosting. |
 | `BidiAdapterOptions` | interface | `export interface BidiAdapterOptions extends LaunchOptions` |  |
 | `bidiAvailable` | function | `export function bidiAvailable(` | Whether this machine can run the BiDi adapter at all. |
@@ -30,8 +30,8 @@ WebDriver BiDi adapter (independence proof)
 | `BidiSession` | class | `export class BidiSession` |  |
 | `BidiSurface` | class | `export class BidiSurface implements AgentSurface` |  |
 | `ContextId` | typealias | `export type ContextId = string;` | A BiDi browsing context id: a top-level tab, or a frame inside one. |
-| `cookiesFor` | function | `export function cookiesFor(url: string, cookies: readonly BidiCookie[]): Record<string, string>` | The cookies a browser would send with a request to `url`, by name (RFC 6265 §5.4, REQ-ADP-3). |
-| `createBidiSurface` | function | `export function createBidiSurface(` | Build a surface from a project config (LLD §2.4). |
+| `cookiesFor` | function | `export function cookiesFor(url: string, cookies: readonly BidiCookie[]): Record<string, string>` | The cookies a browser would send with a request to `url`, by name (RFC 6265). |
+| `createBidiSurface` | function | `export function createBidiSurface(` | Build a surface from a project config. |
 | `describeElement` | function | `declare function describeElement(el: Element, options:` |  |
 | `evaluateBidiPredicate` | function | `export async function evaluateBidiPredicate(` |  |
 | `findGecko` | function | `export function findGecko(` | The first Gecko binary that exists, or nothing. |
@@ -41,10 +41,10 @@ WebDriver BiDi adapter (independence proof)
 | `keyValue` | function | `export function keyValue(name: string): string` | The codepoint a key name means, or the name itself when it is one character. |
 | `LaunchOptions` | interface | `export interface LaunchOptions` |  |
 | `literalValue` | function | `export function literalValue(ref: ValueRef): string` | The literal a `ValueRef` names. |
-| `locateInPage` | function | `declare function locateInPage(options:` | `Candidate` → indices into the handle registry (LLD §6.3, REQ-RUN-5). |
+| `locateInPage` | function | `declare function locateInPage(options:` | `Candidate` → indices into the handle registry. |
 | `openEndpoint` | function | `export async function openEndpoint(options: LaunchOptions = {}): Promise<BidiEndpoint>` | Open a BiDi endpoint: attach to one, or launch a browser that serves one. |
 | `pointerClick` | function | `export async function pointerClick(` | One pointer action against an element. |
-| `pointerDrag` | function | `export async function pointerDrag(` | Press, hold, move and release: `dragTo` (LLD §7.1's action table). |
+| `pointerDrag` | function | `export async function pointerDrag(` | Press, hold, move and release: `dragTo`. |
 | `RawCandidate` | interface | `interface RawCandidate` | The subset of `Candidate` a web adapter can honour, flattened for the wire. |
 | `RawDescription` | interface | `interface RawDescription` | The shape `describeElement` returns. |
 | `RawNode` | interface | `interface RawNode` | The shape `walkDocument` returns for one node. |

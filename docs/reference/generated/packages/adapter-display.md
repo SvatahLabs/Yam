@@ -16,28 +16,28 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `AppMatcher` | interface | `interface AppMatcher` | Which applications a permission covers: every one, or these, by identity. |
 | `BenchCannot` | class | `export class BenchCannot extends Error` | A bench that cannot arrange what a case needs here: the case is skipped, saying why, not failed. |
 | `BenchWindow` | interface | `export interface BenchWindow` |  |
-| `BenchWindowOptions` | interface | `export interface BenchWindowOptions` | What a window a case opens is like, beyond its box (W3A-11): what an X server lets any application do, which a bench on another window system arranges as it can or refuses with `BenchCannot`. |
+| `BenchWindowOptions` | interface | `export interface BenchWindowOptions` | What a window a case opens is like, beyond its box: what an X server lets any application do, which a bench on another window system arranges as it can or refuses with `BenchCannot`. |
 | `bgraToRgba` | function | `export function bgraToRgba(bgra: Buffer, width: number, height: number): RawImage` | A capture's pixels, BGRA top-down from `BitBlt`, as RGBA, every pixel opaque (the desktop has no transparency). |
 | `Box` | interface | `export interface Box` | A rectangle in display units: its top-left corner, width and height. |
-| `CANNOT_TELL` | variable | `CANNOT_TELL = "This screen cannot tell a person's input from Yam's"` | Where a driver has no way to tell a person's input from Yam's (CA-D04): the row then says "not detectable here". |
-| `CAPTURE_CONFIRMED` | variable | `CAPTURE_CONFIRMED = join("access", "macos-capture-confirmed.json")` | Where the broker notes that a screenshot has been taken without macOS asking (design §13.3: a readiness row). |
-| `CAPTURE_RETRIES` | variable | `CAPTURE_RETRIES = 3` | How many more times a capture is taken when the table changed (design §11.4). |
-| `captureConfirmed` | function | `export function captureConfirmed(stateDir: string \| undefined): boolean` | Whether the broker has taken a screenshot without macOS asking first (design §13.3). |
+| `CANNOT_TELL` | variable | `CANNOT_TELL = "This screen cannot tell a person's input from Yam's"` | Where a driver has no way to tell a person's input from Yam's: the row then says "not detectable here". |
+| `CAPTURE_CONFIRMED` | variable | `CAPTURE_CONFIRMED = join("access", "macos-capture-confirmed.json")` | Where the broker notes that a screenshot has been taken without macOS asking (: a readiness row). |
+| `CAPTURE_RETRIES` | variable | `CAPTURE_RETRIES = 3` | How many more times a capture is taken when the table changed. |
+| `captureConfirmed` | function | `export function captureConfirmed(stateDir: string \| undefined): boolean` | Whether the broker has taken a screenshot without macOS asking first. |
 | `charOf` | function | `export function charOf(keysym: string): string \| undefined` | The character a typed key produces, for the oracle. |
 | `Chord` | typealias | `export type Chord = readonly string[];` | A chord: the keysyms pressed together, modifiers first, in the order given. |
 | `chordKey` | function | `export function chordKey(chord: Chord): string` | A chord as a comparable string: modifiers in a fixed order, then the key, lower case. |
-| `chordNeeds` | function | `export function chordNeeds(chord: Chord, platform?: string): Array<"input.system" \| "clipboard.read" \| "clipboard.write">` | What a chord needs beyond the keyboard (design §12.1): `input.system`, `clipboard.read`, `clipboard.write`. |
+| `chordNeeds` | function | `export function chordNeeds(chord: Chord, platform?: string): Array<"input.system" \| "clipboard.read" \| "clipboard.write">` | What a chord needs beyond the keyboard: `input.system`, `clipboard.read`, `clipboard.write`. |
 | `CONSTRAINED_LANGUAGE` | variable | `CONSTRAINED_LANGUAGE ` | What the hello says where PowerShell is held to Constrained Language Mode (AppLocker, WDAC): no `Add-Type`, so no helper. |
 | `countColour` | function | `export function countColour(image: RawImage, rgb: readonly [number, number, number]): number` | How many pixels of an image are exactly this colour (a canary's, in a test). |
-| `covers` | function | `export function covers(window: WindowInfo \| undefined, matcher: AppMatcher, excluded: Exclusions, sensitive?: GuardSet["sensitive"]): Refusal \| undefined` | Whether a permission covers a window's application (design §12.4): attributed, not excluded, in scope. |
+| `covers` | function | `export function covers(window: WindowInfo \| undefined, matcher: AppMatcher, excluded: Exclusions, sensitive?: GuardSet["sensitive"]): Refusal \| undefined` | Whether a permission covers a window's application: attributed, not excluded, in scope. |
 | `createDisplaySurface` | function | `export function createDisplaySurface(options: DisplaySurfaceOptions = {}): DisplaySurface` |  |
 | `cropImage` | function | `export function cropImage(image: RawImage, x: number, y: number, width: number, height: number): RawImage` | The region `[x, y, width, height]` of an image, copied. |
 | `decodePng` | function | `export function decodePng(png: Uint8Array): RawImage` | Decode a PNG to raw RGBA, or refuse it and say why. |
-| `DEFAULT_MAX_LONG_EDGE` | variable | `DEFAULT_MAX_LONG_EDGE = 1568` | The `computer` profile's defaults (design §11.2). |
+| `DEFAULT_MAX_LONG_EDGE` | variable | `DEFAULT_MAX_LONG_EDGE = 1568` | The `computer` profile's defaults. |
 | `DEFAULT_MAX_PIXELS` | variable | `DEFAULT_MAX_PIXELS = 1_150_000` |  |
 | `DISPLAY_ADAPTER` | variable | `DISPLAY_ADAPTER = "display"` |  |
-| `DISPLAY_CAPABILITIES` | variable | `DISPLAY_CAPABILITIES: Capabilities ` | What a display session offers: pointing and keys, a screenshot, which window and application are under a point, and the clipboard (CA-D06). |
-| `displayConfiguration` | function | `export function displayConfiguration(monitors: readonly Monitor[]): string` | The display configuration a frame belongs to (design §11.3): every monitor's place, size and scale. |
+| `DISPLAY_CAPABILITIES` | variable | `DISPLAY_CAPABILITIES: Capabilities ` | What a display session offers: pointing and keys, a screenshot, which window and application are under a point, and the clipboard. |
+| `displayConfiguration` | function | `export function displayConfiguration(monitors: readonly Monitor[]): string` | The display configuration a frame belongs to: every monitor's place, size and scale. |
 | `DisplayDriver` | interface | `export interface DisplayDriver extends FrameSource` |  |
 | `DisplayPoint` | interface | `export interface DisplayPoint` | A point in display units. |
 | `displayReadiness` | function | `export async function displayReadiness(options: DisplayReadinessOptions = {}): Promise<AdapterProbeAnswer>` | The display adapter's answer for this host. |
@@ -51,14 +51,14 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `DriverEvent` | typealias | `export type DriverEvent ` | One event as a driver runs it: display units, keysyms. |
 | `DriverFactory` | typealias | `export type DriverFactory = (options: DisplayOpen & { readonly display: string; readonly registry?: string }) => DisplayDriver;` | How a session's driver is made: the X11 driver on Linux; a test hands in a fake. |
 | `DriverOutcome` | typealias | `export type DriverOutcome = InputOutcome;` | What each event came to: the schema's outcome. |
-| `EmbeddedWindow` | interface | `export interface EmbeddedWindow` | A window another process made inside a top-level window (W3A-11). |
+| `EmbeddedWindow` | interface | `export interface EmbeddedWindow` | A window another process made inside a top-level window. |
 | `encodePng` | function | `export function encodePng(image: RawImage): Buffer` | Encode raw RGBA as a PNG. |
-| `endHelpersStillHolding` | function | `export async function endHelpersStillHolding(stateDir: string, options: { readonly graceMs?: number; readonly python?: readonly string[]; readonly script?: stri` | What `yam stop` does for a helper the broker cannot reach (design §8; W3A-30, W3A-31): every trigger has signalled the helpers already, and a helper that heard lets go and removes its note. |
-| `EventRate` | class | `export class EventRate` | At most fifty events in any second (design §12.1). |
-| `EVENTS_PER_SECOND` | variable | `EVENTS_PER_SECOND = 50` | Events a second, across calls (design §12.1). |
-| `Exclusions` | interface | `interface Exclusions` | What no grant covers (design §10.2), by identity — what a program is, not where it lies (W3A-10, the owner's answer of 2026-10-13): |
-| `Expectation` | interface | `export interface Expectation` | What the frame recorded under a point (design §11.3): the application, or nothing. |
-| `fakeBench` | function | `export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) => new FakeDriver(screen)): DriverBench` | A bench over a fake screen (CA-K03): two applications the "window system" tells apart, a window it cannot attribute, and one that claims to be another application. |
+| `endHelpersStillHolding` | function | `export async function endHelpersStillHolding(stateDir: string, options: { readonly graceMs?: number; readonly python?: readonly string[]; readonly script?: stri` | What `yam stop` does for a helper the broker cannot reach: every trigger has signalled the helpers already, and a helper that heard lets go and removes its note. |
+| `EventRate` | class | `export class EventRate` | At most fifty events in any second. |
+| `EVENTS_PER_SECOND` | variable | `EVENTS_PER_SECOND = 50` | Events a second, across calls. |
+| `Exclusions` | interface | `interface Exclusions` | What no grant covers, by identity — what a program is, not where it lies (the owner's answer of 2026-10-13): |
+| `Expectation` | interface | `export interface Expectation` | What the frame recorded under a point: the application, or nothing. |
+| `fakeBench` | function | `export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) => new FakeDriver(screen)): DriverBench` | A bench over a fake screen: two applications the "window system" tells apart, a window it cannot attribute, and one that claims to be another application. |
 | `FakeDriver` | class | `export class FakeDriver implements DisplayDriver` | The fake driver: the guard and the release paths, as the X11 helper has them. |
 | `FakeDriverOptions` | interface | `export interface FakeDriverOptions` |  |
 | `FakeScreen` | class | `export class FakeScreen` |  |
@@ -66,41 +66,41 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `FakeWindowSpec` | interface | `export interface FakeWindowSpec` |  |
 | `findPython` | function | `export function findPython(candidates: readonly string[] = PYTHON_CANDIDATES): string \| undefined` |  |
 | `forgetCaptureConfirmed` | function | `export function forgetCaptureConfirmed(stateDir: string): void` | Forget that a screenshot was confirmed: after macOS asked again. |
-| `FRAME_TTL_MS` | variable | `FRAME_TTL_MS = 10 * 60_000` | How long a frame is kept (design §11.1). |
+| `FRAME_TTL_MS` | variable | `FRAME_TTL_MS = 10 * 60_000` | How long a frame is kept. |
 | `frameId` | function | `export function frameId(): string` | A frame's id: unguessable, so a frame from one session cannot be named by another. |
-| `frameMasked` | function | `export function frameMasked(masked: Pick<Masked, "withheld"> & { readonly image: Pick<RawImage, "width" \| "height"> }, origin: { readonly x: number; readonly y:` | The masked area of a frame of `region` (display units) at `plan`, as disjoint rectangles in frame pixels (W3A-13): a frame pixel is masked when any display pixel it is made from is, so a pixel the scaler blended with a masked one counts as masked. |
+| `frameMasked` | function | `export function frameMasked(masked: Pick<Masked, "withheld"> & { readonly image: Pick<RawImage, "width" \| "height"> }, origin: { readonly x: number; readonly y:` | The masked area of a frame of `region` (display units) at `plan`, as disjoint rectangles in frame pixels: a frame pixel is masked when any display pixel it is made from is, so a pixel the scaler blended with a masked one counts as masked. |
 | `FramePlan` | interface | `export interface FramePlan` |  |
-| `FrameRecord` | interface | `export interface FrameRecord` | What a frame was taken of, kept beside it for staleness (design §11.3). |
+| `FrameRecord` | interface | `export interface FrameRecord` | What a frame was taken of, kept beside it for staleness. |
 | `FrameRefused` | class | `export class FrameRefused extends Error` |  |
 | `FrameSource` | interface | `export interface FrameSource` | What a driver gives the pipeline: its monitors, its window table, and a capture under its grab. |
-| `FrameStore` | class | `export class FrameStore` | The frames a display session has handed out (design §11.1): kept ten minutes, and all of a display's dropped when its configuration changes. |
-| `GuardSet` | typealias | `export type GuardSet = DisplayGuardSet;` | What the driver checks every event against (design §12.4), sent with each batch. |
-| `Held` | interface | `export interface Held` | A mouse button a batch left down for the next call (CA-K11). |
-| `HELD_IDLE_MS` | variable | `HELD_IDLE_MS = 10_000` | A button held across calls is let go after this long with no call (CA-K11; the owner, 2026-10-17). |
+| `FrameStore` | class | `export class FrameStore` | The frames a display session has handed out: kept ten minutes, and all of a display's dropped when its configuration changes. |
+| `GuardSet` | typealias | `export type GuardSet = DisplayGuardSet;` | What the driver checks every event against, sent with each batch. |
+| `Held` | interface | `export interface Held` | A mouse button a batch left down for the next call. |
+| `HELD_IDLE_MS` | variable | `HELD_IDLE_MS = 10_000` | A button held across calls is let go after this long with no call (the owner, 2026-10-17). |
 | `HelperGone` | class | `export class HelperGone extends Error` | The helper stopped answering, or ended, with a call waiting. |
-| `HitTest` | interface | `export interface HitTest` | What is under a display point (design §12.4). |
-| `holderOf` | function | `export function holderOf(hello: MacHello \| undefined): { readonly program: string; readonly isYam: boolean } \| undefined` | The program macOS holds to the permissions, and whether it is Yam (design §13.3); unknown before the helper has said. |
+| `HitTest` | interface | `export interface HitTest` | What is under a display point. |
+| `holderOf` | function | `export function holderOf(hello: MacHello \| undefined): { readonly program: string; readonly isYam: boolean } \| undefined` | The program macOS holds to the permissions, and whether it is Yam; unknown before the helper has said. |
 | `inFrame` | function | `export function inFrame(frame: Pick<Frame, "width" \| "height">, point: DisplayPoint): boolean` | Whether a frame point is inside the frame. |
 | `INTEGRITY` | variable | `INTEGRITY = { untrusted: 0x0000, low: 0x1000, medium: 0x2000, mediumPlus: 0x2100, high: 0x3000, system: 0x4000 } as const` | The integrity levels' RIDs (`SECURITY_MANDATORY_*_RID`). |
 | `isExcluded` | function | `export function isExcluded(owner: ProcessIdentity \| undefined, excluded: Exclusions): boolean` |  |
 | `isYamAppPath` | function | `export function isYamAppPath(path: string \| undefined): boolean` | Whether a path is Yam's app by its shape (as `looksLikeYamApp` in surface-control, which this package cannot import). |
-| `KEY_ALIASES` | variable | `KEY_ALIASES: Readonly<Record<string, string>> ` | The aliases agents send, and the key each is (CC-04's "published table"). |
+| `KEY_ALIASES` | variable | `KEY_ALIASES: Readonly<Record<string, string>> ` | The aliases agents send, and the key each is. |
 | `KEYSYM_NAMES` | variable | `KEYSYM_NAMES: readonly string[] = [` | Keysym names the table knows, beyond single characters. |
 | `keysymOf` | function | `export function keysymOf(name: string): string` | One key name to its keysym, or `UnknownKey` with suggestions. |
 | `MacDriver` | class | `export class MacDriver implements DisplayDriver` |  |
 | `MacDriverOptions` | interface | `export interface MacDriverOptions` |  |
-| `macEndHelpersStillHolding` | function | `export async function macEndHelpersStillHolding(stateDir: string, options: { readonly graceMs?: number; readonly script?: string } = {}): Promise<{ ended: numbe` | What `yam stop` does on macOS for a helper the broker cannot reach (design §8): a helper still holding something after `graceMs` — hung, or stopped with SIGSTOP — is ended, if its pid is still an `osascript`, and what it noted is let go of. |
-| `MacHello` | interface | `export interface MacHello extends HelperHello` | What the macOS helper says as it starts (design §13.6). |
-| `MACOS_HELPER` | variable | `MACOS_HELPER = String.raw`` | The macOS display helper (computer-control design §13.3, D9; CA-D02): one long-lived `osascript -l JavaScript` process, calling CoreGraphics and Accessibility through the Objective-C bridge, that speaks the X11 helper's line protocol (`helper-process.ts`) so its driver is the X11 driver's twin. |
-| `MACOS_PRESSED` | variable | `MACOS_PRESSED = "macos-pressed"` | Where a broker keeps the helpers' notes of what they pressed (W3A-30), beside X11's. |
-| `MACOS_WATCHDOG_MS` | variable | `MACOS_WATCHDOG_MS = 2_000` | How long a helper may say nothing while a call waits before it is killed (design §8). |
-| `macReadiness` | function | `export async function macReadiness(options: { readonly stateDir?: string; readonly osascript?: string } = {}): Promise<AdapterProbeAnswer>` | Readiness on macOS (design §13.6): Accessibility, which macOS keeps event posting under; Screen Recording; Input Monitoring, optional, for telling a person's hand from Yam's (CC-16); the program macOS holds to them and whether it is Yam; Secure Event Input; and whether a screenshot has been taken without macOS asking. |
-| `macReleaseLeftPressed` | function | `export async function macReleaseLeftPressed(options: { readonly stateDir: string; readonly script?: string; readonly osascript?: string }): Promise<Array<{ pid:` | Let go of what macOS helpers that died with their owner noted pressed (W3A-30): a helper started only for that, which reads every note of a helper no longer running and lets go of it. |
+| `macEndHelpersStillHolding` | function | `export async function macEndHelpersStillHolding(stateDir: string, options: { readonly graceMs?: number; readonly script?: string } = {}): Promise<{ ended: numbe` | What `yam stop` does on macOS for a helper the broker cannot reach: a helper still holding something after `graceMs` — hung, or stopped with SIGSTOP — is ended, if its pid is still an `osascript`, and what it noted is let go of. |
+| `MacHello` | interface | `export interface MacHello extends HelperHello` | What the macOS helper says as it starts. |
+| `MACOS_HELPER` | variable | `MACOS_HELPER = String.raw`` | The macOS display helper: one long-lived `osascript -l JavaScript` process, calling CoreGraphics and Accessibility through the Objective-C bridge, that speaks the X11 helper's line protocol (`helper-process.ts`) so its driver is the X11 driver's twin. |
+| `MACOS_PRESSED` | variable | `MACOS_PRESSED = "macos-pressed"` | Where a broker keeps the helpers' notes of what they pressed, beside X11's. |
+| `MACOS_WATCHDOG_MS` | variable | `MACOS_WATCHDOG_MS = 2_000` | How long a helper may say nothing while a call waits before it is killed. |
+| `macReadiness` | function | `export async function macReadiness(options: { readonly stateDir?: string; readonly osascript?: string } = {}): Promise<AdapterProbeAnswer>` | Readiness on macOS: Accessibility, which macOS keeps event posting under; Screen Recording; Input Monitoring, optional, for telling a person's hand from Yam's; the program macOS holds to them and whether it is Yam; Secure Event Input; and whether a screenshot has been taken without macOS asking. |
+| `macReleaseLeftPressed` | function | `export async function macReleaseLeftPressed(options: { readonly stateDir: string; readonly script?: string; readonly osascript?: string }): Promise<Array<{ pid:` | Let go of what macOS helpers that died with their owner noted pressed: a helper started only for that, which reads every note of a helper no longer running and lets go of it. |
 | `makeFrame` | function | `export function makeFrame(input:` | A frame, as the schema has it, from a capture's region, plan and masked regions — those already in frame pixels (`frameMasked`). |
 | `MASK_COLOUR` | variable | `MASK_COLOUR = [40, 40, 40, 255] as const` | What a masked pixel is: one flat colour, so nothing of what was there is left. |
 | `Masked` | interface | `export interface Masked` |  |
-| `MASKED_CELL_MIN` | variable | `MASKED_CELL_MIN = 8` | The first coarser grid, in frame pixels (YB-09): a cell of two or four still kept a menu bar's strips apart. |
-| `MASKED_REGIONS_MAX` | variable | `MASKED_REGIONS_MAX = 16` | At most this many masked rectangles in a frame: past it, the area is cut on a coarser grid (YB-09). |
+| `MASKED_CELL_MIN` | variable | `MASKED_CELL_MIN = 8` | The first coarser grid, in frame pixels: a cell of two or four still kept a menu bar's strips apart. |
+| `MASKED_REGIONS_MAX` | variable | `MASKED_REGIONS_MAX = 16` | At most this many masked rectangles in a frame: past it, the area is cut on a coarser grid. |
 | `MaskedRegion` | interface | `export interface MaskedRegion` |  |
 | `maskImage` | function | `export function maskImage(image: RawImage, origin: { readonly x: number; readonly y: number }, windows: readonly WindowInfo[], guard: Pick<GuardSet, "view" \| "e` | Mask `image`, a capture whose top-left is `origin` in display units, by the window table (bottom first) and the guard's `view` and exclusions. |
 | `matches` | function | `export function matches(owner: ProcessIdentity \| undefined, matcher: AppMatcher, sensitive?: GuardSet["sensitive"]): boolean` |  |
@@ -108,30 +108,30 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `MODIFIER_KEYSYMS` | variable | `MODIFIER_KEYSYMS ` | The four modifiers a chord may hold, as keysyms. |
 | `ModifierName` | typealias | `export type ModifierName = keyof typeof MODIFIER_KEYSYMS;` |  |
 | `modifierOf` | function | `export function modifierOf(keysym: string): ModifierName \| undefined` | Which modifier a keysym is, when it is one. |
-| `Monitor` | interface | `export interface Monitor` | A monitor (design §13.1): one per X screen; on macOS, one per active display, the main one "primary". |
-| `namesOf` | function | `export function namesOf(owner: ProcessIdentity): string[]` | The names a scope may name a process by: its executable's file name, its process name, on macOS its bundle identifier, and on Linux the name the script it runs gives it (YB-35: `desktop icons`, for `gjs` running GNOME's desktop), lower case. |
+| `Monitor` | interface | `export interface Monitor` | A monitor: one per X screen; on macOS, one per active display, the main one "primary". |
+| `namesOf` | function | `export function namesOf(owner: ProcessIdentity): string[]` | The names a scope may name a process by: its executable's file name, its process name, on macOS its bundle identifier, and on Linux the name the script it runs gives it (: `desktop icons`, for `gjs` running GNOME's desktop), lower case. |
 | `NO_POWERSHELL` | variable | `NO_POWERSHELL = "Yam runs its screen helper with Windows PowerShell 5.1, which is part of Windows, and found it nowhere in this computer's system folder."` | Said where Windows PowerShell is not where Windows keeps it. |
-| `NOT_ON_THIS_COMPUTER` | variable | `NOT_ON_THIS_COMPUTER = "Yam cannot control the whole screen on this kind of computer yet."` | On a computer this version has no driver for: Windows, until CA-D03. macOS (CA-D02) and Linux with X11 have theirs. |
+| `NOT_ON_THIS_COMPUTER` | variable | `NOT_ON_THIS_COMPUTER = "Yam cannot control the whole screen on this kind of computer yet."` | On a computer this version has no driver for: Windows, until. macOS and Linux with X11 have theirs. |
 | `NOTHING` | variable | `NOTHING: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded: {} }` | A guard set that covers nothing: every event is refused and every window masked. |
 | `onlyIn` | function | `export function onlyIn(bench: DriverBench, extra: Partial<GuardSet> = {}): GuardSet` | A guard set that lets the batch use `in` and nothing else. |
 | `onMonitor` | function | `export function onMonitor(monitor: Pick<Monitor, "bounds">, point: DisplayPoint): boolean` | Whether a display point is on a monitor. |
 | `OracleEvent` | interface | `export interface OracleEvent` | One thing a window received, as the window system delivered it. |
 | `OSASCRIPT` | variable | `OSASCRIPT = "/usr/bin/osascript"` | The one `osascript` the helper runs on. |
 | `OUTCOME_CODES` | variable | `OUTCOME_CODES ` | Why an event was refused or failed, as the outcome's `code`. |
-| `paintedShape` | function | `export function paintedShape(png: Buffer, bounds: Box, scale: number): Box[]` | Where a window captured alone paints, in display units (design §11.4): the points any of whose pixels is not transparent, as rectangles. |
+| `paintedShape` | function | `export function paintedShape(png: Buffer, bounds: Box, scale: number): Box[]` | Where a window captured alone paints, in display units: the points any of whose pixels is not transparent, as rectangles. |
 | `parseChord` | function | `export function parseChord(text: string): Chord` | `ctrl+shift+t` → `["Control_L", "Shift_L", "t"]`; `+` alone, or a trailing `++`, is the plus key. |
 | `parseKeys` | function | `export function parseKeys(text: string): Chord[]` | `ctrl+a Delete` → two chords. |
 | `PERSON_WORDS` | variable | `PERSON_WORDS = "Someone at this computer is using its keyboard or mouse. Nothing was sent; try again once they have stopped for 3 seconds."` |  |
-| `PHYSICAL_GRACE_MS` | variable | `PHYSICAL_GRACE_MS = 3_000` | How long agent input stays paused after a person's last physical event (design §8, CC-16). |
-| `PhysicalInput` | interface | `export interface PhysicalInput` | A person's hand on this computer's keyboard or pointer (CC-16; CA-D04): an event the platform reports as physical, not injected — X11's XInput 2 raw events from a device other than XTEST, macOS's events without Yam's stamp. |
-| `PhysicalWatch` | typealias | `export type PhysicalWatch = ({ readonly watching: true } \| { readonly watching: false; readonly reason: string }) &` | Whether a driver can tell a person's input from injected input here, and why not, in a person's words; and, where the driver says, whether it can tell another program's injected input from its own (X11's X RECORD, W4-51). |
-| `planBatch` | function | `export async function planBatch(events: readonly InputEvent[], ctx: PlanContext): Promise<Omit<InputPlan, "display">>` | What a batch would do, resolved before anything is sent (design §12.1), for the decision point: the application under every point — from the frame the batch points into, as the driver will check it — the application with the keyboard for each key event (the focused one before any pointer event; the one a pointer event lands on after it), what each event needs beyond pointing and typing, and the text it types. |
+| `PHYSICAL_GRACE_MS` | variable | `PHYSICAL_GRACE_MS = 3_000` | How long agent input stays paused after a person's last physical event. |
+| `PhysicalInput` | interface | `export interface PhysicalInput` | A person's hand on this computer's keyboard or pointer: an event the platform reports as physical, not injected — X11's XInput 2 raw events from a device other than XTEST, macOS's events without Yam's stamp. |
+| `PhysicalWatch` | typealias | `export type PhysicalWatch = ({ readonly watching: true } \| { readonly watching: false; readonly reason: string }) &` | Whether a driver can tell a person's input from injected input here, and why not, in a person's words; and, where the driver says, whether it can tell another program's injected input from its own (X11's X RECORD). |
+| `planBatch` | function | `export async function planBatch(events: readonly InputEvent[], ctx: PlanContext): Promise<Omit<InputPlan, "display">>` | What a batch would do, resolved before anything is sent, for the decision point: the application under every point — from the frame the batch points into, as the driver will check it — the application with the keyboard for each key event (the focused one before any pointer event; the one a pointer event lands on after it), what each event needs beyond pointing and typing, and the text it types. |
 | `PlanContext` | interface | `export interface PlanContext extends Omit<ResolveContext, "guard">` | Who owns what a batch would touch, as the plan names it: an index into its applications, or nobody. |
-| `planFrame` | function | `export function planFrame(region: Pick<Box, "width" \| "height">, limits: { readonly maxLongEdge?: number; readonly maxPixels?: number } = {}): FramePlan` | The size an image of `region` is scaled to under the limits (design §11.2). |
+| `planFrame` | function | `export function planFrame(region: Pick<Box, "width" \| "height">, limits: { readonly maxLongEdge?: number; readonly maxPixels?: number } = {}): FramePlan` | The size an image of `region` is scaled to under the limits. |
 | `PointerButtonName` | typealias | `export type PointerButtonName = "left" \| "right" \| "middle";` |  |
 | `powershellArguments` | function | `export function powershellArguments(config: Record<string, unknown>): string[]` | The arguments the helper starts with: no profile, no prompt, the bootstrap encoded. |
 | `ProcessIdentity` | interface | `export interface ProcessIdentity` | A process, as the operating system says who it is — never as a window says. |
-| `PROGRAM_WORDS` | variable | `PROGRAM_WORDS = "Another program on this computer is sending keys or clicks. Nothing was sent; try again once it has stopped for 3 seconds."` | What an agent paused for another program's injected input is told (W4-51): another program, never a person. |
+| `PROGRAM_WORDS` | variable | `PROGRAM_WORDS = "Another program on this computer is sending keys or clicks. Nothing was sent; try again once it has stopped for 3 seconds."` | What an agent paused for another program's injected input is told: another program, never a person. |
 | `PYTHON_CANDIDATES` | variable | `PYTHON_CANDIDATES = ["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"] as const` | Where a system's python3 lives. |
 | `RawImage` | interface | `export interface RawImage` | Raw pixels, as a driver hands them over: 8 bits per channel, RGBA, rows top to bottom with no padding. |
 | `rectangles` | function | `export function rectangles(bitmap: Uint8Array, width: number, height: number): Box[]` | The set pixels of a bitmap as disjoint rectangles: each row's runs, a run carried down while the rows below repeat it exactly. |
@@ -139,49 +139,49 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `refusedOutcomes` | function | `export function refusedOutcomes(events: readonly InputEvent[], refusal: Refusal): InputOutcome[]` | The outcomes of a batch refused before anything was sent. |
 | `registerDisplayAdapter` | function | `export function registerDisplayAdapter(options: DisplaySurfaceOptions = {}): void` | Register the adapter. |
 | `Released` | interface | `export interface Released` | What a release let go of. |
-| `releaseLeftPressed` | function | `export async function releaseLeftPressed(options: { readonly stateDir: string; readonly display?: string; readonly python?: readonly string[]; readonly script?:` | Let go of what helpers that died with their owner noted pressed on a display (W3A-30): a helper started only for that, as a new client of the X server may release any key or button. |
+| `releaseLeftPressed` | function | `export async function releaseLeftPressed(options: { readonly stateDir: string; readonly display?: string; readonly python?: readonly string[]; readonly script?:` | Let go of what helpers that died with their owner noted pressed on a display: a helper started only for that, as a new client of the X server may release any key or button. |
 | `resolveBatch` | function | `export function resolveBatch(events: readonly InputEvent[], ctx: ResolveContext): Resolved` | Resolve a batch, or refuse it before anything is sent. |
 | `ResolveContext` | interface | `export interface ResolveContext` |  |
 | `Resolved` | typealias | `export type Resolved = { readonly batch: DriverBatch } \| { readonly refused: Refusal };` |  |
 | `ResolveRefusal` | interface | `export interface Refusal` |  |
-| `revealable` | function | `export function revealable(window: WindowInfo, guard: Pick<GuardSet, "view" \| "excluded" \| "sensitive">): Refusal \| undefined` | Whether a screenshot reveals a window (design §11.4): covered by `screen.view`, and opaque. |
+| `revealable` | function | `export function revealable(window: WindowInfo, guard: Pick<GuardSet, "view" \| "excluded" \| "sensitive">): Refusal \| undefined` | Whether a screenshot reveals a window: covered by `screen.view`, and opaque. |
 | `runCase` | function | `export async function runCase(make: () => Promise<DriverBench>, one: DriverCase): Promise<{ skipped?: string }>` | Run one case on a fresh bench; answers what was skipped and why, or throws the mismatch. |
-| `runInput` | function | `export async function runInput(` | Resolve and run one batch on a driver (design §12.1): what a display session's `input` will do in wave 3b, behind the decision point. |
+| `runInput` | function | `export async function runInput(` | Resolve and run one batch on a driver: what a display session's `input` will do in wave 3b, behind the decision point. |
 | `sameTable` | function | `export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[], options: { readonly withoutShapes?: boolean } = {}): boolean` | Whether two window tables are the same: the same windows, owners, places, shapes, windows inside them and order. |
 | `scaleImage` | function | `export function scaleImage(image: RawImage, scale: number, width: number, height: number): RawImage` | Scale `image` by `scale` (display units per output pixel, at least 1) to `width`×`height`, averaging areas. |
 | `SETTLE_GAP_MS` | variable | `SETTLE_GAP_MS = 100` |  |
 | `SETTLE_MAX_MS` | variable | `SETTLE_MAX_MS = 1_000` |  |
-| `Stale` | interface | `export interface Stale` | Why a point is not good in its frame any more (design §11.3). |
-| `staleness` | function | `export function staleness(` | Whether a frame point may be used now (design §11.3): the same display configuration, and the same application under the point as the frame recorded there — the same window in strict mode. |
+| `Stale` | interface | `export interface Stale` | Why a point is not good in its frame any more. |
+| `staleness` | function | `export function staleness(` | Whether a frame point may be used now: the same display configuration, and the same application under the point as the frame recorded there — the same window in strict mode. |
 | `STOP_CHORD_KEY` | variable | `STOP_CHORD_KEY = normal(STOP_CHORD)` | The stop chord: pressing it stops every agent, the one pressing it included. |
-| `StopChord` | interface | `export interface StopChord` | Whether the stop chord is registered where this driver runs (design §8). |
+| `StopChord` | interface | `export interface StopChord` | Whether the stop chord is registered where this driver runs. |
 | `suggestionsFor` | function | `export function suggestionsFor(name: string): string[]` | The closest known names: up to three, within two edits, or sharing a start. |
 | `takeFrame` | function | `export async function takeFrame(` |  |
 | `TakenFrame` | interface | `export interface TakenFrame` |  |
-| `toDisplay` | function | `export function toDisplay(frame: Pick<Frame, "origin" \| "scale">, point: DisplayPoint): DisplayPoint` | A frame point in display units (design §11.1): `origin + p × scale`, rounded. |
+| `toDisplay` | function | `export function toDisplay(frame: Pick<Frame, "origin" \| "scale">, point: DisplayPoint): DisplayPoint` | A frame point in display units: `origin + p × scale`, rounded. |
 | `toFrame` | function | `export function toFrame(frame: Pick<Frame, "origin" \| "scale">, point: DisplayPoint): DisplayPoint` | A display point in frame pixels: the inverse of `toDisplay`, rounded. |
 | `toPoints` | function | `export function toPoints(image: RawImage, width: number, height: number, scale: number): RawImage` | A capture in pixels brought to display units (points): each point the mean of the `scale`×`scale` pixels it covers. |
-| `TYPING_DELAY_MS` | variable | `TYPING_DELAY_MS = 8` | Typing is paced (design §12.1). |
+| `TYPING_DELAY_MS` | variable | `TYPING_DELAY_MS = 8` | Typing is paced. |
 | `UnknownKey` | class | `export class UnknownKey extends Error` |  |
 | `UnsupportedPng` | class | `export class UnsupportedPng extends Error` |  |
-| `WATCHDOG_MS` | variable | `WATCHDOG_MS = 2_000` | How long a helper may say nothing while a call waits before it is killed (design §8). |
+| `WATCHDOG_MS` | variable | `WATCHDOG_MS = 2_000` | How long a helper may say nothing while a call waits before it is killed. |
 | `windowAt` | function | `export function windowAt(windows: readonly WindowInfo[], point: DisplayPoint): WindowInfo \| undefined` | The window under a display point, from a table in stacking order (bottom first): the topmost visible one whose frame, or client area, holds it — and, when it is shaped, one of its parts: in a shaped window's hole the point is on what is below it. |
-| `WindowInfo` | interface | `export interface WindowInfo` | One top-level window, in stacking order (design §13.1). |
+| `WindowInfo` | interface | `export interface WindowInfo` | One top-level window, in stacking order. |
 | `WINDOWS_HELPER` | variable | `WINDOWS_HELPER = `$YamWatch = [System.Diagnostics.Stopwatch]::StartNew()` | The helper's program: PowerShell that compiles the C# above and hands it the standard input it was started on. |
 | `WINDOWS_HELPER_SOURCE` | variable | `WINDOWS_HELPER_SOURCE = String.raw`` | The C# the helper's program compiles with `Add-Type`. |
-| `WINDOWS_PRESSED` | variable | `WINDOWS_PRESSED = "windows-pressed"` | Where a broker keeps the Windows helpers' notes of what they pressed (W3A-30), beside X11's and macOS's. |
-| `WINDOWS_WATCHDOG_MS` | variable | `WINDOWS_WATCHDOG_MS = 2_000` | How long a helper may say nothing while a call waits before it is killed (design §8). |
+| `WINDOWS_PRESSED` | variable | `WINDOWS_PRESSED = "windows-pressed"` | Where a broker keeps the Windows helpers' notes of what they pressed, beside X11's and macOS's. |
+| `WINDOWS_WATCHDOG_MS` | variable | `WINDOWS_WATCHDOG_MS = 2_000` | How long a helper may say nothing while a call waits before it is killed. |
 | `windowsBootstrap` | function | `export function windowsBootstrap(config: Record<string, unknown>): string` | The bootstrap the driver passes by `-EncodedCommand` (base64 of UTF-16LE): the language mode checked first, the configuration assigned (single quotes doubled, PowerShell's own literal escape, as the UIA bridge does), and the program read from the first line of standard input and run in this scope. |
 | `WindowsDriver` | class | `export class WindowsDriver implements DisplayDriver` |  |
 | `WindowsDriverOptions` | interface | `export interface WindowsDriverOptions` |  |
-| `WindowsHello` | interface | `export interface WindowsHello extends HelperHello` | What the Windows helper says as it starts (design §13.6). |
-| `windowsHelperEnvironment` | function | `export function windowsHelperEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv` | The environment the helper gets: the system's folders and a place for `Add-Type`'s compiler to write, nothing of the caller's — but `YAM_TEST_PHYSICAL=1`, which a test sets (CA-D04), as on macOS. |
+| `WindowsHello` | interface | `export interface WindowsHello extends HelperHello` | What the Windows helper says as it starts. |
+| `windowsHelperEnvironment` | function | `export function windowsHelperEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv` | The environment the helper gets: the system's folders and a place for `Add-Type`'s compiler to write, nothing of the caller's — but `YAM_TEST_PHYSICAL=1`, which a test sets, as on macOS. |
 | `windowsPowerShell` | function | `export function windowsPowerShell(env: NodeJS.ProcessEnv = process.env): string \| undefined` | `powershell.exe` by absolute path under `SystemRoot` (`windir` where it is not set), or nothing where neither is a drive's folder: a relative path, a share or a `..` would let the environment choose what runs the guard. |
 | `windowsProgramLine` | function | `export function windowsProgramLine(program: string = WINDOWS_HELPER): string` | The first line the driver writes: the program, base64 of UTF-8, which the bootstrap runs. |
-| `windowsReadiness` | function | `export async function windowsReadiness(options: WindowsDriverOptions = {}): Promise<AdapterProbeAnswer>` | Windows' readiness rows (design §13.6): the helper and its language mode, the integrity level and what is above it, the session (console or remote, never a service's), the input desktop, and DPI awareness. |
+| `windowsReadiness` | function | `export async function windowsReadiness(options: WindowsDriverOptions = {}): Promise<AdapterProbeAnswer>` | Windows' readiness rows: the helper and its language mode, the integrity level and what is above it, the session (console or remote, never a service's), the input desktop, and DPI awareness. |
 | `WindowsSpawn` | typealias | `export type WindowsSpawn = (` | How the driver starts a process: node's `spawn`, or a test's stand-in for `powershell.exe`. |
-| `X11_HELPER` | variable | `X11_HELPER = String.raw`` | The X11 helper (computer-control design §13.2; CA-K04), as the program it is. |
+| `X11_HELPER` | variable | `X11_HELPER = String.raw`` | The X11 helper, as the program it is. |
 | `X11Driver` | class | `export class X11Driver implements DisplayDriver` |  |
 | `X11DriverOptions` | interface | `export interface X11DriverOptions` |  |
 | `X11Hello` | interface | `export interface X11Hello` |  |
-| `x11Readiness` | function | `export async function x11Readiness(options: { readonly display?: string; readonly python?: readonly string[]; readonly script?: string } = {}): Promise<AdapterP` | Readiness on Linux X11 (design §13.6): the display reachable, XTEST and the X Resource extension — for each, the server's and the client library (W5-64) — and python3 with ctypes at a fixed path. |
+| `x11Readiness` | function | `export async function x11Readiness(options: { readonly display?: string; readonly python?: readonly string[]; readonly script?: string } = {}): Promise<AdapterP` | Readiness on Linux X11: the display reachable, XTEST and the X Resource extension — for each, the server's and the client library — and python3 with ctypes at a fixed path. |

@@ -19,7 +19,7 @@ Default web adapter: AgentSurface on Playwright
 | `CheckContext` | interface | `export interface CheckContext` |  |
 | `chooseMechanism` | function | `export async function chooseMechanism(` | Resolve `YAM_PW_SNAPSHOT` into a mechanism, probing the frame for `auto`. |
 | `coordsOf` | function | `export function coordsOf(candidate: Candidate): { x: number; y: number }` | `"x,y"` from a `coords` candidate. |
-| `createPlaywrightSurface` | function | `export function createPlaywrightSurface(` | Build a surface from a project config (LLD §2.4). |
+| `createPlaywrightSurface` | function | `export function createPlaywrightSurface(` | Build a surface from a project config. |
 | `DeclaredTool` | interface | `export interface DeclaredTool` | One tool a page declares. |
 | `declaredTools` | function | `export async function declaredTools(frame: Frame): Promise<DeclaredTool[]>` | Every tool the page currently declares, in declaration order. |
 | `declaresTool` | function | `export async function declaresTool(frame: Frame, name: string): Promise<boolean>` | Whether the page declares a tool by this name, right now. |
@@ -30,23 +30,23 @@ Default web adapter: AgentSurface on Playwright
 | `InstallableBrowser` | typealias | `export type InstallableBrowser = "chromium" \| "firefox" \| "webkit";` |  |
 | `installBrowser` | function | `export async function installBrowser(browser: InstallableBrowser = "chromium", run: InstallRunner = runInstaller): Promise<BrowserInstall>` | Install one browser; answers whether it worked and what the installer said. |
 | `InstallRunner` | typealias | `export type InstallRunner = (program: string, args: readonly string[]) => Promise<{ code: number; output: string }>;` | How the installer is run; a test passes its own and nothing is downloaded. |
-| `launchPlan` | function | `export function launchPlan(` | The launch of a browser for a person to see (W5-918; design §13.2). |
-| `LaunchPlan` | interface | `export interface LaunchPlan` | What a browser this adapter launches is started with (W5-918). |
-| `lengthBucket` | function | `declare function lengthBucket(value: string \| undefined): string;` | Names collapse to a length bucket: `0`, `1-8`, `9-32`, `33+` (LLD §6.2). |
+| `launchPlan` | function | `export function launchPlan(` | The launch of a browser for a person to see. |
+| `LaunchPlan` | interface | `export interface LaunchPlan` | What a browser this adapter launches is started with. |
+| `lengthBucket` | function | `declare function lengthBucket(value: string \| undefined): string;` | Names collapse to a length bucket: `0`, `1-8`, `9-32`, `33+`. |
 | `literalValue` | function | `export function literalValue(ref: ValueRef): string` |  |
 | `locatorFor` | function | `export function locatorFor(` | Build the locator a candidate names, or `null` when the candidate is one the surface answers without a locator (`webmcp`). |
-| `OBSERVED_ATTRIBUTE` | variable | `OBSERVED_ATTRIBUTE = "data-yam-observed"` | The in-page observer (Draft 2.23, REQ-REC-13): what a person does in the driven session, reported as it happens. |
+| `OBSERVED_ATTRIBUTE` | variable | `OBSERVED_ATTRIBUTE = "data-yam-observed"` | The in-page observer: what a person does in the driven session, reported as it happens. |
 | `OBSERVER_BINDING` | variable | `OBSERVER_BINDING = "__yamObserved"` |  |
 | `OBSERVER_SCRIPT` | variable | `OBSERVER_SCRIPT = `(() =>` |  |
 | `PAGE_KEY_NAMES` | variable | `PAGE_KEY_NAMES: readonly string[] = Object.keys(PAGE_KEYS)` | Every name this table takes, for the test that holds it to the display's. |
-| `PAGE_REFUSED_CHORDS` | variable | `PAGE_REFUSED_CHORDS ` | The chords a page is not sent: the contract's `OS_RESERVED_CHORDS`, `CLIPBOARD_CHORDS` and `STOP_CHORD` (design §12.1, §8). |
-| `pageDidNotOpen` | function | `export function pageDidNotOpen(` | A navigation that did not reach a page, as a sentence: the page, that it did not answer, why, and what to do (W5-1004). |
+| `PAGE_REFUSED_CHORDS` | variable | `PAGE_REFUSED_CHORDS ` | The chords a page is not sent: the contract's `OS_RESERVED_CHORDS`, `CLIPBOARD_CHORDS` and `STOP_CHORD`. |
+| `pageDidNotOpen` | function | `export function pageDidNotOpen(` | A navigation that did not reach a page, as a sentence: the page, that it did not answer, why, and what to do. |
 | `pageKeyOf` | function | `export function pageKeyOf(name: string): string` | One key name as the key a page's keyboard presses, or a refusal in words. |
 | `parseAiSnapshot` | function | `export function parseAiSnapshot(text: string): SnapshotNode[]` |  |
 | `PICKED_ATTRIBUTE` | variable | `PICKED_ATTRIBUTE = "data-yam-picked"` | The attribute the picker stamps on the clicked element. |
 | `PICKER_SCRIPT` | variable | `PICKER_SCRIPT = `(id, phrase) =>` | The in-page picker: highlight what the pointer is over, resolve on click. |
-| `PLAYWRIGHT_ADAPTER_NAME` | variable | `PLAYWRIGHT_ADAPTER_NAME = "playwright"` | The name this adapter is selected by in `yam.config.yaml` (LLD §2.4). |
-| `PLAYWRIGHT_CAPABILITIES` | variable | `PLAYWRIGHT_CAPABILITIES: Capabilities ` | The capability descriptor for this adapter (LLD §2.4). |
+| `PLAYWRIGHT_ADAPTER_NAME` | variable | `PLAYWRIGHT_ADAPTER_NAME = "playwright"` | The name this adapter is selected by in `yam.config.yaml`. |
+| `PLAYWRIGHT_CAPABILITIES` | variable | `PLAYWRIGHT_CAPABILITIES: Capabilities ` | The capability descriptor for this adapter. |
 | `PlaywrightAdapterOptions` | interface | `export interface PlaywrightAdapterOptions` | Everything the adapter needs that is not in `SessionInit`. |
 | `playwrightMechanismAvailable` | function | `export async function playwrightMechanismAvailable(frame: Frame): Promise<boolean>` | Whether the Playwright mechanism answers on this frame. |
 | `PlaywrightSurface` | class | `export class PlaywrightSurface implements AgentSurface` |  |
@@ -60,11 +60,11 @@ Default web adapter: AgentSurface on Playwright
 | `SnapshotMechanism` | typealias | `export type SnapshotMechanism = "playwright" \| "own";` |  |
 | `SnapshotOptions` | interface | `export interface SnapshotOptions` |  |
 | `structuralHash` | function | `declare function structuralHash(nodes: readonly SnapshotNode[]): string;` | sha256 of `renderForHash`, hex encoded. |
-| `takeSnapshot` | function | `export async function takeSnapshot(` | Take a snapshot through the session's mechanism (LLD §2.2). |
+| `takeSnapshot` | function | `export async function takeSnapshot(` | Take a snapshot through the session's mechanism. |
 | `ToolCall` | interface | `export interface ToolCall` |  |
 | `translate` | function | `export function translate(error: unknown): unknown` | Playwright's errors carry their cause in the message. |
-| `VIEWPORT_DISPLAY` | variable | `VIEWPORT_DISPLAY = "viewport"` | What a viewport frame names as its display (design §11.1: the Viewport space). |
-| `VIEWPORT_FRAME_TTL_MS` | variable | `VIEWPORT_FRAME_TTL_MS = 10 * 60_000` | Frames are kept ten minutes (design §11.1), and invalidated sooner by a change of page or viewport size. |
-| `ViewportInput` | class | `export class ViewportInput` | A page's frames and its input (design §11.1, §12.1): one per session, over whichever page the session has in front. |
+| `VIEWPORT_DISPLAY` | variable | `VIEWPORT_DISPLAY = "viewport"` | What a viewport frame names as its display (: the Viewport space). |
+| `VIEWPORT_FRAME_TTL_MS` | variable | `VIEWPORT_FRAME_TTL_MS = 10 * 60_000` | Frames are kept ten minutes, and invalidated sooner by a change of page or viewport size. |
+| `ViewportInput` | class | `export class ViewportInput` | A page's frames and its input: one per session, over whichever page the session has in front. |
 | `walkDocument` | function | `export function walkDocument(options:` |  |
 | `WHEEL_STEP_CSS_PX` | variable | `WHEEL_STEP_CSS_PX = 100` | CSS pixels one wheel click scrolls: what Chromium scrolls for one notch on Windows. |

@@ -12,8 +12,8 @@ Appium adapter: Android Chrome and native
 
 | Export | Kind | Signature | |
 |---|---|---|---|
-| `APPIUM_ADAPTER_NAME` | variable | `APPIUM_ADAPTER_NAME = "appium"` | The name this adapter is selected by in `yam.config.yaml` (LLD §2.4). |
-| `APPIUM_CAPABILITIES` | variable | `APPIUM_CAPABILITIES: Capabilities ` | What this adapter can do (LLD §2.4). |
+| `APPIUM_ADAPTER_NAME` | variable | `APPIUM_ADAPTER_NAME = "appium"` | The name this adapter is selected by in `yam.config.yaml`. |
+| `APPIUM_CAPABILITIES` | variable | `APPIUM_CAPABILITIES: Capabilities ` | What this adapter can do. |
 | `APPIUM_CAPS_ENV` | variable | `APPIUM_CAPS_ENV = "YAM_APPIUM_CAPS"` | `YAM_APPIUM_CAPS`: a JSON object of capabilities, merged over the config's. |
 | `APPIUM_URL_ENV` | variable | `APPIUM_URL_ENV = "YAM_APPIUM_URL"` | `YAM_APPIUM_URL`: where the Appium server is listening. |
 | `AppiumAdapterOptions` | interface | `export interface AppiumAdapterOptions` |  |
@@ -26,25 +26,25 @@ Appium adapter: Android Chrome and native
 | `boxOf` | function | `export function boxOf(node: SourceNode): [number, number, number, number] \| undefined` |  |
 | `capabilitiesFromEnv` | function | `export function capabilitiesFromEnv(env: NodeJS.ProcessEnv = process.env): Record<string, unknown>` | Capabilities the environment adds or overrides. |
 | `classesForRole` | function | `export function classesForRole(role: string): string[]` | The native classes that map onto an ARIA role. |
-| `connectWebdriverIo` | function | `export async function connectWebdriverIo(options: AppiumConnectOptions): Promise<AppiumClient>` | Connect through WebdriverIO (LLD §7.4). |
+| `connectWebdriverIo` | function | `export async function connectWebdriverIo(options: AppiumConnectOptions): Promise<AppiumClient>` | Connect through WebdriverIO. |
 | `ConvertedNode` | interface | `export interface ConvertedNode extends SnapshotNode` |  |
 | `ConvertOptions` | interface | `export interface ConvertOptions` |  |
-| `convertPageSource` | function | `export function convertPageSource(` | A page source, as the normalised node list of LLD §2.2. |
-| `createAppiumSurface` | function | `export function createAppiumSurface(` | Build a surface from a project config (LLD §2.4). |
+| `convertPageSource` | function | `export function convertPageSource(` | A page source, as the normalised node list of the design. |
+| `createAppiumSurface` | function | `export function createAppiumSurface(` | Build a surface from a project config. |
 | `DEFAULT_APPIUM_URL` | variable | `DEFAULT_APPIUM_URL = "http://127.0.0.1:4723"` |  |
 | `ElementId` | typealias | `export type ElementId = string;` | An element the driver found: the opaque id the protocol hands back. |
 | `evaluateAppiumPredicate` | function | `export async function evaluateAppiumPredicate(` |  |
 | `isNativeContext` | function | `export function isNativeContext(context: string): boolean` | Which context a name refers to: Appium calls the native one `NATIVE_APP`. |
-| `literalValue` | function | `export function literalValue(ref: ValueRef): string` | The literal a `ValueRef` names; an unresolved one is a caller mistake (LLD §8.2). |
+| `literalValue` | function | `export function literalValue(ref: ValueRef): string` | The literal a `ValueRef` names; an unresolved one is a caller mistake. |
 | `maskPng` | function | `export function maskPng(` | Paint solid rectangles over a PNG. |
 | `nameOf` | function | `export function nameOf(node: SourceNode): string` | The accessible name: `content-desc`, then `text`, then iOS's `label` or `name`. |
 | `nativeStrategy` | function | `export function nativeStrategy(candidate: Candidate): Strategy` | The strategy for a candidate in a **native** context. |
 | `parseBounds` | function | `export function parseBounds(bounds: string \| undefined): [number, number, number, number] \| undefined` | `[x, y, width, height]` from Android's `[left,top][right,bottom]`. |
 | `parsePageSource` | function | `export function parsePageSource(xml: string): SourceNode` | Parse a page source into a tree. |
 | `registerAppiumAdapter` | function | `export function registerAppiumAdapter(): void` | Register the adapter. |
-| `roleOf` | function | `export function roleOf(node: SourceNode): string` | The role a native class means, in the ARIA vocabulary (REQ-SURF-4). |
+| `roleOf` | function | `export function roleOf(node: SourceNode): string` | The role a native class means, in the ARIA vocabulary. |
 | `SourceNode` | interface | `export interface SourceNode` | One element as the page source describes it, before any normalisation. |
-| `statesOf` | function | `export function statesOf(node: SourceNode): SnapshotNode["states"]` | The states LLD §2.2 publishes, read from the platform's boolean attributes. |
+| `statesOf` | function | `export function statesOf(node: SourceNode): SnapshotNode["states"]` | The states the design publishes, read from the platform's boolean attributes. |
 | `Strategy` | interface | `export interface Strategy` | One W3C `using` / `value` pair, as `POST /session/:id/elements` takes it. |
 | `strategyFor` | function | `export function strategyFor(` | The strategy for a candidate, given which context the session is in. |
 | `unescapeXml` | function | `export function unescapeXml(value: string): string` | The five XML entities, plus the numeric escapes a label can contain. |

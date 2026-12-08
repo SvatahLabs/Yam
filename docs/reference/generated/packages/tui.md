@@ -2,7 +2,7 @@
 
 # `@svatah/yam-tui`
 
-`yam ui` — the terminal cockpit, a second renderer of the screen model (REQ-TUI-1)
+`yam ui` — the terminal cockpit, a second renderer of the screen model
 
 - Source: [`packages/tui`](../../../../packages/tui) · README: [`packages/tui/README.md`](../../../../packages/tui/README.md)
 - Install: `npm install @svatah/yam-tui`
@@ -13,35 +13,35 @@
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `actionForKey` | variable | `actionForKey = (` | The action a key runs on this screen in this mode, if any binds it. |
-| `ALL_KEYS` | variable | `ALL_KEYS: ReadonlyArray<KeyBinding & { readonly screen: ScreenId }> = SCREEN_IDS.flatMap(` | Every binding, for the check that no key names an action the registry does not have (TV-T12). |
+| `ALL_KEYS` | variable | `ALL_KEYS: ReadonlyArray<KeyBinding & { readonly screen: ScreenId }> = SCREEN_IDS.flatMap(` | Every binding, for the check that no key names an action the registry does not have. |
 | `ansi256Of` | function | `declare function ansi256Of(hex: string): number;` | The nearest xterm-256 index, computed. |
 | `App` | function | `export function App(props: AppProps): React.JSX.Element` |  |
 | `asJson` | function | `export function asJson(ui: UiState): Record<string, unknown>` | What `--json` prints, and what the model produces on its own. |
 | `Box` | interface | `export interface Box` | Where a pane ended up. |
 | `Capabilities` | interface | `export interface Capabilities` | What a terminal can do, as far as it will admit. |
-| `capabilitiesOf` | function | `export function capabilitiesOf(` | What this terminal can do (TV-05). |
+| `capabilitiesOf` | function | `export function capabilitiesOf(` | What this terminal can do. |
 | `Cell` | interface | `export interface Cell` | One column of a line. |
-| `classicTree` | function | `export function classicTree(): Region` | The four numbered panes, as a tree (T9.4's artboard). |
+| `classicTree` | function | `export function classicTree(): Region` | The four numbered panes, as a tree. |
 | `ColourDepth` | typealias | `type ColourDepth = "truecolor" \| "ansi256" \| "none";` | How much colour to send. |
 | `COMMAND_KEYS` | variable | `COMMAND_KEYS: readonly CommandKey[] = [` |  |
 | `CommandKey` | interface | `export interface CommandKey` | The keys the cockpit itself has, which run commands rather than actions. |
 | `decodeMouse` | function | `export function decodeMouse(chunk: string): MouseEvent[]` | Every mouse event in a chunk of input, in the order they happened. |
-| `DEFAULT_SCREEN` | variable | `DEFAULT_SCREEN: ScreenId = "session"` | Where the cockpit opens (TV-14, `REQ-ADE-11`). |
+| `DEFAULT_SCREEN` | variable | `DEFAULT_SCREEN: ScreenId = "session"` | Where the cockpit opens. |
 | `depthFor` | function | `declare function depthFor(capabilities: Capabilities, asked?: string): ColourDepth;` | `--color`, and what the terminal says when nobody passed it. |
-| `Empty` | function | `export function Empty(props:` | A zero state that names its next action (TV-06). |
+| `Empty` | function | `export function Empty(props:` | A zero state that names its next action. |
 | `fit` | variable | `fit = (text: string, width: number): string =>` | `"a string"` cut to `width`, so a narrow terminal does not wrap a table. |
 | `flowsTree` | function | `export function flowsTree(): Region` | Flows: the files, the text, what the cursor is on, and the lint. |
-| `focusPane` | function | `export function focusPane(ui: UiState, pane: Pane): UiState` | `1`–`4` and `Tab`: which pane the keys go to (LLD §13.7). |
+| `focusPane` | function | `export function focusPane(ui: UiState, pane: Pane): UiState` | `1`–`4` and `Tab`: which pane the keys go to. |
 | `foreground` | function | `declare function foreground(hex: string, depth: ColourDepth): string;` | The escape that colours the foreground, for this depth. |
 | `Frame` | function | `export function Frame(props: FrameProps): React.JSX.Element` | A bordered region that fills its box exactly. |
 | `GLYPH` | variable | `GLYPH: Readonly<Record<StatusTone, string>> ` | The gutter glyph per tone. |
 | `hexOf` | variable | `hexOf: (what: StatusTone, appearance?: Theme) => string` | The hexadecimal a tone is, for a renderer that colours its own way. |
 | `hitTest` | function | `export function hitTest(` | Which region was clicked, and which of its rows. |
 | `inkColour` | function | `export function inkColour(` | What Ink is told, which is a hexadecimal or a name. |
-| `INSPECTOR_MIN_COLUMNS` | variable | `INSPECTOR_MIN_COLUMNS = 120` | The width at which the inspector still has room to be read (Draft 2.12 §13.7). |
+| `INSPECTOR_MIN_COLUMNS` | variable | `INSPECTOR_MIN_COLUMNS = 120` | The width at which the inspector still has room to be read. |
 | `isMouse` | variable | `isMouse = (chunk: string): boolean => /\u001b\[</.test(chunk)` | Whether a chunk of input is mouse reporting rather than something typed. |
 | `KeyBinding` | interface | `export interface KeyBinding` | One key, and the action it runs. |
-| `keyMap` | function | `export function keyMap():` | The whole key map, as `yam ui --keys --json` prints it and the `?` overlay draws it (TV-07). |
+| `keyMap` | function | `export function keyMap():` | The whole key map, as `yam ui --keys --json` prints it and the `?` overlay draws it. |
 | `keysFor` | variable | `keysFor = (screen: ScreenId, mode?: SessionMode): readonly KeyBinding[] =>` | The keys this screen binds in this mode, in the order the footer prints them. |
 | `Layout` | interface | `export interface Layout` |  |
 | `layoutFor` | function | `export function layoutFor(columns: number, rows: number): Layout` | The panes' sizes for a terminal of this size. |
@@ -62,13 +62,13 @@
 | `PaneModel` | interface | `export interface PaneModel` |  |
 | `PANES` | variable | `PANES = ["tree", "main", "inspector", "audit"] as const` | The four numbered panes of the `TUI` artboard. |
 | `panesOf` | function | `export function panesOf(region: Region): string[]` | Every pane id in a tree, in the order it is laid out. |
-| `place` | function | `export function place(tree: Region, columns: number, rows: number): Placed` | The same solve, as a tree rather than a lookup (TV-T07). |
+| `place` | function | `export function place(tree: Region, columns: number, rows: number): Placed` | The same solve, as a tree rather than a lookup. |
 | `Placed` | interface | `export interface Placed` | A region and the box it was given, with its children beside it. |
 | `printJson` | function | `export async function printJson(options: UiOptions): Promise<UiState>` | `--json`: the model's state, and the audit lines, as JSON. |
-| `printKeys` | function | `export function printKeys(out: (text: string) => void = (text) => process.stdout.write(`${text}\n`)): void` | `--keys --json`: the key map, printed and drawn nothing (TV-07). |
+| `printKeys` | function | `export function printKeys(out: (text: string) => void = (text) => process.stdout.write(`${text}\n`)): void` | `--keys --json`: the key map, printed and drawn nothing. |
 | `Region` | typealias | `export type Region = Pane \| Split;` |  |
 | `Regions` | function | `export function Regions(props: RegionsProps): React.JSX.Element` | Draw a solved tree. |
-| `resize` | function | `export function resize(ui: UiState, columns: number, rows: number): UiState` | The terminal was resized: the panes follow it (T10.4). |
+| `resize` | function | `export function resize(ui: UiState, columns: number, rows: number): UiState` | The terminal was resized: the panes follow it. |
 | `rgbOf` | function | `declare function rgbOf(hex: string): readonly [number, number, number];` | `#4fc48a` → `[79, 196, 138]`. |
 | `rowsFor` | function | `export function rowsFor(actions: readonly Action[], options: PaletteOptions): PaletteRow[]` | The rows to draw, in the order to draw them. |
 | `rowsIn` | function | `export function rowsIn(ui: UiState, pane: Pane): number` | How many rows the focused pane has, so `j`/`k` can be clamped. |
@@ -78,7 +78,7 @@
 | `screenFrom` | function | `export function screenFrom(value: string \| undefined): ScreenId \| undefined` | `--screen <id>`, validated against the model's own list. |
 | `scrollbar` | function | `export function scrollbar(start: number, shown: number, total: number, height: number): string[]` | Where the view is, in a list too long to draw: `▓` over `░`, one column wide. |
 | `selectionAt` | function | `export function selectionAt(ui: UiState, pane: Pane): Line["select"]` | What `Enter` on the focused pane's current row re-loads with, if anything. |
-| `sessionTree` | function | `export function sessionTree(): Region` | Session: the target list, the subject, and what will be written (REQ-ADE-14). |
+| `sessionTree` | function | `export function sessionTree(): Region` | Session: the target list, the subject, and what will be written. |
 | `sizeOf` | variable | `sizeOf = (layout: Layout): string => `${layout.columns}×${layout.rows}`` | `100×40`, as the header prints it and a capture therefore records. |
 | `solve` | function | `export function solve(tree: Region, columns: number, rows: number): Solved` | Fit a tree to a terminal. |
 | `Solved` | interface | `export interface Solved` |  |

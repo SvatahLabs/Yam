@@ -12,33 +12,33 @@ Windows UI Automation adapter: the Yam agent surface over UIAutomationClient
 
 | Export | Kind | Signature | |
 |---|---|---|---|
-| `automationIdOf` | function | `export function automationIdOf(node: UiaNode): string \| undefined` | The `automationId` candidate's value (LLD §3.3, §7.5). |
+| `automationIdOf` | function | `export function automationIdOf(node: UiaNode): string \| undefined` | The `automationId` candidate's value. |
 | `childIndex` | function | `export function childIndex(nodes: readonly UiaNode[]): Map<number, number[]>` | Every node's children, by parent index. |
-| `controlPathOf` | function | `export function controlPathOf(` | `Window[Yam]/Group[2]/Button[Run]` (LLD §3.3, §7.5). |
+| `controlPathOf` | function | `export function controlPathOf(` | `Window[Yam]/Group[2]/Button[Run]`. |
 | `ConvertOptions` | interface | `export interface ConvertOptions` |  |
 | `convertTree` | function | `export function convertTree(nodes: readonly UiaNode[], options: ConvertOptions): UiaSnapshotNode[]` | Flatten one window's tree into snapshot nodes. |
-| `createUiaSurface` | function | `export function createUiaSurface(config:` | The factory the registry calls (LLD §2.4). |
-| `encodePowershell` | function | `export function encodePowershell(script: string, argument: unknown): string` | The request, and the console, put where the script can reach them (T7.2). |
+| `createUiaSurface` | function | `export function createUiaSurface(config:` | The factory the registry calls. |
+| `encodePowershell` | function | `export function encodePowershell(script: string, argument: unknown): string` | The request, and the console, put where the script can reach them. |
 | `escapeSendKeys` | function | `export function escapeSendKeys(text: string): string` | Escape a literal for `SendKeys`. |
 | `evaluateUiaPredicate` | function | `export function evaluateUiaPredicate(` |  |
 | `insideChooser` | function | `export function insideChooser(nodes: readonly UiaNode[], index: number): boolean` | Whether this node is inside a chooser's list (see `roleOf`). |
 | `insideRow` | function | `export function insideRow(nodes: readonly UiaNode[], index: number): boolean` | Whether this node is inside a table row (see `roleOf`). |
 | `isTextual` | function | `export function isTextual(node: UiaNode): boolean` | Whether the element takes text, for `type` and for `value`. |
-| `literalValue` | function | `export function literalValue(ref: ValueRef): string` | The literal a `ValueRef` names; an unresolved one is a caller mistake (LLD §8.2). |
+| `literalValue` | function | `export function literalValue(ref: ValueRef): string` | The literal a `ValueRef` names; an unresolved one is a caller mistake. |
 | `matchNodes` | function | `export function matchNodes(` | Every node the candidate matches, in snapshot order. |
-| `nameOf` | function | `export function nameOf(node: UiaNode): string` | The accessible name (REQ-SURF-4). |
+| `nameOf` | function | `export function nameOf(node: UiaNode): string` | The accessible name. |
 | `powershellBridge` | function | `export function powershellBridge(options: PowershellBridgeOptions): UiaBridge` | The real bridge: PowerShell, `UIAutomationClient`, and this machine. |
 | `PowershellBridgeOptions` | interface | `export interface PowershellBridgeOptions` |  |
-| `readablePowershellError` | function | `export function readablePowershellError(stderr: string): string` | PowerShell's stderr, made readable (T7.2). |
+| `readablePowershellError` | function | `export function readablePowershellError(stderr: string): string` | PowerShell's stderr, made readable. |
 | `registerUiaAdapter` | function | `export function registerUiaAdapter(): void` | Register the adapter. |
 | `roleOf` | function | `export function roleOf(` | `ControlType` → an ARIA role, with `LocalizedControlType` consulted first. |
 | `runPowershell` | function | `export async function runPowershell(` | Run one PowerShell script, with a hard deadline. |
-| `saidBy` | function | `export function saidBy(node:` | The words an element itself puts on the screen (native-feedback D3). |
+| `saidBy` | function | `export function saidBy(node:` | The words an element itself puts on the screen. |
 | `sendKeysFor` | function | `export function sendKeysFor(key: string): string` | A key name → a `SendKeys` sequence. |
-| `statesOf` | function | `export function statesOf(node: UiaNode): NodeState[]` | The states LLD §2.2 lists, from the properties UIA exposes. |
-| `synthesise` | function | `export function synthesise(` | The candidate bundle for one element, best first (REQ-REC-3, LLD §3.3). |
-| `UIA_ADAPTER_NAME` | variable | `UIA_ADAPTER_NAME = "uia"` | The name this adapter is selected by in `yam.config.yaml` (LLD §2.4). |
-| `UIA_CAPABILITIES` | variable | `UIA_CAPABILITIES: Capabilities ` | What this adapter can do (LLD §2.4). |
+| `statesOf` | function | `export function statesOf(node: UiaNode): NodeState[]` | The states the design lists, from the properties UIA exposes. |
+| `synthesise` | function | `export function synthesise(` | The candidate bundle for one element, best first. |
+| `UIA_ADAPTER_NAME` | variable | `UIA_ADAPTER_NAME = "uia"` | The name this adapter is selected by in `yam.config.yaml`. |
+| `UIA_CAPABILITIES` | variable | `UIA_CAPABILITIES: Capabilities ` | What this adapter can do. |
 | `UiaAdapterOptions` | interface | `export interface UiaAdapterOptions` |  |
 | `UiaAvailability` | interface | `export interface UiaAvailability` |  |
 | `UiaAvailabilityState` | typealias | `export type UiaAvailabilityState ` | Why UI Automation could not be reached. |
@@ -46,8 +46,8 @@ Windows UI Automation adapter: the Yam agent surface over UIAutomationClient
 | `UiaBridgeError` | class | `export class UiaBridgeError extends Error` |  |
 | `UiaCheckContext` | interface | `export interface UiaCheckContext` |  |
 | `UiaCommand` | typealias | `export type UiaCommand ` | An action the bridge performs on one element, addressed by its path. |
-| `UiaNode` | interface | `export interface UiaNode` | One automation element, flattened (LLD §7.5). |
-| `UiaSnapshotCost` | interface | `export interface UiaSnapshotCost` | What one `snapshot()` cost (Draft 2.8 §7.5). |
+| `UiaNode` | interface | `export interface UiaNode` | One automation element, flattened. |
+| `UiaSnapshotCost` | interface | `export interface UiaSnapshotCost` | What one `snapshot()` cost. |
 | `UiaSnapshotNode` | interface | `export interface UiaSnapshotNode extends SnapshotNode` | A snapshot node, plus what only the walk knows. |
 | `UiaSurface` | class | `export class UiaSurface implements AgentSurface` |  |
 | `UiaWindow` | interface | `export interface UiaWindow` |  |

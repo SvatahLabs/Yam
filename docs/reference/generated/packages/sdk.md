@@ -2,7 +2,7 @@
 
 # `@svatah/yam-sdk`
 
-The typed TypeScript client for the Yam local service, generated from its OpenAPI description (REQ-SDK-1)
+The typed TypeScript client for the Yam local service, generated from its OpenAPI description
 
 - Source: [`packages/sdk`](../../../../packages/sdk) · README: [`packages/sdk/README.md`](../../../../packages/sdk/README.md)
 - Install: `npm install @svatah/yam-sdk`
@@ -12,14 +12,14 @@ The typed TypeScript client for the Yam local service, generated from its OpenAP
 
 | Export | Kind | Signature | |
 |---|---|---|---|
-| `Action` | interface | `interface Action` | One action (LLD §13.7). |
+| `Action` | interface | `interface Action` | One action. |
 | `ActionArgs` | interface | `interface ActionArgs extends ScreenParams` | What an action was given: the screen's params, plus whatever the row supplied. |
 | `actionById` | function | `declare function actionById(id: string): Action \| undefined;` | One action by id, or `undefined`. |
 | `ActionOutcome` | interface | `interface ActionOutcome` | What an action answered with. |
-| `ACTIONS` | variable | `ACTIONS: readonly Action[]` | Every action, in palette order: Actions first, then Go to (LLD §13.7). |
-| `connect` | function | `export function connect(connection?: Partial<ServiceConnection>): YamClient` | Where the service is (LLD §13.8). |
+| `ACTIONS` | variable | `ACTIONS: readonly Action[]` | Every action, in palette order: Actions first, then Go to. |
+| `connect` | function | `export function connect(connection?: Partial<ServiceConnection>): YamClient` | Where the service is. |
 | `ENDPOINTS` | variable | `ENDPOINTS: readonly ServiceEndpoint[] = [` |  |
-| `EVENT_KINDS` | variable | `EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decis` | Every event kind the stream carries (LLD §13.5). |
+| `EVENT_KINDS` | variable | `EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decis` | Every event kind the stream carries. |
 | `EventKind` | typealias | `export type EventKind = (typeof EVENT_KINDS)[number];` |  |
 | `ScreenService` | interface | `interface ScreenService` |  |
 | `ServiceConnection` | interface | `export interface ServiceConnection` |  |

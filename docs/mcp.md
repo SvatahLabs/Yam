@@ -2,7 +2,8 @@
 
 Yam's operations and its live surface, over the Model Context Protocol,
 so an external agent can drive an application and optionally have its exploration
-captured (REQ-AGT-2, REQ-BEH-4, LLD §15, §13.4).
+captured. This page is for the person wiring the server up; an agent using it
+reads the [Agent guide](agents/guide.md).
 
 ```jsonc
 // An MCP client's server list — surface tools only, no project needed
@@ -88,7 +89,7 @@ host's own shell tool: `yam` run there is the agent, not you.
 
 ### What `surface_connect`'s fields mean, adapter by adapter
 
-Each field's description says this too; the agent reads nothing else (RC-5).
+Each field's description says this too; the agent reads nothing else.
 
 | Field | `ax` (macOS) | `uia` (Windows) | `process` (a terminal) |
 |---|---|---|---|
@@ -394,7 +395,7 @@ check that did not hold.
 `timeoutMs` (ten seconds by default).
 
 Elements are addressed by reference and never by selector. The surface does not
-expose one (REQ-SURF-5), which is what makes an agent's exploration compilable:
+expose one, which is what makes an agent's exploration compilable:
 a reference points at an element a snapshot described, and a description is what
 candidates and fingerprints are synthesised from.
 
@@ -458,7 +459,7 @@ terminal get the same `plan.json`.
 
 `yam_record` is the **binding** half of recording — `yam record --flow <file>`.
 The other half, a person driving the browser while Yam writes the flow, is what
-`yam record` alone means since Draft 2.23, and it is not offered here because
+`yam record` alone means, and it is not offered here because
 there is nobody at an MCP session to drive. For the same reason `gateway` takes
 `anthropic` or `fake` and not `human`: the human gateway waits for a click.
 
@@ -497,7 +498,7 @@ per line:
 A trajectory of surface calls with no intents is a log. What makes it
 *compilable* is that each call says what the agent was trying to do — "sign in as
 the enterprise user", not "click r14" — because the sentence a step compiles from
-is the intent (LLD §13.4).
+is the intent.
 
 Intent is optional for direct control: an agent that just wants to drive a
 surface doesn't need to say why. But an agent whose exploration should become a
@@ -530,11 +531,11 @@ debug from.
 
 ## What happens to it next
 
-`yam trajectory compile` — T5.5 — turns the file into a story draft, a plan
+`yam trajectory compile` turns the file into a story draft, a plan
 fragment and `verified: false` bindings under `proposals/<date>/`, for review.
 Phase 4 builds the capture; the shape above is what the compiler reads.
 
-That is ADR-16 in practice: Yam does not own an exploration agent. It owns the
+That is the design in practice: Yam does not own an exploration agent. It owns the
 surface an agent explores through, and the file that comes out.
 
 ## Options
@@ -557,5 +558,5 @@ surface an agent explores through, and the file that comes out.
 | `--allow-origin <origins>` | comma-separated browser origins allowed to call `--http`; a client that sends no `Origin`, as a program does, needs none |
 
 When a project is provided, the session opens where `config.app.baseUrl` says,
-subject to LLD §15's precedence — the flag, then `YAM_BASE_URL`, then the
+subject to the usual precedence — the flag, then `YAM_BASE_URL`, then the
 config.

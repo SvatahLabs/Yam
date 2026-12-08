@@ -2,15 +2,13 @@
 
 A flow file is prose. There are no sigils, no locators, and no locator-type
 prefixes — a step is one plain sentence, and the elements it names are resolved
-through bindings recorded by driving the real application (REQ-LANG-4,
-REQ-LANG-2 constraint 2).
+through bindings recorded by driving the real application.
 
-This is the reference REQ-LANG-12 requires: the block grammar, story signatures,
+This is the language reference: the block grammar, story signatures,
 guards, every sentence pattern with at least two examples, custom typed steps,
 variables, and the table for migrating v1 and v2 flows.
 
-- Design: [LLD §4](spec/lld.md), [LLD §5](spec/lld.md), [HLD §5.3](spec/hld.md)
-- Requirements: REQ-LANG-1 … REQ-LANG-16, REQ-COMP-1, REQ-COMP-2
+- Design: [the low-level design](spec/lld.md), [the high-level design](spec/hld.md)
 - The examples below are the entries in
   [`evals/compiler/golden.jsonl`](../evals/compiler/golden.jsonl), so the
   reference and the compiler eval cannot drift apart.
@@ -31,14 +29,13 @@ Comment  := ('//' | '#') any
 ```
 
 A block ends at a blank line or the next header. Story and scenario names are
-unique per project (REQ-LANG-1). Indentation is ignored — indent for readability
-(REQ-LANG-3).
+unique per project. Indentation is ignored — indent for readability.
 
 | Kind | What it is |
 |---|---|
 | `story:` | A named, ordered list of steps. A library unit: it runs when something names it. |
 | `scenario:` | The same, but it runs where it is written when the flow has no run block. |
-| `compose:` | A named ordered list of story names; expands in place (REQ-LANG-10). |
+| `compose:` | A named ordered list of story names; expands in place. |
 | `test:` / `run:` | Which stories or compositions execute, in order. |
 
 ### What a flow runs
@@ -60,7 +57,7 @@ A flow with **no** run block at all runs its `scenario:` blocks, in file order. 
 between the two header words, and it is why `execution.flow` — seven scenarios
 and no run block — runs.
 
-### Header metadata (REQ-LANG-2)
+### Header metadata
 
 ```
 story (tags=smoke, onFailure=compensate:cancel booking, idempotent=false): Book a slot
@@ -72,8 +69,8 @@ story (tags=smoke, onFailure=compensate:cancel booking, idempotent=false): Book 
 | `dataProvider` | name | Run the story once per row of a data set. |
 | `filePath` | path | Where the data provider reads from. |
 | `continueOnFailure` | `true` \| `false` | Alias of `onFailure=continue`. |
-| `onFailure` | `stop` \| `continue` \| `compensate:<story>` | The abort policy (REQ-AUTO-4). `stop` is the default. |
-| `idempotent` | `true` \| `false` | Declares the story free of side effects; lint warns when a non-idempotent story is exposed as a tool (REQ-AUTO-8). |
+| `onFailure` | `stop` \| `continue` \| `compensate:<story>` | The abort policy. `stop` is the default. |
+| `idempotent` | `true` \| `false` | Declares the story free of side effects; lint warns when a non-idempotent story is exposed as a tool. |
 | `tags` | comma-separated | Selection at run time. |
 
 The boolean keys — `enabled`, `idempotent`, `continueOnFailure` — may be written
@@ -106,7 +103,7 @@ other step. What is `aborted` is the *flow* and the *run*: the flow's intent was
 not carried out, whatever the compensation managed. The run exits 11.
 
 That distinction is the point. The only question a reader has about a
-compensation is whether it worked, and until Draft 2.7 every compensating step
+compensation is whether it worked, and in earlier versions every compensating step
 was re-labelled `aborted` with no failure attached — so a cancellation that
 succeeded and one that failed produced identical lines in `results.jsonl`, and
 the audit log was the only place the difference survived. A run that
@@ -115,15 +112,15 @@ zero steps with status `aborted`.
 
 ### Comments
 
-`//` and `#` both start a comment line (REQ-LANG-3).
+`//` and `#` both start a comment line.
 
 ---
 
-## 2. Story signatures (REQ-LANG-13)
+## 2. Story signatures
 
 `inputs:` and `outputs:` lines go directly under the header. A story with a
 signature is invocable as a function — that is the whole of what makes the
-workflow and tool behaviors possible (REQ-AUTO-5, REQ-BEH-2, REQ-BEH-3).
+workflow and tool behaviors possible.
 
 ```
 story: Book a slot
@@ -139,15 +136,15 @@ outputs: bookingId: string, total: number
 |---|---|
 | `string`, `number`, `boolean`, `json`, `secret` | `string`, `number`, `boolean`, `json` |
 
-- An input without a default must be supplied at run time (REQ-COMP-6).
+- An input without a default must be supplied at run time.
 - Every output must be a name captured somewhere in the story, or the compile
   fails.
 - `secret` values are redacted in prompts, audit, results, traces, and in
-  screenshots of the steps that inject them (REQ-NFR-6).
+  screenshots of the steps that inject them.
 
 ---
 
-## 3. Variables (REQ-LANG-6, REQ-LANG-7)
+## 3. Variables
 
 Braces, always.
 
@@ -155,20 +152,20 @@ Braces, always.
 |---|---|
 | `{name}` | a capture in the current story, then an input of the current story |
 | `{Story name.name}` | a capture of another story in the same flow |
-| `{data.path}` | run-level data from `data.yaml` (REQ-LANG-9) |
+| `{data.path}` | run-level data from `data.yaml` |
 | `{input.name}` | an input of the current story |
 
-Capture with `… as <name>` or `Remember <target> as <name>` (REQ-LANG-7). A name
+Capture with `… as <name>` or `Remember <target> as <name>`. A name
 is never reassigned: a second capture under the same name is `E_VAR_REDEFINED`
-at compile time (LLD §8.5).
+at compile time.
 
-Scoping at run time (REQ-RUN-6): run data is read-only and global; captures are
+Scoping at run time: run data is read-only and global; captures are
 scoped to the flow and namespaced by story; inputs are scoped to the story.
 
 ### Data and secrets
 
 `data.yaml` holds run-level data. Secrets are `${ENV}` indirections listed under
-`secrets:`, so nothing sensitive is committed (REQ-LANG-9, REQ-NFR-6):
+`secrets:`, so nothing sensitive is committed:
 
 ```yaml
 user:
@@ -186,25 +183,25 @@ secrets:
 
 A target is the noun phrase naming an element: *the username field*, *the Book
 now button*. It carries no locator and no locator type — writing one is a compile
-error that points at `migrate` (REQ-LANG-4).
+error that points at `migrate`.
 
-The phrase resolves to an element id through the project's target dictionary
-(REQ-COMP-5). The id is the phrase normalised: the leading article dropped,
+The phrase resolves to an element id through the project's target dictionary.
+The id is the phrase normalised: the leading article dropped,
 lower-cased, and every run of non-alphanumeric characters replaced with a hyphen
 — *the sign in button* becomes `sign-in-button`. A phrase with no dictionary
-entry compiles to `status: "unbound"` and is what the recorder grounds
-(REQ-REC-1). A phrase that matches more than one element is
+entry compiles to `status: "unbound"` and is what the recorder grounds.
+A phrase that matches more than one element is
 `W_AMBIGUOUS_TARGET`.
 
-Literal values are always double-quoted (REQ-LANG-5).
+Literal values are always double-quoted.
 
 ---
 
 ## 5. Sentence patterns
 
-Every sentence compiles to exactly one IR step (REQ-COMP-1). Patterns 1–26 cover
-the action vocabulary carried over from the Java framework; 27–30 are the Draft 2
-additions (LLD §4.2).
+Every sentence compiles to exactly one IR step. Patterns 1–26 cover
+the action vocabulary carried over from the Java framework; 27–30 are later
+additions.
 
 The `origin.tier`, `origin.confidence`, `id`, `storyName`, `line`, `text` and
 `timeoutMs` fields are filled in by the compiler for every step and are omitted
@@ -570,7 +567,7 @@ Type {data.user.password} into the password field
 }
 ```
 
-**A multi-line value** (T12.7, LLD §13.9 Draft 2.15). A step is one line — the
+**A multi-line value**. A step is one line — the
 file grammar says so — so a value with a newline in it is written with an
 escape:
 
@@ -580,7 +577,7 @@ Type "story: smoke\nOpen \"/login\"\n" into the flow editor
 
 Four escapes and no more: `\n`, `\t`, `\"` and `\\`. Anything else after a
 backslash stays exactly as it was written, so a Windows path in a value does not
-silently lose its separators. Until Draft 2.15 there was only `\"`, and "a flow
+silently lose its separators. Earlier versions had only `\"`, and "a flow
 is edited and saved through the app" was a check only the external oracle could
 reach: typing a whole file into a text area is a multi-line value and nothing
 else.
@@ -638,7 +635,7 @@ Press "ctrl+shift+t"
 
 A key chord is a quoted value, keys joined by `+`. A chord of three keys or more
 (`"ctrl+shift+t"`) contains `+shift+`, the shape of v2's `+action+` sigil; a
-quoted chord is a value, not a sigil, and is never refused as one (W4-33).
+quoted chord is a value, not a sigil, and is never refused as one.
 
 `Press "Enter"` compiles to:
 
@@ -1012,7 +1009,7 @@ Wait for the username field to be present
 }
 ```
 
-**Waiting for a service's answer** (T12.7, LLD §13.9 Draft 2.15).
+**Waiting for a service's answer**.
 
 **Form:** `Wait for the "<request name>" API to answer "<json path>" to <predicate>`
 
@@ -1029,7 +1026,7 @@ or its own timeout runs out; a request that throws is not a failure yet, because
 a service that has not finished starting answers with a connection refused.
 
 This is the sentence four one-sided checks were waiting for: a button in the app
-starts a **second** Yam run, and until Draft 2.15 a flow had no way to wait
+starts a **second** Yam run, and before this sentence a flow had no way to wait
 for a run other than its own and read its result.
 
 `Wait for the "run status" API to answer "$.status" to be "passed"` compiles to:
@@ -1292,7 +1289,7 @@ The book now button should be disabled
 ```
 
 The same expectation may be written three ways. All three compile to exactly the
-same step (LLD §4.2, Draft 2.6); the surface a person chose leaves no trace in
+same step; the surface a person chose leaves no trace in
 the IR.
 
 ```
@@ -1805,7 +1802,7 @@ is the honest answer to a sentence that asked for that tool by name.
 A tool is matched to an ordinary target by name, and only by name: the tool
 `book-the-slot` matches the element id `book-the-slot` or `book-the-slot-button`.
 Nothing fuzzier, because a fuzzy match would put a tool in a binding on the
-strength of a shared word, and candidate synthesis is model-free (REQ-REC-3).
+strength of a shared word, and candidate synthesis is model-free.
 
 `Use the "book-slot" site tool` compiles to:
 
@@ -1841,14 +1838,14 @@ strength of a shared word, and candidate synthesis is model-free (REQ-REC-3).
 
 ---
 
-### Pattern 31 — Quit the application (T11.2, LLD §13.9)
+### Pattern 31 — Quit the application
 
 A desktop flow can start an application and it can stop one. `Quit the app` ends
 the session through the application's own graceful route — an Apple-event `quit`
 on macOS, `CloseMainWindow` on Windows — and **fails if the process survives
 it**, which is the whole point: a signal that ends a main process where it
-stands leaves whatever it had spawned behind (P10-F1 measured one orphaned
-service per launch).
+stands leaves whatever it had spawned behind (a measurement found one
+orphaned service per launch).
 
 | Sentence | Action |
 |---|---|
@@ -1861,8 +1858,8 @@ service per launch).
 window manager does and an application may well survive; quitting is what this
 sentence means, and the two are different steps with different failure modes.
 
-A **web adapter refuses it**, the way a desktop adapter refuses `navigate`
-(REQ-SURF-5): a browser tab is not an application a flow closes, and a silent
+A **web adapter refuses it**, the way a desktop adapter refuses `navigate`:
+a browser tab is not an application a flow closes, and a silent
 no-op would let a desktop flow "pass" against a browser it never quit.
 
 `Quit the app` compiles to:
@@ -1883,7 +1880,7 @@ no-op would let a desktop flow "pass" against a browser it never quit.
 
 ---
 
-### Pattern 32 — An assertion over a set (T12.7, LLD §13.9 Draft 2.15)
+### Pattern 32 — An assertion over a set
 
 **IR:** expect (with `expect.subject: "set"`)
 
@@ -1902,8 +1899,7 @@ Patterns 23 and 24 ask about **one** element. This asks about all of them, or
 about none of them, and it is the sentence a third of the parity gate's
 one-sided list was waiting for: "every interactive control is named and id'd",
 "no secret is anywhere on this screen", "the rows of the headers table are…"
-were each recorded as *the language asserts about one element, not about a set*
-(LLD §13.9).
+were each recorded as *the language asserts about one element, not about a set*.
 
 **The scope is the step's own target.** `of the headers table` and `in the
 settings pane` name an element the dictionary resolves and the resolver resolves,
@@ -1933,8 +1929,8 @@ manager's*, not the application's: macOS creates them, names them by subrole,
 and gives an application no way to put an identifier on them — so "every button
 on this screen has an id" would otherwise fail on every macOS window that has
 ever existed, which is a rule about the platform rather than about the
-application. It is the same closed list the desktop conformance suite exempts
-(P10-F2), deliberately shared rather than restated.
+application. It is the same closed list the desktop conformance suite exempts,
+deliberately shared rather than restated.
 
 **An empty set fails, whichever quantifier it is.** "Every button has an id" over
 a screen with no buttons is vacuously true and means nothing; so is "no control
@@ -1995,7 +1991,7 @@ mirrors.
 
 ---
 
-### Pattern 33 — Resize the window (T12.7, LLD §13.9 Draft 2.15)
+### Pattern 33 — Resize the window
 
 **IR:** resizeWindow
 
@@ -2058,12 +2054,11 @@ could not change the width.
 
 ---
 
-## 6. Custom typed steps (Tier 0) — REQ-LANG-15, REQ-LANG-16
+## 6. Custom typed steps (Tier 0)
 
 The prose model needs an escape hatch for logic. A `steps/` directory of
 TypeScript files exports `defineStep(template, meta, handler)`; the template is a
-sentence with typed placeholders, and it is matched **before** the grammar
-(LLD §5).
+sentence with typed placeholders, and it is matched **before** the grammar.
 
 ```ts
 import { defineStep } from "@svatah/yam-flow";
@@ -2085,7 +2080,7 @@ Placeholder types are `string`, `number`, `boolean`, `target` and `value`. A
 `target` placeholder becomes a `TargetRef` the recorder grounds like any other; a
 `value` placeholder accepts a quoted literal or a variable reference.
 
-The two kinds go to different places in the IR (LLD §3.2, §5, Draft 2.2):
+The two kinds go to different places in the IR:
 `string`, `number`, `boolean` and `value` placeholders become `ValueRef`s under
 `custom.params`; `target` placeholders become `TargetRef`s under
 `custom.targets`. A target written as a literal in `params` would be invisible to
@@ -2097,7 +2092,7 @@ scope, an expectation helper and audit. It cannot reach the adapter — that is 
 type-level guarantee, not a convention.
 
 A sentence that matches both a custom template and a grammar pattern is
-`E_STEP_AMBIGUOUS`, naming both (REQ-LANG-16). Custom steps are human-authored,
+`E_STEP_AMBIGUOUS`, naming both. Custom steps are human-authored,
 so they carry no provenance; lint records `W_CUSTOM` so they stay visible.
 
 ```
@@ -2144,7 +2139,7 @@ Seed the database with "bookings-fixture"
 
 ## 7. The IR action vocabulary
 
-Every sentence compiles to exactly one of these `Action` values (LLD §3.2). The
+Every sentence compiles to exactly one of these `Action` values. The
 schema is [`packages/schema/json/ir.schema.json`](../packages/schema/json/ir.schema.json).
 
 | Group | Actions | Patterns |
@@ -2161,10 +2156,10 @@ schema is [`packages/schema/json/ir.schema.json`](../packages/schema/json/ir.sch
 | Reading and diagnostics | `read`, `expect`, `evaluate`, `screenshot` | 22–25, 32 |
 | Services | `api` | 26 |
 | Composition | `invoke` | 27 |
-| Escape hatch | `custom` | §6 |
+| Escape hatch | `custom` | section 6 |
 
 The 22 assert and validate actions of the Java vocabulary collapse into the single
-`expect` action carrying a predicate (HLD ADR-7). The same predicates serve as
+`expect` action carrying a predicate. The same predicates serve as
 guards, which is why one collapse buys two features.
 
 ### Predicates
@@ -2191,7 +2186,7 @@ noun), and `api` (pattern 19's `Wait for … to answer`).
 
 `yam migrate <src> <dest>` converts v1 and v2 flows, `.locator` files and
 `.data` files into v3 flows, a seed bindings store and `data.yaml`, preserving
-story names and step order (REQ-LANG-11). Nothing about v1 or v2 is supported at
+story names and step order. Nothing about v1 or v2 is supported at
 run time — `migrate` is the only path.
 
 ### What v3 removes
@@ -2200,10 +2195,10 @@ run time — `migrate` is the only path.
 |---|---|---|
 | `+action+` | the verb in the sentence | No sigils (constraint 1). |
 | `~locator~`, `~xpath://…~`, `~id:username~` | a noun phrase, resolved through bindings | No locators in flows (constraint 2). |
-| `*value*` | `"value"` | Literals are double-quoted (REQ-LANG-5). |
-| `$[key:value]$` | `data.yaml` plus `{data.key}` | Data lives in one place (REQ-LANG-9). |
-| `#var#`, `#story.var#`, `$key` | `{var}`, `{Story name.var}`, `{data.key}` | One brace form (REQ-LANG-6). |
-| `var : name`, `var(type) : name` | `… as name`, `Remember … as name` | One capture form (REQ-LANG-7). |
+| `*value*` | `"value"` | Literals are double-quoted. |
+| `$[key:value]$` | `data.yaml` plus `{data.key}` | Data lives in one place. |
+| `#var#`, `#story.var#`, `$key` | `{var}`, `{Story name.var}`, `{data.key}` | One brace form. |
+| `var : name`, `var(type) : name` | `… as name`, `Remember … as name` | One capture form. |
 | `story : Name` | `story: Name` | Unchanged apart from spacing. |
 
 ### Action mapping
@@ -2211,7 +2206,7 @@ run time — `migrate` is the only path.
 The Java action names on the left are the vocabulary in
 `evals/migrate/source/java/SeleniumActionMapper.java`;
 the synonyms each one accepted are in `ActionSynonyms.java` and are carried into
-Tier 1 as the sentence forms above (REQ-COMP-2).
+Tier 1 as the sentence forms above.
 
 | v1 / v2 action | v3 sentence | IR |
 |---|---|---|
@@ -2282,8 +2277,8 @@ Tier 1 as the sentence forms above (REQ-COMP-2).
 
 The four flows the frozen Java project shipped are migrated by hand in
 [`evals/fixtures/flows/`](../evals/fixtures/flows/), with the originals under
-`evals/migrate/source/sample/`. They are the compatibility baseline
-REQ-NFR-8 names.
+`evals/migrate/source/sample/`. They are the compatibility
+baseline.
 
 Before (v1):
 
@@ -2311,7 +2306,7 @@ outputs: enterprise: string
 
 ## 9. Lint
 
-`yam lint` reports (REQ-COMP-8):
+`yam lint` reports:
 
 | Code | Meaning |
 |---|---|

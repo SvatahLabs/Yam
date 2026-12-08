@@ -2,7 +2,7 @@
 
 # Local service HTTP API
 
-The local integration point for the Yam app and any other client (REQ-ADE-1, LLD §13.5). Bound to 127.0.0.1, behind a bearer token printed on stdout. Every handler calls the same function the CLI calls; no logic lives here.
+The local integration point for the Yam app and any other client. Bound to 127.0.0.1, behind a bearer token printed on stdout. Every handler calls the same function the CLI calls; no logic lives here.
 
 OpenAPI 3.1.0, service version 0.2.11. The document itself is `openApiDocument()` in `@svatah/yam-service`; the Python and Java clients under `clients/` and `@svatah/yam-sdk` are generated from it.
 
@@ -33,7 +33,7 @@ OpenAPI 3.1.0, service version 0.2.11. The document itself is `openApiDocument()
 | `POST` | `/record/{id}/decision` | Accept, re-pick or reject the grounding a session is waiting on |
 | `POST` | `/record/{id}/stop` | Stop a recording session |
 | `POST` | `/migrate` | Import a Yam prototype's electron-db directory into this project |
-| `POST` | `/browser/install` | Install the browser this build drives (CA-X05) |
+| `POST` | `/browser/install` | Install the browser this build drives |
 | `POST` | `/bindings/verify` | Dry-resolve the store, or one binding |
 | `POST` | `/heal` | Heal a run; proposals arrive on the stream |
 | `POST` | `/surface/{session}/snapshot` | The driven session's snapshot, for the picker and the explorer |
@@ -41,20 +41,20 @@ OpenAPI 3.1.0, service version 0.2.11. The document itself is `openApiDocument()
 | `GET` | `/agents/clients` | Who is connected over MCP right now |
 | `POST` | `/agents/test` | Start the MCP server an agent is told to use, and complete a handshake with it |
 | `GET` | `/tools` | The tools this project exposes, and every invocation served |
-| `GET` | `/targets` | Discover available targets and adapter readiness (SF-04) |
-| `GET` | `/sessions` | List active surface sessions (SF-05) |
-| `POST` | `/sessions` | Connect to a target and open a surface session (SF-04) |
-| `DELETE` | `/sessions/{session}` | Close a surface session (SF-05) |
-| `GET` | `/sessions/{session}/capabilities` | A session's adapter capabilities (SF-09) |
-| `POST` | `/sessions/{session}/snapshot` | A semantic snapshot of the surface (SF-10) |
-| `POST` | `/sessions/{session}/act` | Perform a validated action on the surface (SF-11) |
-| `POST` | `/sessions/{session}/read` | Read a value from the surface (SF-11) |
-| `POST` | `/sessions/{session}/check` | Check a predicate against the surface (SF-11) |
-| `POST` | `/sessions/{session}/describe` | Describe a specific element on the surface (SF-10) |
-| `GET` | `/sessions/{session}/events` | What this session did, and the steps a proposal compiles from (T17, SF-19) |
-| `POST` | `/sessions/{session}/control` | Take, release or report who holds a target (T16, SF-13) |
-| `POST` | `/sessions/{session}/request` | Send an HTTP request on an HTTP surface (T15, SF-04) |
-| `POST` | `/sessions/{session}/screenshot` | Take a screenshot of the current surface (SF-11) |
+| `GET` | `/targets` | Discover available targets and adapter readiness |
+| `GET` | `/sessions` | List active surface sessions |
+| `POST` | `/sessions` | Connect to a target and open a surface session |
+| `DELETE` | `/sessions/{session}` | Close a surface session |
+| `GET` | `/sessions/{session}/capabilities` | A session's adapter capabilities |
+| `POST` | `/sessions/{session}/snapshot` | A semantic snapshot of the surface |
+| `POST` | `/sessions/{session}/act` | Perform a validated action on the surface |
+| `POST` | `/sessions/{session}/read` | Read a value from the surface |
+| `POST` | `/sessions/{session}/check` | Check a predicate against the surface |
+| `POST` | `/sessions/{session}/describe` | Describe a specific element on the surface |
+| `GET` | `/sessions/{session}/events` | What this session did, and the steps a proposal compiles from (T17) |
+| `POST` | `/sessions/{session}/control` | Take, release or report who holds a target (T16) |
+| `POST` | `/sessions/{session}/request` | Send an HTTP request on an HTTP surface (T15) |
+| `POST` | `/sessions/{session}/screenshot` | Take a screenshot of the current surface |
 | `POST` | `/sessions/{session}/input` | Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard) |
 | `POST` | `/sessions/{session}/clipboard` | Read the clipboard's text on a display session, or replace it and read it back (clipboard.read and clipboard.write, granted apart) |
 | `POST` | `/sessions/{session}/window` | Focus, move, resize, minimise, maximise, restore or close a window on a display session (window.manage on its application), read back |

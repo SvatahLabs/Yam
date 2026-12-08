@@ -19,13 +19,13 @@ MCP tool server exposing stories as deterministic tools
 | `exposeList` | function | `export function exposeList(config: Config, flag: string \| undefined): string[]` | The story names `--expose` and the config between them ask for. |
 | `Exposure` | interface | `export interface Exposure` |  |
 | `exposureFor` | function | `export function exposureFor(` | Resolve `--expose "a,b"` (or `config.tool.expose`) against the plan. |
-| `inputSchemaOf` | function | `export function inputSchemaOf(story: Story): ToolSchema` | The `inputSchema` for a story (LLD §13.3). |
+| `inputSchemaOf` | function | `export function inputSchemaOf(story: Story): ToolSchema` | The `inputSchema` for a story. |
 | `JsonSchemaProperty` | interface | `export interface JsonSchemaProperty` |  |
 | `Refused` | interface | `export interface Refused` |  |
-| `requiresIdempotent` | function | `export function requiresIdempotent(config: Config): boolean` | Whether `tool.requireIdempotent` applies (LLD §13.3). |
+| `requiresIdempotent` | function | `export function requiresIdempotent(config: Config): boolean` | Whether `tool.requireIdempotent` applies. |
 | `ToolDefinition` | interface | `export interface ToolDefinition` | One story, as a tool an MCP client can see and call. |
 | `toolNameOf` | function | `export function toolNameOf(story: string): string` | A story name as an MCP tool name: lower case, underscores, nothing else. |
-| `ToolResult` | interface | `export interface ToolResult` | What a tool call returns to the agent (LLD §13.3). |
+| `ToolResult` | interface | `export interface ToolResult` | What a tool call returns to the agent. |
 | `ToolSchema` | interface | `export interface ToolSchema` | A JSON Schema for one story's inputs, as MCP's `inputSchema`. |
 | `ToolServerOptions` | interface | `export interface ToolServerOptions` |  |
 | `toolsFor` | function | `export function toolsFor(options: Pick<ToolServerOptions, "plan" \| "config" \| "expose">):` | The tools a project exposes, and the reasons for the ones it does not. |

@@ -2,7 +2,7 @@
 
 # `@svatah/yam-page-script`
 
-The DOM walker adapters evaluate in a page: roles, names, states and refs (LLD §2.2, §7.3)
+The DOM walker adapters evaluate in a page: roles, names, states and refs
 
 - Source: [`packages/page-script`](../../../../packages/page-script) · README: [`packages/page-script/README.md`](../../../../packages/page-script/README.md)
 - Install: `npm install @svatah/yam-page-script`
@@ -13,10 +13,10 @@ The DOM walker adapters evaluate in a page: roles, names, states and refs (LLD �
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `Actionability` | interface | `export interface Actionability` |  |
-| `actionabilityOf` | function | `export function actionabilityOf(options: { handles: string; registry: string; index: number; from: "handle" \| "registry" }): Actionability \| null` | The actionability facts for one element (LLD §7.3). |
+| `actionabilityOf` | function | `export function actionabilityOf(options: { handles: string; registry: string; index: number; from: "handle" \| "registry" }): Actionability \| null` | The actionability facts for one element. |
 | `describeElement` | function | `export function describeElement(` |  |
 | `HANDLES` | variable | `HANDLES = "__yamHandles__"` | The in-page array `locate()` fills, for refs minted from a stored candidate. |
-| `locateInPage` | function | `export function locateInPage(options:` | `Candidate` → indices into the handle registry (LLD §6.3, REQ-RUN-5). |
+| `locateInPage` | function | `export function locateInPage(options:` | `Candidate` → indices into the handle registry. |
 | `RawCandidate` | interface | `export interface RawCandidate` | The subset of `Candidate` a web adapter can honour, flattened for the wire. |
 | `RawDescription` | interface | `export interface RawDescription` | The shape `describeElement` returns. |
 | `RawNode` | interface | `export interface RawNode` | The shape `walkDocument` returns for one node. |

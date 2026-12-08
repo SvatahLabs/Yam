@@ -26,13 +26,13 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam-host-playwright`](host-playwright.md) | 22 | Playwright Test host for Yam flows: the yam fixture, generated specs and the results reporter |
 | [`@svatah/yam-mcp`](mcp.md) | 10 | The Yam MCP server: surface and operation tools over stdio or Streamable HTTP |
 | [`@svatah/yam-migrate`](migrate.md) | 34 | v1/v2 to v3 migration and prototype database import |
-| [`@svatah/yam-page-script`](page-script.md) | 10 | The DOM walker adapters evaluate in a page: roles, names, states and refs (LLD §2.2, §7.3) |
+| [`@svatah/yam-page-script`](page-script.md) | 10 | The DOM walker adapters evaluate in a page: roles, names, states and refs |
 | [`@svatah/yam-playwright-test`](playwright-test.md) | 23 | The bind() fixture for an existing Playwright Test project |
 | [`@svatah/yam-recorder`](recorder.md) | 51 | Grounding, record session and report |
 | [`@svatah/yam-runtime`](runtime.md) | 50 | Runner-agnostic executor core: scope, guards, checkpoints, policies, results, audit |
 | [`@svatah/yam-schema`](schema.md) | 240 | Zod definitions and generated JSON Schemas for the Yam artifact contracts |
 | [`@svatah/yam-screens`](screens.md) | 302 | The headless screen model: one set of screens, actions and keys behind the app, `yam ui`, the SDK and the CLI |
-| [`@svatah/yam-sdk`](sdk.md) | 17 | The typed TypeScript client for the Yam local service, generated from its OpenAPI description (REQ-SDK-1) |
+| [`@svatah/yam-sdk`](sdk.md) | 17 | The typed TypeScript client for the Yam local service, generated from its OpenAPI description |
 | [`@svatah/yam-service`](service.md) | 31 | Local HTTP and event-stream service (yam serve) |
 | [`@svatah/yam-spec`](spec.md) | 54 | Flow reader, grammar, target dictionary, signatures |
 | [`@svatah/yam-steps`](steps.md) | 31 | defineStep API and the Tier 0 matcher |
@@ -40,7 +40,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam-surface-control`](surface-control.md) | 400 | Shared surface operation dispatcher, session lifecycle and operation catalogue |
 | [`@svatah/yam-tool`](tool.md) | 17 | MCP tool server exposing stories as deterministic tools |
 | [`@svatah/yam-trajectory`](trajectory.md) | 19 | Trajectory capture and compile to proposals |
-| [`@svatah/yam-tui`](tui.md) | 78 | `yam ui` — the terminal cockpit, a second renderer of the screen model (REQ-TUI-1) |
-| [`@svatah/yam-ui`](ui.md) | 72 | The Yam design system: React components on Radix primitives, every one of them named and id'd (REQ-ADE-12) |
-| [`@svatah/yam-ui-tokens`](ui-tokens.md) | 28 | The Yam design tokens: two themes, one type ramp, one status set (REQ-ADE-12) |
+| [`@svatah/yam-tui`](tui.md) | 78 | `yam ui` — the terminal cockpit, a second renderer of the screen model |
+| [`@svatah/yam-ui`](ui.md) | 72 | The Yam design system: React components on Radix primitives, every one of them named and id'd |
+| [`@svatah/yam-ui-tokens`](ui-tokens.md) | 28 | The Yam design tokens: two themes, one type ramp, one status set |
 | [`@svatah/yam-workflow`](workflow.md) | 8 | Story-as-function runner and resume |

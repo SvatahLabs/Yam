@@ -20,10 +20,10 @@ Compiler tiers, validation, lint and plan writer
 | `CompileOptions` | interface | `export interface CompileOptions` |  |
 | `CompileResult` | interface | `export interface CompileResult` |  |
 | `compileSentence` | function | `export function compileSentence(` | One sentence through the tiers. |
-| `compileWithModelTiers` | function | `export async function compileWithModelTiers(` | Compile, asking the registered model tiers about the residue (REQ-COMP-1, 3, 4). |
+| `compileWithModelTiers` | function | `export async function compileWithModelTiers(` | Compile, asking the registered model tiers about the residue (3, 4). |
 | `DEFAULT_LONG_SLEEP_SECONDS` | variable | `DEFAULT_LONG_SLEEP_SECONDS = 5` |  |
 | `EvalReport` | interface | `export interface EvalReport` |  |
-| `GOLDEN_PROVENANCE` | variable | `GOLDEN_PROVENANCE ` | A stand-in provenance for a model tier's entry (REQ-STD-4). |
+| `GOLDEN_PROVENANCE` | variable | `GOLDEN_PROVENANCE ` | A stand-in provenance for a model tier's entry. |
 | `GoldenEntry` | typealias | `export type GoldenEntry = z.infer<typeof goldenEntrySchema>;` |  |
 | `goldenEntrySchema` | variable | `goldenEntrySchema = z` |  |
 | `hasModelTiers` | function | `export function hasModelTiers(): boolean` | Whether any model-backed tier is available, for `--tier2` / `--tier3` checks. |
@@ -54,7 +54,7 @@ Compiler tiers, validation, lint and plan writer
 | `scoreCase` | function | `export function scoreCase(entry: GoldenEntry, actual: Step \| undefined, error?: string): CaseResult` | Score one measured step against the golden entry it was measured for. |
 | `SentenceContext` | interface | `export interface SentenceContext` | Where a sentence the grammar refused was written. |
 | `sentenceKey` | function | `export function sentenceKey(file: string, line: number, text: string): string` | How a sentence is keyed in `modelAnswers`. |
-| `SIDE_EFFECT_WORDS` | variable | `SIDE_EFFECT_WORDS = [` | Target phrases that make a step side-effecting (REQ-AUTO-8). |
+| `SIDE_EFFECT_WORDS` | variable | `SIDE_EFFECT_WORDS = [` | Target phrases that make a step side-effecting. |
 | `STABLE_TIMESTAMP` | variable | `STABLE_TIMESTAMP = "1970-01-01T00:00:00.000Z"` | The timestamp `--stable` uses: fixed, and obviously so. |
 | `StepIdentity` | interface | `export interface StepIdentity` | Everything a step needs that the grammar does not decide. |
 | `summarise` | function | `export function summarise(` | Roll a list of case results into per-tier and overall rates. |

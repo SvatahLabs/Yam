@@ -2,7 +2,7 @@
 
 # `@svatah/yam-ui`
 
-The Yam design system: React components on Radix primitives, every one of them named and id'd (REQ-ADE-12)
+The Yam design system: React components on Radix primitives, every one of them named and id'd
 
 - Source: [`packages/ui`](../../../../packages/ui) · README: [`packages/ui/README.md`](../../../../packages/ui/README.md)
 - Not published: built and used inside this repository, and no release puts it on a registry.
@@ -14,7 +14,7 @@ The Yam design system: React components on Radix primitives, every one of them n
 |---|---|---|---|
 | `Alert` | function | `export function Alert(props: AlertProps): React.JSX.Element` | The alert the mockups draw for a failed load or a missing runtime. |
 | `AlertProps` | interface | `export interface AlertProps` |  |
-| `AskOverlay` | function | `export function AskOverlay(props:` | An action asking for the one thing it declared it needs (TV-06). |
+| `AskOverlay` | function | `export function AskOverlay(props:` | An action asking for the one thing it declared it needs. |
 | `AUTOMATION_ID_FORM` | variable | `AUTOMATION_ID_FORM = ID_FORM` | The id form, exported so the app and the TUI can check their own ids. |
 | `Button` | function | `export function Button(props: ButtonProps): React.JSX.Element` | A button. |
 | `ButtonProps` | interface | `export interface ButtonProps extends Named` |  |
@@ -26,11 +26,11 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `ComponentSheet` | function | `export function ComponentSheet(): React.JSX.Element` | The whole sheet: every component, both themes, on one page. |
 | `ConfirmDialog` | function | `export function ConfirmDialog(props: ConfirmDialogProps): React.JSX.Element \| null` | Ask before doing something that cannot be taken back quietly — asking macOS for a permission it asks about only once per program, granting a shell. |
 | `ConfirmDialogProps` | interface | `export interface ConfirmDialogProps extends Named` |  |
-| `DetailsButton` | function | `export function DetailsButton(props: { readonly id: string; readonly details: string }): React.JSX.Element` | *Details*: what the system said, word for word, in a dialog with *Copy* (EX-05). |
-| `detailsSentence` | function | `export function detailsSentence(details: string): string` | What failed, in words, over the raw text (W5-409): a service's answer, "/record/<id>/stop answered 404: {"error":"no-session"}", is said "Yam's service did not find what was asked for: no session."; anything else is introduced as what the system said. |
-| `EmptyState` | function | `export function EmptyState(props: EmptyStateProps): React.JSX.Element` | A zero state that ends in its action (AX-07, CX-04): the sentence, and the button that does it. |
+| `DetailsButton` | function | `export function DetailsButton(props: { readonly id: string; readonly details: string }): React.JSX.Element` | *Details*: what the system said, word for word, in a dialog with *Copy*. |
+| `detailsSentence` | function | `export function detailsSentence(details: string): string` | What failed, in words, over the raw text: a service's answer, "/record/<id>/stop answered 404: {"error":"no-session"}", is said "Yam's service did not find what was asked for: no session."; anything else is introduced as what the system said. |
+| `EmptyState` | function | `export function EmptyState(props: EmptyStateProps): React.JSX.Element` | A zero state that ends in its action: the sentence, and the button that does it. |
 | `EmptyStateProps` | interface | `export interface EmptyStateProps` |  |
-| `FailureNotice` | function | `export function FailureNotice(props: FailureNoticeProps): React.JSX.Element` | Something that went wrong where a screen would be (EX-05): the sentence, the button that fixes it, and *Details*. |
+| `FailureNotice` | function | `export function FailureNotice(props: FailureNoticeProps): React.JSX.Element` | Something that went wrong where a screen would be: the sentence, the button that fixes it, and *Details*. |
 | `FailureNoticeProps` | interface | `export interface FailureNoticeProps` |  |
 | `Field` | function | `export function Field(props: FieldProps): React.JSX.Element` | A labelled text field. |
 | `FieldProps` | interface | `export interface FieldProps extends Named` |  |
@@ -45,7 +45,7 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `KeyValues` | function | `export function KeyValues(` | The inspector's key–value grid: `Compiles at`, `Target`, `Binding`. |
 | `Log` | function | `export function Log(props:` | A tail that follows, and says when it has stopped following. |
 | `LogLine` | interface | `export interface LogLine` |  |
-| `ModeStrip` | function | `export function ModeStrip<Mode extends string>(props:` | The mode strip (REQ-ADE-14). |
+| `ModeStrip` | function | `export function ModeStrip<Mode extends string>(props:` | The mode strip. |
 | `Named` | interface | `export interface Named` | Everything interactive takes these two, and neither is optional. |
 | `NAMED_COMPONENTS` | variable | `NAMED_COMPONENTS = [` | Every component that takes a `label` and an `id`, by name. |
 | `PaletteProps` | interface | `export interface PaletteProps` |  |
@@ -62,12 +62,12 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `SectionProps` | interface | `export interface SectionProps` |  |
 | `SelectOption` | interface | `export interface SelectOption` |  |
 | `SelectProps` | interface | `export interface SelectProps extends Named` |  |
-| `ShedBar` | function | `export function ShedBar(props: ShedBarProps): React.JSX.Element` | A row of actions that hides, last first, what does not fit (P10-F3). |
+| `ShedBar` | function | `export function ShedBar(props: ShedBarProps): React.JSX.Element` | A row of actions that hides, last first, what does not fit. |
 | `ShedBarProps` | interface | `export interface ShedBarProps` |  |
-| `Shortened` | function | `export function Shortened(props: ShortenedProps): React.JSX.Element` | A value that may be drawn short, because its whole is a hover or a focus away and *Copy* is beside it (EX-03's one allowed cut, EX-04's *Copy id*). |
+| `Shortened` | function | `export function Shortened(props: ShortenedProps): React.JSX.Element` | A value that may be drawn short, because its whole is a hover or a focus away and *Copy* is beside it. |
 | `ShortenedProps` | interface | `export interface ShortenedProps extends Named` |  |
 | `Split` | function | `export function Split(props:` | Two panes and a handle between them. |
-| `StatusLine` | function | `export function StatusLine(props: StatusLineProps): React.JSX.Element` | One sentence that wraps rather than cuts, the fix beside it, and the raw message behind *Details* (EX-05). |
+| `StatusLine` | function | `export function StatusLine(props: StatusLineProps): React.JSX.Element` | One sentence that wraps rather than cuts, the fix beside it, and the raw message behind *Details*. |
 | `StatusLineProps` | interface | `export interface StatusLineProps extends Named` |  |
 | `Switch` | function | `export function Switch(props: SwitchProps): React.JSX.Element` | On or off, said as a switch (`role="switch"`, `aria-checked`): a setting that takes effect at once, unlike a checkbox in a form that waits for Save. |
 | `SwitchProps` | interface | `export interface SwitchProps extends Named` |  |
@@ -75,12 +75,12 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `TableProps` | interface | `export interface TableProps<Row> extends Named` |  |
 | `TabsProps` | interface | `export interface TabsProps extends Named` |  |
 | `TabStrip` | function | `export function TabStrip(props: TabsProps): React.JSX.Element` | A tab strip, on Radix's `Tabs`: roving focus, arrow keys, the right roles. |
-| `Toast` | function | `export function Toast(props:` | What just happened, over the frame rather than pushing it (TV-A03). |
+| `Toast` | function | `export function Toast(props:` | What just happened, over the frame rather than pushing it. |
 | `Tree` | function | `export function Tree(props: TreeProps): React.JSX.Element` | A semantic tree, which is what a snapshot is. |
 | `TreeNode` | interface | `export interface TreeNode` |  |
 | `TreeProps` | interface | `export interface TreeProps` |  |
-| `unmarked` | function | `export function unmarked(text: string): string` | A sentence with its marks gone and nothing drawn as code (W5-213): what an attribute holds — a reason read after a row's name, a hover — where no element can be drawn, and a person would otherwise read the backticks. |
+| `unmarked` | function | `export function unmarked(text: string): string` | A sentence with its marks gone and nothing drawn as code: what an attribute holds — a reason read after a row's name, a hover — where no element can be drawn, and a person would otherwise read the backticks. |
 | `UnnamedControlError` | class | `export class UnnamedControlError extends Error` |  |
-| `useGhostLineStarts` | function | `export function useGhostLineStarts(bar: { readonly current: HTMLElement \| null }): void` | Marks each ghost button in a bar that starts a line, so it puts its words on the line's edge (W5-287). |
-| `withCode` | function | `export function withCode(text: string): ReactNode` | A sentence with what it marks `like this` drawn as code, and the marks gone (W2U-81): what the project's check says of a person's file — "api/orders.yaml at `headers`: Expected object, received array" — marks a key or a value in that file, not a command to type, so it is code without `data-command`. |
-| `withCommands` | function | `export function withCommands(text: string): ReactNode` | A sentence with each command it marks `like this` drawn as a command, and the marks gone (W2U-17). |
+| `useGhostLineStarts` | function | `export function useGhostLineStarts(bar: { readonly current: HTMLElement \| null }): void` | Marks each ghost button in a bar that starts a line, so it puts its words on the line's edge. |
+| `withCode` | function | `export function withCode(text: string): ReactNode` | A sentence with what it marks `like this` drawn as code, and the marks gone: what the project's check says of a person's file — "api/orders.yaml at `headers`: Expected object, received array" — marks a key or a value in that file, not a command to type, so it is code without `data-command`. |
+| `withCommands` | function | `export function withCommands(text: string): ReactNode` | A sentence with each command it marks `like this` drawn as a command, and the marks gone. |

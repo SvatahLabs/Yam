@@ -1,7 +1,7 @@
 # `yam repl`
 
 One sentence at a time against an open session, appended to a session flow and
-bindings (REQ-RUN-11, LLD §15).
+bindings.
 
 ```bash
 yam repl                                    # the project in the current directory
@@ -75,15 +75,15 @@ REPL grounds it once and remembers it for the rest of the session.
 **Nothing is written until the session ends.** A binding is staged in memory as
 it is grounded, so the next sentence can use it, and the store is saved on
 `.save` or `.exit`. A binding is *kept* only when the step it was grounded for
-passed, and rolled back when it did not — REQ-REC-5's "unverified bindings never
-reach disk" holds here exactly as it does for `yam record`.
+passed, and rolled back when it did not — the rule that unverified bindings never
+reach disk holds here exactly as it does for `yam record`.
 
 ## Options
 
 | | |
 |---|---|
 | `--adapter <name>` | override `config.adapter`: `playwright`, `bidi`, `appium` |
-| `--base-url <url>` | where the session opens. Then `YAM_BASE_URL`, then `config.app` (LLD §15) |
+| `--base-url <url>` | where the session opens. Then `YAM_BASE_URL`, then `config.app` |
 | `--storage-state <path>` | a session to inject, so the REPL starts signed in |
 | `--headless` | headed by default, because a REPL is something a person watches |
 | `--gateway anthropic\|fake\|none` | as above |

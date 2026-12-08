@@ -28,7 +28,7 @@ v1/v2 to v3 migration and prototype database import
 | `MigratedLocator` | interface | `export interface MigratedLocator` |  |
 | `MigrateOptions` | interface | `export interface MigrateOptions` |  |
 | `MigrateResult` | interface | `export interface MigrateResult` |  |
-| `NOT_IMPORTED` | variable | `NOT_IMPORTED = ["results", "images", "executionHistory", "apihistory", "settings"]` | Tables REQ-ADE-9 excludes. |
+| `NOT_IMPORTED` | variable | `NOT_IMPORTED = ["results", "images", "executionHistory", "apihistory", "settings"]` | Tables the requirement excludes. |
 | `parseLegacyStep` | function | `export function parseLegacyStep(raw: string, line: number): LegacyStep` | One legacy line, taken apart. |
 | `parseLocator` | function | `export function parseLocator(raw: string): LegacyLocator` | `xpath://button`, `link text : Sign In`, `css selector : #a` → by + value. |
 | `parseLocatorFile` | function | `export function parseLocatorFile(text: string): MigratedLocator[]` | Parse a whole `.locator` / `.properties` file. |
@@ -39,10 +39,10 @@ v1/v2 to v3 migration and prototype database import
 | `readPrototypeDatabase` | function | `export function readPrototypeDatabase(path: string): PrototypeDatabase` | Read an electron-db directory. |
 | `renderReviewReport` | function | `export function renderReviewReport(input: ReportInput): string` |  |
 | `ReportInput` | interface | `export interface ReportInput` |  |
-| `ReviewNote` | interface | `export interface ReviewNote` | The migration review report (REQ-LANG-11: verified by `T, R`). |
+| `ReviewNote` | interface | `export interface ReviewNote` | The migration review report (: verified by `T, R`). |
 | `RewriteResult` | interface | `export interface RewriteResult` |  |
 | `rewriteStep` | function | `export function rewriteStep(step: LegacyStep): RewriteResult` | Rewrite one step. |
-| `seedBinding` | function | `export function seedBinding(locator: MigratedLocator, at: string): BindingFile` | One migrated locator as a `BindingFile` (LLD §3.3). |
+| `seedBinding` | function | `export function seedBinding(locator: MigratedLocator, at: string): BindingFile` | One migrated locator as a `BindingFile`. |
 | `Table` | typealias | `export type Table = ReadonlyArray<Record<string, unknown>>;` | One electron-db table, as rows. |
 | `valueFor` | function | `export function valueFor(raw: string): string` | A `*…*` value as a v3 value: a quoted literal or a `{…}` reference. |
 | `verbFor` | function | `export function verbFor(action: string \| undefined): Verb \| undefined` | The v3 verb a legacy action means, through the ported vocabulary. |

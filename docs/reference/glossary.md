@@ -1,6 +1,6 @@
 # Glossary: the words on screen and the words in the code
 
-One word for one thing (EX-06). The screens — the desktop app and the
+One word for one thing. The screens — the desktop app and the
 terminal cockpit, `yam ui` — use the word a person would use. The command line,
 the HTTP API, the MCP tools, the configuration and the code keep the word they
 already use, because people type it and programs depend on it. This page has

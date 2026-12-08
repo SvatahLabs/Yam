@@ -30,7 +30,7 @@ Failure selection, model-free repair, verification and diff
 | `HealReport` | interface | `export interface HealReport` |  |
 | `HealResult` | interface | `export interface HealResult` | What happened to one failure. |
 | `METHOD` | variable | `METHOD = [` |  |
-| `MODEL_THRESHOLD` | variable | `MODEL_THRESHOLD = 0.85` | REQ-HEAL-5: "with one model call at least 85 percent". |
+| `MODEL_THRESHOLD` | variable | `MODEL_THRESHOLD = 0.85` | The requirement: "with one model call at least 85 percent". |
 | `NO_REGROUNDER` | variable | `NO_REGROUNDER: Regrounder ` | The default: no model, no grounding, no pretence. |
 | `reachedRecordedPage` | function | `export async function reachedRecordedPage(` | Did the session actually land on the page the failure was recorded on? |
 | `readBindFailures` | function | `export function readBindFailures(outputDir: string): HealInput[]` | Read `.yam/bind-failures.jsonl`. |
@@ -39,17 +39,17 @@ Failure selection, model-free repair, verification and diff
 | `recordBaseline` | function | `export async function recordBaseline(` | Record bindings for every interactive element on every page, at variant 0. |
 | `registerRegrounder` | function | `export function registerRegrounder(regrounder: Regrounder): void` | Register the implementation module (b) provides. |
 | `registerReplayer` | function | `export function registerReplayer(replayer: Replayer): void` | Register module (b)'s runtime-backed replayer. |
-| `Regrounder` | interface | `export interface Regrounder` | The model half of REQ-HEAL-1, as an interface the healer depends on and module (b) satisfies. |
+| `Regrounder` | interface | `export interface Regrounder` | The model half of the requirement, as an interface the healer depends on and module (b) satisfies. |
 | `RegroundRequest` | interface | `export interface RegroundRequest` | What the healer knows about the element it is trying to re-find. |
-| `RELOCALIZE_THRESHOLD` | variable | `RELOCALIZE_THRESHOLD = 0.6` | REQ-HEAL-5: "relocalization alone at least 60 percent". |
+| `RELOCALIZE_THRESHOLD` | variable | `RELOCALIZE_THRESHOLD = 0.6` | The requirement: "relocalization alone at least 60 percent". |
 | `renderHealingEvalMarkdown` | function | `export function renderHealingEvalMarkdown(` |  |
 | `renderHealingEvalSummary` | function | `export function renderHealingEvalSummary(report: HealingEvalReport): string` | The same numbers as one line, for a terminal. |
-| `renderHealMarkdown` | function | `export function renderHealMarkdown(report: HealReport): string` | A Markdown report, for a pull request or the release notes (REQ-PKG-4). |
+| `renderHealMarkdown` | function | `export function renderHealMarkdown(report: HealReport): string` | A Markdown report, for a pull request or the release notes. |
 | `renderHealReport` | function | `export function renderHealReport(report: HealReport): string` | A plain-text report for a terminal. |
-| `ReplayContext` | interface | `export interface ReplayContext` | What a replayer needs beyond the failure itself (Draft 2.6, LLD §10). |
+| `ReplayContext` | interface | `export interface ReplayContext` | What a replayer needs beyond the failure itself. |
 | `Replayer` | interface | `export interface Replayer` |  |
 | `ReplayOutcome` | typealias | `export type ReplayOutcome ` | Whether the replayer got back to the failing step, and if not, why. |
-| `runHealingEval` | function | `export async function runHealingEval(options: HealingEvalOptions): Promise<HealingEvalReport>` | The eval (REQ-HEAL-5). |
+| `runHealingEval` | function | `export async function runHealingEval(options: HealingEvalOptions): Promise<HealingEvalReport>` | The eval. |
 | `samePath` | function | `export function samePath(a: string, b: string): boolean` | Two URLs naming the same path, whatever their origin or query. |
 | `SESSION_STATE_REPLAYER` | variable | `SESSION_STATE_REPLAYER: Replayer ` | The default: restore the session state recorded with the failure. |
 | `unifiedDiff` | function | `export function unifiedDiff(change: FileChange, context = CONTEXT): string` | A unified diff for one file, or `""` when nothing changed. |

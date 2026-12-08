@@ -1,9 +1,9 @@
 # The local model (Tier 2)
 
 Tier 2 is a small instruct model on your own machine, asked about the sentences
-the controlled grammar refused (REQ-COMP-3, LLD §4.3). It exists for two
+the controlled grammar refused. It exists for two
 reasons: so that a paraphrase does not have to become a compile error, and so
-that no step text has to leave the machine to avoid one (REQ-NFR-3).
+that no step text has to leave the machine to avoid one.
 
 It is **off unless you ask for it**. `yam compile` with no flags reaches no
 network at all; `--tier2` reaches a server on localhost; only `--tier3` reaches a
@@ -41,7 +41,7 @@ yam eval compiler --only tier2 # the measurement below, on your machine
 
 ## Which model
 
-REQ-COMP-3 asks for a 1.7B–4B instruct model. Two were measured against the
+Tier 2 calls for a 1.7B–4B instruct model. Two were measured against the
 `tier: 2` subset of `evals/compiler/golden.jsonl` on this project's own hardware:
 
 | Model | Size | Exact match | Notes |
@@ -49,7 +49,7 @@ REQ-COMP-3 asks for a 1.7B–4B instruct model. Two were measured against the
 | `qwen2.5:3b` | 3.1B | **90.2%** (37/41) | The default this document recommends |
 | `llama3.2:3b` | 3.2B | 80.5% (33/41) | Clears the threshold; weaker on argument shapes |
 
-Both clear REQ-COMP-3's 80%. The gap is almost entirely in how reliably each one
+Both clear the 80% threshold. The gap is almost entirely in how reliably each one
 fills the *argument* fields, which is what the constrained schema is there to
 help with and what a larger model does better without help.
 
@@ -62,7 +62,7 @@ yam eval compiler --only tier2 --report reports/eval-compiler.md
 ## Why it is deterministic
 
 A model in a compiler is only tolerable if two compiles of one project produce
-one plan (REQ-COMP-7). Four things make that true, and none of them is optional:
+one plan. Four things make that true, and none of them is optional:
 
 **Temperature 0 and a fixed seed.** Set by the gateway, not by the config: a
 project that could turn the temperature up would be a project whose plans stopped
@@ -85,7 +85,7 @@ qwen2.5:3b on http://127.0.0.1:11434 reports digest 357c53… and the project pi
 0000…. Update the pin deliberately, or pull the pinned build.
 
   Nothing was compiled. A pinned digest is what lets a plan's provenance say
-  which weights produced a step (REQ-COMP-3); pass --allow-model-drift to
+  which weights produced a step; pass --allow-model-drift to
   compile anyway.
 ```
 
@@ -130,14 +130,13 @@ The model answers with the same shape the grammar answers with — an action, a
 target **phrase**, argument values — and the same `lower.ts` finishes both. It
 never sees, and never chooses:
 
-- **element ids**, which come from the project's target dictionary (REQ-COMP-5);
-- **which values are secret**, which comes from `data.yaml`'s `secrets:` list
-  (REQ-NFR-6);
+- **element ids**, which come from the project's target dictionary;
+- **which values are secret**, which comes from `data.yaml`'s `secrets:` list;
 - **timeouts**, which come from the config;
 - **step ids**, which are positional.
 
 So a Tier 2 step and a Tier 1 step differ in exactly one place in the finished
-plan: `origin`. That is REQ-COMP-1's "every step records tier of origin" as a
+plan: `origin`. That is the rule that every step records its tier of origin, as a
 property of the artifact rather than of a report beside it.
 
 ## Reviewing what it produced

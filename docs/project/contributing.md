@@ -34,7 +34,7 @@ says what was built, how it was verified, and what deviated.
 
 ## Boundaries
 
-Packages import each other only as LLD §1 allows, and ESLint enforces it: the
+Packages import each other only as the design's layering allows, and ESLint enforces it: the
 runtime cannot reach the gateway, module (a) cannot reach module (b), a screen
 cannot reach the runtime. `tools/repo-checks` holds the tests about the
 repository itself: the layout matches the design document, the CI workflow has
@@ -44,8 +44,8 @@ the product name is used only where it should be.
 ## Style
 
 Plain sentences over jargon; a name only when the reader has to go there;
-every number with the report it comes from. Commit messages name the task
-(`T13.3: …`) or the finding (`P12-F2: …`) they close.
+every number with the report it comes from. Commit messages name the task or
+the finding they close, by its id in the specification under `docs/spec/`.
 
 ## Reporting a problem
 

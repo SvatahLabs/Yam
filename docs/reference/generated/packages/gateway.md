@@ -29,14 +29,14 @@ Model gateway: local and frontier backends, caching, redaction, provenance
 | `FakeGatewayOptions` | interface | `export interface FakeGatewayOptions` |  |
 | `formatUsd` | function | `export function formatUsd(amount: number): string` | `$0.0123`, for a line a person reads. |
 | `Gateway` | interface | `export interface Gateway` |  |
-| `GatewayAnswer` | interface | `export interface GatewayAnswer<T>` | An answer, with what it cost to get (REQ-AGT-3, REQ-NFR-2). |
+| `GatewayAnswer` | interface | `export interface GatewayAnswer<T>` | An answer, with what it cost to get. |
 | `GatewayCache` | interface | `export interface GatewayCache` |  |
-| `GatewayImage` | interface | `export interface GatewayImage` | An image, for the vision fallback only (REQ-REC-2). |
-| `GatewayRefusal` | class | `export class GatewayRefusal extends Error` | The model declined (LLD §10: "refusal stop reason handled as a tier failure"). |
+| `GatewayImage` | interface | `export interface GatewayImage` | An image, for the vision fallback only. |
+| `GatewayRefusal` | class | `export class GatewayRefusal extends Error` | The model declined (: "refusal stop reason handled as a tier failure"). |
 | `GatewayRequest` | interface | `export interface GatewayRequest<T>` | One question. |
 | `GatewayShapeError` | class | `export class GatewayShapeError extends Error` | The model answered, and the answer was not the shape that was asked for. |
 | `GatewayUnavailable` | class | `export class GatewayUnavailable extends Error` | A backend that was configured and could not be reached, or has no credential. |
-| `GatewayUsage` | interface | `export interface GatewayUsage` | Running totals, for the per-invocation cost line REQ-NFR-2 asks for. |
+| `GatewayUsage` | interface | `export interface GatewayUsage` | Running totals, for the per-invocation cost line the requirement asks for. |
 | `localGateway` | function | `export function localGateway(options: LocalGatewayOptions): Gateway` |  |
 | `LocalGatewayOptions` | interface | `export interface LocalGatewayOptions` |  |
 | `LocalProvider` | typealias | `export type LocalProvider = "ollama" \| "llamacpp";` |  |
@@ -44,7 +44,7 @@ Model gateway: local and frontier backends, caching, redaction, provenance
 | `MemoryCache` | class | `export class MemoryCache implements GatewayCache` | Answers in memory, for tests and for one process's repeated questions. |
 | `NO_CACHE` | variable | `NO_CACHE: GatewayCache ` | A cache that keeps nothing. |
 | `priced` | function | `export function priced(model: string): boolean` | Whether the cost of this model is a measured number rather than a zero. |
-| `Prices` | interface | `export interface Prices` | What a call cost (REQ-NFR-2: "estimated and actual tokens and cost printed per invocation", REQ-AGT-3: cost in provenance). |
+| `Prices` | interface | `export interface Prices` | What a call cost (: "estimated and actual tokens and cost printed per invocation",: cost in provenance). |
 | `PRICES` | variable | `PRICES: Readonly<Record<string, Prices>> ` |  |
 | `REDACTED` | variable | `REDACTED = "«redacted»"` | The marker a redacted secret leaves behind. |
 | `redactText` | function | `export function redactText(text: string, secrets: ReadonlySet<string> \| undefined): string` | Replace every secret occurrence in a string. |
@@ -52,7 +52,7 @@ Model gateway: local and frontier backends, caching, redaction, provenance
 | `RenderedRequest` | interface | `export interface RenderedRequest` | The body `client.messages.create` is called with. |
 | `renderLocal` | function | `export function renderLocal<T>(` |  |
 | `RenderOptions` | interface | `export interface RenderOptions` |  |
-| `resolveDigest` | function | `export async function resolveDigest(` | The digest of the weights a server is actually serving (REQ-COMP-3). |
+| `resolveDigest` | function | `export async function resolveDigest(` | The digest of the weights a server is actually serving. |
 | `schemaOf` | function | `export function schemaOf<T>(request: GatewayRequest<T>): Record<string, unknown>` | The JSON Schema the model is constrained to. |
-| `SEED` | variable | `SEED = 7` | A fixed seed, so two compiles of one project agree (REQ-COMP-3, REQ-COMP-7). |
+| `SEED` | variable | `SEED = 7` | A fixed seed, so two compiles of one project agree. |
 | `TokenCounts` | interface | `export interface TokenCounts` |  |

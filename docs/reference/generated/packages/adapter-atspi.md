@@ -14,10 +14,10 @@ Linux AT-SPI accessibility adapter
 |---|---|---|---|
 | `ACTION_PREFERENCE` | variable | `ACTION_PREFERENCE: Readonly<Record<string, readonly string[]>> ` | Which AT-SPI action performs a gesture. |
 | `actionFor` | function | `export function actionFor(kind: string, node: AtspiNode): string \| undefined` |  |
-| `applicationFor` | function | `export function applicationFor(session: Pick<SessionInit, "processName" \| "launch">, fallback?: string): string \| undefined` | The application's name on the bus for a connect (YB-52): `app`, or the file name of the program `launch.path` starts. |
-| `APPLICATIONS_SCRIPT` | variable | `APPLICATIONS_SCRIPT = [` | The applications on the bus with a name, and how many windows each publishes (YB-52), as one program: `[{"pid": 2795, "windows": 1}]`. |
+| `applicationFor` | function | `export function applicationFor(session: Pick<SessionInit, "processName" \| "launch">, fallback?: string): string \| undefined` | The application's name on the bus for a connect: `app`, or the file name of the program `launch.path` starts. |
+| `APPLICATIONS_SCRIPT` | variable | `APPLICATIONS_SCRIPT = [` | The applications on the bus with a name, and how many windows each publishes, as one program: `[{"pid": 2795, "windows": 1}]`. |
 | `ATSPI_ADAPTER` | variable | `ATSPI_ADAPTER = "atspi"` |  |
-| `AtspiApplication` | interface | `export interface AtspiApplication` | One application on the bus by the name it publishes (YB-52). |
+| `AtspiApplication` | interface | `export interface AtspiApplication` | One application on the bus by the name it publishes. |
 | `atspiAvailability` | function | `export async function atspiAvailability(` | For a caller that wants to know before it opens one. |
 | `AtspiAvailability` | interface | `export interface AtspiAvailability` |  |
 | `AtspiBridge` | interface | `export interface AtspiBridge` | What the adapter needs from Linux. |
@@ -26,23 +26,23 @@ Linux AT-SPI accessibility adapter
 | `AtspiNode` | interface | `export interface AtspiNode` | One element of an AT-SPI tree, flattened with parent indices. |
 | `AtspiSurface` | class | `export class AtspiSurface implements AgentSurface` |  |
 | `AtspiSurfaceOptions` | interface | `export interface AtspiSurfaceOptions` |  |
-| `atspiWillLaunch` | function | `export async function atspiWillLaunch(application: string, bridge: AtspiBridge = pythonBridge()): Promise<boolean>` | Whether a connect with `launch` would start the program (YB-52): true unless an application called `application` has a window on the bus. |
+| `atspiWillLaunch` | function | `export async function atspiWillLaunch(application: string, bridge: AtspiBridge = pythonBridge()): Promise<boolean>` | Whether a connect with `launch` would start the program: true unless an application called `application` has a window on the bus. |
 | `AtspiWindow` | interface | `export interface AtspiWindow` |  |
-| `automationIdOf` | function | `export function automationIdOf(node: AtspiNode): string \| undefined` | The application's own id for an element (LLD §3.3). |
+| `automationIdOf` | function | `export function automationIdOf(node: AtspiNode): string \| undefined` | The application's own id for an element. |
 | `buildNodes` | function | `export function buildNodes(` | Turn a flattened AT-SPI tree into snapshot nodes with stable references. |
 | `BuiltNode` | interface | `export interface BuiltNode` |  |
 | `commandFor` | function | `export function commandFor(spec: Pick<LaunchSpec, "path" \| "args">): string[]` | The command that starts it: the program, or `gtk-launch` with a desktop entry's id. |
 | `createAtspiSurface` | function | `export function createAtspiSurface(config: Config): AtspiSurface` |  |
-| `findAgain` | function | `export function findAgain(` | The element a reference was issued for, in a fresh read of the window (SF-10, SF-16). |
+| `findAgain` | function | `export function findAgain(` | The element a reference was issued for, in a fresh read of the window. |
 | `FoundAgain` | typealias | `export type FoundAgain ` | What `findAgain` could say about an element it was asked to find in a fresh read. |
 | `isInteractive` | function | `export function isInteractive(node: AtspiNode): boolean` | Whether a node is worth showing when the caller asked for controls only. |
-| `LAUNCH_WAIT_MS` | variable | `LAUNCH_WAIT_MS = 20_000` | How long a connect waits for a program it started to show a window, when `launch.timeoutMs` does not say (YB-52). |
+| `LAUNCH_WAIT_MS` | variable | `LAUNCH_WAIT_MS = 20_000` | How long a connect waits for a program it started to show a window, when `launch.timeoutMs` does not say. |
 | `Launcher` | interface | `export interface Launcher` | How a program is started and stopped. |
 | `LauncherOptions` | interface | `export interface LauncherOptions` |  |
 | `LaunchError` | class | `export class LaunchError extends Error` |  |
 | `LaunchSpec` | interface | `export interface LaunchSpec` | What to start, and the name its application publishes on the bus. |
 | `nameOf` | function | `export function nameOf(node: AtspiNode): string` | What the element is called, in the order a screen reader would say it. |
-| `NOT_RUNNING` | variable | `NOT_RUNNING = (application: string): string =>` | The sentence for a connect to an application that is not running (YB-52). |
+| `NOT_RUNNING` | variable | `NOT_RUNNING = (application: string): string =>` | The sentence for a connect to an application that is not running. |
 | `parseApplications` | function | `export function parseApplications(stdout: string): AtspiApplication[]` | Read the applications script's answer: a list of `{pid, windows}`, anything else none. |
 | `parseEnvironment` | function | `export function parseEnvironment(stdout: string): Record<string, string>` | `KEY=value` lines, as `systemctl --user show-environment` prints them. |
 | `parseTree` | function | `export function parseTree(stdout: string): AtspiWindow` | Read what the walker wrote. |

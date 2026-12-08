@@ -65,5 +65,5 @@ provenance: { model: human, at: "…" }
 
 Candidates are tried in order at replay until exactly one element matches. The
 fingerprint is what [healing](heal-bindings.md) scores against when none does.
-The store format is LLD §3.3 and §6.1; `yam bindings list`, `show` and
+The store format is in the [low-level design](../spec/lld.md); `yam bindings list`, `show` and
 `verify` read it from a terminal.

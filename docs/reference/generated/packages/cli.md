@@ -26,7 +26,7 @@ The yam CLI and MCP server
 | `DIAGNOSTICS` | variable | `DIAGNOSTICS: readonly Diagnostic[] = [` | Every row with example parameters, for the vocabulary check and the docs. |
 | `evalCommand` | function | `declare function evalCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode>;` |  |
 | `evalSelfCommand` | function | `export async function evalSelfCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode>` |  |
-| `EXIT` | variable | `EXIT:` | The exit codes of LLD §15. |
+| `EXIT` | variable | `EXIT:` | The exit codes of the design. |
 | `EXIT_MEANINGS` | variable | `EXIT_MEANINGS: ReadonlyArray<readonly [number, string, string]> = [` | What each exit code means, in the words `yam help exit-codes` prints. |
 | `ExitCode` | typealias | `type ExitCode = (typeof EXIT)[keyof typeof EXIT];` |  |
 | `FrontDoorDiagnostic` | interface | `export interface Diagnostic` |  |
@@ -39,8 +39,8 @@ The yam CLI and MCP server
 | `healCommand` | function | `declare function healCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode>;` |  |
 | `helpFor` | function | `export function helpFor(words: readonly string[]): string \| undefined` | Help for one command, or for a noun alone; undefined when neither matches. |
 | `installModelGrounding` | function | `export function installModelGrounding(options: ModelGroundingOptions = {}): boolean` | Register the recorder's grounder for `bind()`'s record mode. |
-| `loadBindings` | function | `export function loadBindings(` | The bindings store, or a `ConfigError` naming the file (P2-F2). |
-| `loadConfig` | function | `declare function loadConfig(root: string, env?: NodeJS.ProcessEnv):` | The config with the selected endpoint applied (Draft 2.22, REQ-CLI-11). |
+| `loadBindings` | function | `export function loadBindings(` | The bindings store, or a `ConfigError` naming the file. |
+| `loadConfig` | function | `declare function loadConfig(root: string, env?: NodeJS.ProcessEnv):` | The config with the selected endpoint applied. |
 | `LoadedProject` | interface | `export interface LoadedProject` |  |
 | `loadProject` | function | `export async function loadProject(root: string, options: { honourEnvironment?: boolean } = {}): Promise<LoadedProject>` |  |
 | `main` | function | `export async function main(argv: readonly string[], io: CommandIo): Promise<ExitCode>` |  |
@@ -48,9 +48,9 @@ The yam CLI and MCP server
 | `newRunId` | function | `declare function newRunId(now?: Date, random?: () => number): string;` | A lexicographically sortable id, which is what a run directory wants. |
 | `NOUNS` | variable | `NOUNS: ReadonlyArray<readonly [string, string]> = [` | The nouns, and the verbs under each, for `yam <noun>` alone. |
 | `numberOption` | function | `declare function numberOption(args: ParsedArgs, name: string): number \| undefined;` | A numeric option, or `undefined` when absent or unparseable. |
-| `paint` | function | `export function paint(what: StatusTone, text: string): string` | A status word, in the colour the design system gives that tone — for the theme this terminal is on (`EX-02`). |
+| `paint` | function | `export function paint(what: StatusTone, text: string): string` | A status word, in the colour the design system gives that tone — for the theme this terminal is on. |
 | `parseArgs` | function | `declare function parseArgs(argv: readonly string[]): ParsedArgs;` |  |
-| `ParsedArgs` | interface | `interface ParsedArgs` | A small argument reader for the CLI (LLD §15). |
+| `ParsedArgs` | interface | `interface ParsedArgs` | A small argument reader for the CLI. |
 | `ProjectRunnerOptions` | interface | `export interface ProjectRunnerOptions` |  |
 | `projectRunners` | function | `export function projectRunners(` | The API and custom-step runners a project's plan needs. |
 | `readCases` | function | `export function readCases(path = defaultCasesPath()): GroundingCase[]` |  |
@@ -61,7 +61,7 @@ The yam CLI and MCP server
 | `RunProjectOptions` | interface | `export interface RunProjectOptions` | What `runProject` needs beyond the loaded project. |
 | `runtimeReplayer` | function | `export function runtimeReplayer(options: RuntimeReplayerOptions): Replayer` | A replayer over a compiled plan. |
 | `RuntimeReplayerOptions` | interface | `export interface RuntimeReplayerOptions` |  |
-| `serviceCompileTrajectory` | function | `export async function serviceCompileTrajectory(` | Compile a captured trajectory into `proposals/<date>/` (T5.5). |
+| `serviceCompileTrajectory` | function | `export async function serviceCompileTrajectory(` | Compile a captured trajectory into `proposals/<date>/`. |
 | `serviceHeal` | function | `export async function serviceHeal(` | Heal a run, streaming each proposal as it is decided. |
 | `serviceMigrateFromPrototype` | function | `export async function serviceMigrateFromPrototype(` | `POST /migrate`, which is `yam migrate <dest> --from-prototype <src>`. |
 | `serviceRecord` | function | `export async function serviceRecord(` |  |
@@ -70,12 +70,12 @@ The yam CLI and MCP server
 | `stringOption` | function | `declare function stringOption(args: ParsedArgs, name: string): string \| undefined;` | A string option, or `undefined` when absent. |
 | `stringOptions` | function | `declare function stringOptions(args: ParsedArgs, name: string): string[];` | Every value of a repeated option, in order. |
 | `surfaceCommand` | function | `declare function surfaceCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode>;` |  |
-| `TIER2_PROMPT_VERSION` | variable | `TIER2_PROMPT_VERSION = "c2-1"` | The prompt this tier is versioned by, in provenance (REQ-AGT-3). |
+| `TIER2_PROMPT_VERSION` | variable | `TIER2_PROMPT_VERSION = "c2-1"` | The prompt this tier is versioned by, in provenance. |
 | `TIER2_SYSTEM_PROMPT` | variable | `TIER2_SYSTEM_PROMPT = `You translate one sentence from a browser automation script into a JSON step.` | The instruction block. |
 | `TOP_LEVEL` | variable | `TOP_LEVEL = `yam — describe a behaviour once, bind it to the real application, replay it without a model` | The top-level help, verbatim from the design; a test compares it. |
 | `topic` | function | `export function topic(name: string): string \| undefined` | `yam help <topic>`, or undefined for a topic that does not exist. |
 | `TOPICS` | variable | `TOPICS = ["flows", "bindings", "exit-codes", "session", "adapters", "agents"] as const` |  |
 | `uninstallModelGrounding` | function | `export function uninstallModelGrounding(): void` | Put module (a)'s picker-only default back. |
-| `userFacingHelpText` | function | `export function userFacingHelpText(): string` | Every string a person can read from the help, for the vocabulary check (REQ-CLI-9). |
-| `vitestCaseNames` | function | `export function vitestCaseNames(one:` | Every name a catalogue may call one vitest case by (P11-F2). |
+| `userFacingHelpText` | function | `export function userFacingHelpText(): string` | Every string a person can read from the help, for the vocabulary check. |
+| `vitestCaseNames` | function | `export function vitestCaseNames(one:` | Every name a catalogue may call one vitest case by. |
 | `withDepth` | function | `export function withDepth(next: ColourDepth \| undefined, theme?: Theme): void` | For a test that wants to state a terminal rather than be run in one. |

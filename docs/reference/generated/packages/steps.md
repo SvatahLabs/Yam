@@ -28,17 +28,17 @@ defineStep API and the Tier 0 matcher
 | `loadSteps` | function | `export async function loadSteps(root: string, dir = "steps"): Promise<LoadResult>` | Load `steps/` into a registry. |
 | `matchTemplate` | function | `export function matchTemplate(` | Match a sentence against a compiled template. |
 | `Placeholder` | interface | `export interface Placeholder` |  |
-| `PLACEHOLDER_TYPES` | variable | `PLACEHOLDER_TYPES = ["string", "number", "boolean", "target", "value"] as const` | The placeholder types a template may declare (LLD §5). |
+| `PLACEHOLDER_TYPES` | variable | `PLACEHOLDER_TYPES = ["string", "number", "boolean", "target", "value"] as const` | The placeholder types a template may declare. |
 | `PlaceholderType` | typealias | `export type PlaceholderType = (typeof PLACEHOLDER_TYPES)[number];` |  |
 | `RegistryMatch` | interface | `export interface RegistryMatch` |  |
 | `StepArgs` | typealias | `export type StepArgs = Readonly<Record<string, unknown>>;` | The arguments a handler receives. |
-| `stepCode` | function | `export function stepCode(root: string, dir = "steps"): string[]` | The files `loadSteps` would import, relative to `root` (SF-15). |
+| `stepCode` | function | `export function stepCode(root: string, dir = "steps"): string[]` | The files `loadSteps` would import, relative to `root`. |
 | `StepContext` | interface | `export interface StepContext<A extends StepArgs = StepArgs>` | What a handler can do. |
 | `StepHandler` | typealias | `export type StepHandler<A extends StepArgs = StepArgs> = (` |  |
 | `StepMeta` | interface | `export interface StepMeta` | What `defineStep`'s second argument may say. |
 | `StepRegistry` | class | `export class StepRegistry` |  |
-| `StepScope` | interface | `export interface StepScope` | The slice of the run's scope a custom step may touch (LLD §8.5). |
-| `t` | variable | `t ` | `t` — the placeholder types, named, for anyone writing a template in code rather than in a string (LLD §5 imports it alongside `defineStep`). |
+| `StepScope` | interface | `export interface StepScope` | The slice of the run's scope a custom step may touch. |
+| `t` | variable | `t ` | `t` — the placeholder types, named, for anyone writing a template in code rather than in a string (imports it alongside `defineStep`). |
 | `TargetResolver` | typealias | `export type TargetResolver = (phrase: string) => TargetRef;` | How a `target` placeholder's phrase becomes a `TargetRef`. |
 | `TemplateError` | class | `export class TemplateError extends Error {}` |  |
 | `TemplateMatch` | interface | `export interface TemplateMatch` |  |

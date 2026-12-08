@@ -12,7 +12,7 @@ Surface and runtime conformance suites
 
 | Export | Kind | Signature | |
 |---|---|---|---|
-| `BridgeCost` | interface | `export interface BridgeCost` | What the adapter's bridge cost, when it has one (Draft 2.8 §7.5). |
+| `BridgeCost` | interface | `export interface BridgeCost` | What the adapter's bridge cost, when it has one. |
 | `CaseContext` | interface | `export interface CaseContext` | What a case is handed. |
 | `CaseReport` | interface | `export interface CaseReport` |  |
 | `CheckResult` | interface | `export interface CheckResult` | One observation the suite made. |
@@ -22,10 +22,10 @@ Surface and runtime conformance suites
 | `DESKTOP_HEALING_CASES` | variable | `DESKTOP_HEALING_CASES: readonly ConformanceCase[] = [` |  |
 | `DesktopHealing` | interface | `export interface DesktopHealing` |  |
 | `HealCandidate` | interface | `export interface HealCandidate` | A relocalization candidate as a report shows it: what it is, and its scores. |
-| `HealOutcome` | interface | `export interface HealOutcome` | What model-free relocalization answered (LLD §6.4). |
-| `RecordedElement` | interface | `export interface RecordedElement` | What the desktop healing cases need, and this package will not import (Draft 2.8 LLD §16, T7.1). |
-| `renderMarkdown` | function | `export function renderMarkdown(report: ConformanceReport): string` | A Markdown report, for the release notes (REQ-PKG-4). |
+| `HealOutcome` | interface | `export interface HealOutcome` | What model-free relocalization answered. |
+| `RecordedElement` | interface | `export interface RecordedElement` | What the desktop healing cases need, and this package will not import. |
+| `renderMarkdown` | function | `export function renderMarkdown(report: ConformanceReport): string` | A Markdown report, for the release notes. |
 | `renderReport` | function | `export function renderReport(report: ConformanceReport): string` | A plain-text report for a terminal. |
 | `RunOptions` | interface | `export interface RunOptions` |  |
-| `runSurfaceConformance` | function | `export async function runSurfaceConformance(options: RunOptions): Promise<ConformanceReport>` | Run the suite against one adapter (REQ-SURF-3, REQ-STD-2). |
+| `runSurfaceConformance` | function | `export async function runSurfaceConformance(options: RunOptions): Promise<ConformanceReport>` | Run the suite against one adapter. |
 | `SURFACE_CASES` | variable | `SURFACE_CASES: readonly ConformanceCase[] = [` |  |

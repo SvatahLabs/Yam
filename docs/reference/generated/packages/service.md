@@ -12,8 +12,8 @@ Local HTTP and event-stream service (yam serve)
 
 | Export | Kind | Signature | |
 |---|---|---|---|
-| `ACCESS_EVENT_KINDS` | variable | `ACCESS_EVENT_KINDS = [` | The access events (design §16.4): the broker's, rebroadcast to the person's subscribers only. |
-| `APP_SECRET_HEADER` | variable | `APP_SECRET_HEADER = "x-yam-app"` | The header the app's main process adds to its renderer's requests (design §3.3). |
+| `ACCESS_EVENT_KINDS` | variable | `ACCESS_EVENT_KINDS = [` | The access events: the broker's, rebroadcast to the person's subscribers only. |
+| `APP_SECRET_HEADER` | variable | `APP_SECRET_HEADER = "x-yam-app"` | The header the app's main process adds to its renderer's requests. |
 | `cliBesideMcpServer` | function | `export function cliBesideMcpServer(entry: string \| undefined): string \| undefined` | The running CLI's `bin.js`, when Yam.app staged its MCP server beside it. |
 | `CompileOutcome` | interface | `export interface CompileOutcome` |  |
 | `createService` | function | `export async function createService(options: ServeOptions): Promise<RunningService>` |  |
@@ -24,7 +24,7 @@ Local HTTP and event-stream service (yam serve)
 | `MCP_TEST_COMMAND` | variable | `MCP_TEST_COMMAND: readonly string[] = ["npx", "-y", "@svatah/yam-mcp", ...MCP_PROFILE]` | The command when this install carries no MCP server of its own: the published package (`AGENT_SERVER` in `@svatah/yam-screens`). |
 | `MCP_TEST_PROTOCOL` | variable | `MCP_TEST_PROTOCOL = "2025-11-25"` | The protocol this client asks for; the server answers with the one it speaks. |
 | `MCP_TEST_TIMEOUT_MS` | variable | `MCP_TEST_TIMEOUT_MS = 60_000` | Long enough for `npx -y` to fetch the package on a first run. |
-| `mcpServerCommand` | function | `export function mcpServerCommand(` | The MCP server command an agent is told to use, and the one the connection test starts (D8, SF-15): |
+| `mcpServerCommand` | function | `export function mcpServerCommand(` | The MCP server command an agent is told to use, and the one the connection test starts: |
 | `mcpTestCommand` | function | `export function mcpTestCommand(` | The command the service starts: {@link mcpServerCommand}'s, for this environment and this process. |
 | `McpTestResult` | typealias | `export type McpTestResult ` |  |
 | `McpTestStage` | typealias | `export type McpTestStage = "start" \| "initialize" \| "tools/list";` | Where a failed test stopped. |
@@ -32,7 +32,7 @@ Local HTTP and event-stream service (yam serve)
 | `MissingInput` | interface | `export interface MissingInput` | One input a story declared and the run did not supply. |
 | `missingInputs` | function | `export function missingInputs(` | The declared inputs with no default that the run did not supply. |
 | `OPENAPI_VERSION` | variable | `OPENAPI_VERSION = "3.1.0"` |  |
-| `openApiDocument` | function | `export function openApiDocument(version: string): Record<string, unknown>` | Every path the service serves, in LLD §13.5's order. |
+| `openApiDocument` | function | `export function openApiDocument(version: string): Record<string, unknown>` | Every path the service serves, in the design's order. |
 | `ProjectHandle` | interface | `export interface ProjectHandle` | A project, as the CLI loaded it. |
 | `REDACTED` | variable | `REDACTED = "«redacted»"` | What `GET /data` puts where a resolved secret was. |
 | `RunningService` | interface | `export interface RunningService` |  |
@@ -41,5 +41,5 @@ Local HTTP and event-stream service (yam serve)
 | `SERVICE_EVENT_KINDS` | variable | `SERVICE_EVENT_KINDS = [` |  |
 | `ServiceApi` | interface | `export interface ServiceApi` | The functions a handler may call. |
 | `ServiceEvent` | typealias | `export type ServiceEvent ` |  |
-| `storiesInvokedDirectly` | function | `export function storiesInvokedDirectly(` | The stories a run invokes directly (Draft 2.4, LLD §13.5). |
+| `storiesInvokedDirectly` | function | `export function storiesInvokedDirectly(` | The stories a run invokes directly. |
 | `testMcpServer` | function | `export async function testMcpServer(options:` | Start an MCP server over stdio, complete a handshake and list its tools. |

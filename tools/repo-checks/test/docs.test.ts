@@ -93,7 +93,8 @@ describe("the API reference's summaries are whole sentences (W4-141)", () => {
 
   it("gives a comment's first sentence across its lines", () => {
     expect(rows.find((one) => one.page === "adapter-display.md" && one.name === "BenchWindowOptions")?.summary).toBe(
-      "What a window a case opens is like, beyond its box (W3A-11): what an X server lets any application do, which a bench on another window system arranges as it can or refuses with `BenchCannot`.",
+      // The comment's id, "(W3A-11)", is dropped as the page is written (release-0.2.12 § 6).
+      "What a window a case opens is like, beyond its box: what an X server lets any application do, which a bench on another window system arranges as it can or refuses with `BenchCannot`.",
     );
   });
 

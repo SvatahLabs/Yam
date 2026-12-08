@@ -1,6 +1,6 @@
 # Fine-tuning Tier 2
 
-> **ADR-4 Four compiler tiers at authoring time.** Custom typed steps, grammar,
+> **Four compiler tiers at authoring time.** Custom typed steps, grammar,
 > local model with pinned digest, frontier model. Rejected: training from
 > scratch.
 >
@@ -28,7 +28,7 @@ ollama create qwen2-5-3b-yam -f evals/compiler/finetune/tuned/Modelfile
 node scripts/finetune-eval.mjs --tuned qwen2-5-3b-yam
 ```
 
-## The schedule, and the machine it has to fit in (T7.5)
+## The schedule, and the machine it has to fit in
 
 `mlx_lm.lora`'s defaults — a batch of 4, sequences of 2048 tokens, LoRA on 16
 layers — are more than a 16 GB Apple-silicon machine has to give while anything
@@ -51,8 +51,8 @@ them is written into `digest.json`:
 
 They are options rather than smaller defaults because the numbers a run was
 trained with belong in its digest: a script that quietly shrank itself would
-publish a number nobody could reproduce, which is the one outcome ADR-4 exists
-to prevent.
+publish a number nobody could reproduce, which is the one outcome the decision quoted
+above exists to prevent.
 
 `mlx_lm` warns when a sequence is longer than `--max-seq-length` and truncates
 it. Those warnings matter more than they look: the assistant's answer is at the
@@ -64,7 +64,7 @@ the longest pairs were not fully trained on.
 
 A pair is a sentence and the step it means. The step has to be **right**, and
 the only evidence this project has that a step is right is that a person
-reviewed the flow it came from and merged it (ADR-1: every model decision is a
+reviewed the flow it came from and merged it (every model decision is a
 committed, diffable file).
 
 So the export reads flows **as they are on the merge ref**, through
@@ -83,7 +83,7 @@ model's own guess fed back to it.
 Every sentence in `evals/compiler/golden.jsonl` is excluded from the export, and
 the count is in `evals/compiler/finetune/manifest.json`. A tuned model measured
 on sentences it was trained on reports an improvement that means nothing, and
-REQ-COMP-9's published number stops being a number.
+the compiler report published per release stops being a number.
 
 This is the property most likely to be lost quietly — nothing about a
 contaminated training set looks wrong — so it is a test
@@ -110,7 +110,7 @@ real defects that had nothing to do with training:
 | `modelStepSchema` had `promptText` and not `text` for a dialog | The grammar emits `text` and the adapter reads it, so a Tier 2 answer could never carry a prompt's reply |
 | `modelStepSchema` had no `withSessionCookies` | So `Call the "x" API with the session cookies` would compile to a request that quietly sent none |
 
-## Serving it: why the Modelfile points at a directory (T7.5)
+## Serving it: why the Modelfile points at a directory
 
 `mlx_lm fuse --export-gguf` was the obvious way to get from a LoRA to something
 Ollama loads, and it does not work for this model:
@@ -149,7 +149,7 @@ adapter is already on disk:
 ## The digest
 
 `compile.tier2.digest` exists so provenance can say *which build* of a model
-produced a step (REQ-COMP-3, LLD §16). A tuned model called
+produced a step. A tuned model called
 `qwen2.5-3b-yam` says nothing about which training run made it, so the digest
 is over the **adapter weights and the training set together** — which is what
 makes a run reproducible and an answer attributable.
@@ -159,7 +159,7 @@ makes a run reproducible and an answer attributable.
 `scripts/finetune-eval.mjs` runs the *published* compiler eval twice, once
 against each model, and requires:
 
-1. **Tier 2 improves by at least 5 points.** T6.5's Validate; the reason for
+1. **Tier 2 improves by at least 5 points.** The reason for
    training.
 2. **Tier 1 does not regress.** Tier 1 is the grammar and no model touches it,
    so this cannot move. If it does, the two runs were not comparable and the

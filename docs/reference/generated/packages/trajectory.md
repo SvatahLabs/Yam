@@ -19,10 +19,10 @@ Trajectory capture and compile to proposals
 | `CompileTrajectoryOptions` | interface | `export interface CompileTrajectoryOptions` |  |
 | `draftFor` | function | `export function draftFor(line: TrajectoryLine): DraftStep \| undefined` |  |
 | `DraftStep` | interface | `export interface DraftStep` | A step drafted from one or more calls. |
-| `NO_INTENT` | variable | `NO_INTENT = "(no intent recorded)"` | What a call with no intent is called while it waits for a person (SF-12). |
+| `NO_INTENT` | variable | `NO_INTENT = "(no intent recorded)"` | What a call with no intent is called while it waits for a person. |
 | `phraseFor` | function | `export function phraseFor(describe: ElementDescription): string` | `the Sign in link`, `the username field`, `the booking-result element`. |
-| `readTrajectory` | function | `export function readTrajectory(path: string): TrajectoryLine[]` | Read a `trajectory.jsonl`, validating every line (REQ-STD-1). |
-| `sentenceForAct` | function | `export function sentenceForAct(` | The canonical sentence for one action (LLD §13.4's "map `act` kinds to IR actions", read backwards). |
+| `readTrajectory` | function | `export function readTrajectory(path: string): TrajectoryLine[]` | Read a `trajectory.jsonl`, validating every line. |
+| `sentenceForAct` | function | `export function sentenceForAct(` | The canonical sentence for one action (read backwards). |
 | `sentenceForCheck` | function | `export function sentenceForCheck(` | `The sign in button should be visible`, and the page and URL forms. |
 | `sentenceForRead` | function | `export function sentenceForRead(` | `Remember the value of the username field as usernameFieldValue`. |
 | `TrajectoryCall` | typealias | `export type TrajectoryCall = z.infer<typeof trajectoryCallSchema>;` |  |

@@ -24,7 +24,7 @@ The bind() fixture for an existing Playwright Test project
 | `expect` | variable | `expect: Expect<{}>` |  |
 | `hasBindGrounder` | function | `export function hasBindGrounder(): boolean` | Whether anything but the picker-only default is registered. |
 | `HEALED_ANNOTATION` | variable | `HEALED_ANNOTATION = "healed"` | The annotation a healed test carries. |
-| `modeFromEnvironment` | function | `export function modeFromEnvironment(value: string \| undefined): BindMode` | `YAM_MODE`, defaulting to `run` (LLD §6.5). |
+| `modeFromEnvironment` | function | `export function modeFromEnvironment(value: string \| undefined): BindMode` | `YAM_MODE`, defaulting to `run`. |
 | `NO_BIND_GROUNDER` | variable | `NO_BIND_GROUNDER: BindGrounder ` | The default: module (a) has no model, and says so by declining every request. |
 | `parseProgrammaticPicks` | function | `export function parseProgrammaticPicks(` | Parse `YAM_PICK`: a JSON object of element id → selector. |
 | `Pick` | interface | `export interface Pick` |  |
