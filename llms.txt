@@ -1,0 +1,86 @@
+# Yam
+
+> Yam lets an AI agent use your computer while you stay in charge: it sees the screen, moves the pointer and types, and Yam decides every act, asks you first, and stops every agent at one key. Yam is also an automation runtime: an agent drives a browser, a desktop app, an API or a terminal through one set of tools, and what it did can be replayed later with no model in the loop. Yam is from [Svatah Labs](https://github.com/SvatahLabs) and is in **Beta**. The [support matrix](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/support-matrix.md) says which platforms have been driven and how far; it is generated from measured runs rather than written.
+
+If you are an agent about to use Yam's MCP server, read the Agent guide first: it says how to ask the person for
+access and what to do with every refusal. `llms-full.txt` (https://raw.githubusercontent.com/SvatahLabs/Yam/main/llms-full.txt) holds it, the tool
+reference and the computer-use pages in one file.
+
+## For people: let an agent use your computer
+
+- [How Yam keeps you in charge](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/in-charge.md): the promise on one screen.
+- [Install the Yam app](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/install.md): one Terminal command on a Mac, a `.deb` on Ubuntu.
+- [Connect your agent](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/connect.md): Connect Claude Code, or the configuration for any MCP agent.
+- [What you'll be asked, in order](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/what-you-are-asked.md): the OS permissions, the agent's request, Yam's prompts.
+- [Watching and stopping](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/watch-and-stop.md): the mark, the menu bar, and the stop keys.
+- [What's refused, and why](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/refusals.md): and the log only you read.
+- [Troubleshooting](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/troubleshooting.md)
+
+## For agents
+
+- [Agent guide](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/agents/guide.md): what to do before and while you use Yam: the profiles, asking for access, every refusal and what to do next, the stop, and what never to do.
+- [MCP tools by profile](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/mcp-tools.md): every tool's description and inputs, generated from the server.
+- [llms.txt](https://raw.githubusercontent.com/SvatahLabs/Yam/main/llms.txt): an index of these pages, and `llms-full.txt`, the guide, the tools and the computer-use pages in one file.
+- [MCP](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/mcp.md): the server's options and tools, for the person wiring it up, and Yam MCP, how an agent's session becomes a test.
+
+## Drive and replay any surface
+
+- [Setup](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/setup.md): from `npm install` to a working machine, including the permissions macOS wants and which program it grants them to.
+- [Install Yam and control something](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/getting-started/install-and-first-control.md): a browser and a native application driven by hand, then by an agent through Yam MCP.
+- [Features](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/features.md): what Yam does, one feature at a time, with pictures, and Examples, working code for the things people do most.
+- [Your first flow](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/getting-started/first-flow.md): from `yam init` to a replayed plan.
+- [One plan, three ways to run it](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/getting-started/one-plan-three-ways.md): as a test, a workflow and an agent tool.
+- [Bindings in a plain Playwright project](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/getting-started/playwright-quick-start.md): the smaller thing to adopt if you already have a Playwright suite.
+- [API reference](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/api.md): the four ways in and which to pick.
+
+## Guides
+
+- [Record bindings](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/guides/record-bindings.md)
+- [Heal bindings when the interface changes](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/guides/heal-bindings.md)
+- [Write a flow](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/guides/write-a-flow.md)
+- [Run in CI](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/guides/run-in-ci.md)
+- [Run a story from cron](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/guides/run-from-cron.md)
+- [Expose a story as an MCP tool](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/guides/expose-a-tool-over-mcp.md)
+- [Add an adapter and pass conformance](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/guides/add-an-adapter.md)
+- [Write a foreign runtime](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/guides/write-a-foreign-runtime.md)
+- [Use the desktop app](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/guides/use-the-app.md)
+
+## Concepts
+
+- [Yam MCP](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/concepts/yam-mcp.md): how an agent drives Yam, and how its session becomes a test
+- [The three layers](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/concepts/three-layers.md)
+- [The agent surface](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/concepts/agent-surface.md)
+- [Determinism and provenance](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/concepts/determinism-and-provenance.md)
+- [Bindings and fingerprints](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/concepts/bindings-and-fingerprints.md)
+- [The compiler tiers](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/concepts/compiler-tiers.md)
+- [Behaviors](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/behaviors.md)
+- [Privacy mode](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/privacy.md)
+
+## Reference
+
+- [API reference](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/api.md): the four ways in and which to pick
+- [The flow language](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/flow-language.md): every sentence pattern and IR action
+- [The agent surface contract](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/agent-surface.md): what an adapter implements
+- [MCP](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/mcp.md): the operation tools and the raw surface
+- [The REPL](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/repl.md)
+- [The local model, Tier 2](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/local-model.md): and the fine-tune
+- [MCP tools by profile](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/mcp-tools.md): what the server offers an agent
+- [Support matrix](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/support-matrix.md): which adapters have been driven and how far
+- [The yam command line](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/cli.md)
+- [Packages and their exports](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/packages/README.md)
+- [JSON Schemas](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/schemas/README.md)
+- [The local service HTTP API](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/http-api.md)
+- [Glossary](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/glossary.md): the words on screen and the words in the code
+
+## Optional
+
+- [Surface-first mission proposal](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/spec/surface-first/README.md): with Yam-on-Yam gap analysis, requirements, design and implementation tasks
+- [Changelog](https://raw.githubusercontent.com/SvatahLabs/Yam/main/CHANGELOG.md)
+- [Versioning](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/project/versioning.md)
+- [Reports](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/project/reports.md): the published numbers and how to regenerate them
+- [Signing the app installers](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/project/signing.md): the certificates and secrets a signed release needs, and how to check one
+- [Continuous integration](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/ci.md)
+- [Contributing](https://raw.githubusercontent.com/SvatahLabs/Yam/main/CONTRIBUTING.md)
+- [Developer guide](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/developer-guide.md)
+- [Security](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/project/security.md)
+- [The specification](https://github.com/SvatahLabs/Yam/tree/main/docs/spec): the source of truth: requirements, HLD, LLD, tasks, and every phase's record and verification

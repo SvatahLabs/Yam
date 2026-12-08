@@ -1,0 +1,1290 @@
+# Yam: the Agent guide, the MCP tools, and computer use
+
+> Everything an agent needs before it uses Yam's MCP server, in one file. Generated from Yam's docs by
+> `scripts/llms.mjs`; the index is llms.txt.
+
+<!-- Source: https://github.com/SvatahLabs/Yam/blob/main/docs/agents/guide.md -->
+
+# Agent guide
+
+You are an agent, and a person has connected you to Yam's MCP server. This page
+is what to do before and while you use it. Yam is in **Beta**.
+
+Yam lets you see the person's screen, point and type, drive applications,
+browsers, HTTP APIs and terminals, and record what you did. **The person decides
+what you may do, not you.** Yam asks them, in your client's own prompt when it
+can show one and otherwise in Yam's window, and every refusal tells you who
+refused, why, and what to do next. Follow `next`; it is the protocol.
+
+Every tool's description and inputs are in the
+[MCP tool reference](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/mcp-tools.md), generated from the
+server. This page is checked against the same server, so the two agree.
+
+## The rules, short
+
+1. At the start of a task that uses this computer, call `access_request` once,
+   with `handover: true` and your reason in your own words.
+2. Before you point, take a screenshot. Point into the latest one.
+3. Read `next` on every refusal and do what it says.
+4. `do-not-retry` is final. Do not ask again, and do not try the same thing
+   another way.
+5. `tell-person`: repeat its `sentence` to the person exactly as it is.
+6. `ACCESS_STOPPED`: stop. Tell the person you stopped. Do nothing more until
+   they ask you to go on.
+7. Never answer for the person, never act outside what they handed over, and
+   never pass on a secret except in `secrets`.
+
+## The profiles and their tools
+
+What you are offered depends on how the person started the server.
+
+### The `surface` profile
+
+Every server offers these. The two `access_*` tools are about you only.
+
+| Tool | What it is for |
+|---|---|
+| `access_status` | What you may do without asking, the requests you wait on, whether agents are stopped, and whether a person is watching. |
+| `access_request` | Ask the person, once, for what the task needs. |
+| `surface_targets` | What there is to drive on this computer, and which adapters are ready. |
+| `surface_connect` | Open a session on a browser, an application, an HTTP API, a terminal, or the display (`{display: "primary"}`). |
+| `surface_snapshot` | The session's elements as a tree, each with a reference such as `r12`. |
+| `surface_act` | One action on a reference: click, type, press, navigate. |
+| `surface_read` | A title, a URL, an element's text or value. |
+| `surface_check` | Whether something is true, and what was seen. |
+| `surface_close` | End a session. |
+| `surface_sessions` | Every open session, yours and others'. |
+| `surface_capabilities` | What this kind of target can do. |
+| `surface_describe` | One element, by reference. |
+| `surface_events` | What this session did. |
+| `surface_control` | Take a target, give it up, or ask who holds it. |
+| `surface_request` | Send an HTTP request on an HTTP session. |
+| `surface_screenshot` | A picture of the session. |
+
+### The `computer` profile
+
+`--profile computer` adds the whole screen. Points are in the pixels of the
+latest screenshot.
+
+| Tool | What it is for |
+|---|---|
+| `surface_input` | A batch of up to fifty pointer and key events on a display session, asked about once and run in order. |
+| `surface_clipboard` | Read or replace the clipboard. |
+| `surface_window` | Focus, move, resize, minimise, maximise, restore or close a window. |
+| `surface_point` | What is at a point: the window, the application, the element. |
+| `computer_screenshot` | A screenshot of the whole screen. Windows you may not see are painted over. |
+| `computer_zoom` | A closer look at a region of the screen. |
+| `computer_left_click` | Click at a point. |
+| `computer_right_click` | Right-click at a point. |
+| `computer_middle_click` | Middle-click at a point. |
+| `computer_double_click` | Double-click at a point. |
+| `computer_triple_click` | Triple-click at a point. |
+| `computer_left_click_drag` | Drag from one point to another. |
+| `computer_mouse_move` | Move the pointer. |
+| `computer_left_mouse_down` | Press the left button and hold it. |
+| `computer_left_mouse_up` | Release the left button. |
+| `computer_cursor_position` | Where the pointer is. |
+| `computer_scroll` | Scroll at a point. |
+| `computer_type` | Type text into the window that has the keyboard. |
+| `computer_key` | Press a key or a chord. |
+| `computer_hold_key` | Hold a key or a chord down for up to ten seconds. |
+| `computer_wait` | Wait up to ten seconds, then take a screenshot. |
+
+### The `automation` profile
+
+A server started on a project directory adds the project's tools.
+
+| Tool | What it is for |
+|---|---|
+| `yam_compile` | Turn the project's flows into a plan. |
+| `yam_lint` | Report problems in the flows. |
+| `yam_run` | Replay the plan and report every step. |
+| `yam_record` | Bind a flow to the real elements. |
+| `yam_heal` | Propose repairs after a failed run. |
+| `yam_bindings` | Read the bindings store. |
+| `yam_results` | Read a run's results. |
+| `surface_trajectory` | Where this session is recorded, and how much of it there is. |
+
+## Asking for access
+
+**Ask once, up front, with your reason.**
+
+```json
+{ "tool": "access_request",
+  "arguments": { "handover": true,
+                 "reason": "To file this week's expense report in the Expenses app, as you asked." } }
+```
+
+- `handover: true` asks the person to hand you the computer until you
+  disconnect: see the screen, click, type, use the clipboard, manage windows,
+  drive applications and start programs, with no question at each step.
+- Or name what the task needs in `asks`: each a `permission` and a `scope`
+  (an application, a program, an address). The permissions are `web.open`,
+  `web.attach`, `web.script`, `program.start`, `app.drive`, `file.upload`,
+  `http.request`, `session.observe`, `project.run`, `project.edit`,
+  `screen.view`, `input.pointer`, `input.keyboard`, `input.system`,
+  `clipboard.read`, `clipboard.write` and `window.manage`.
+- `reason` is shown to the person labelled as your words. Say what the task is
+  and why it needs the computer. Do not claim to be anyone else.
+- You cannot choose how long: the person does, when they answer. An `until`
+  you pass is not taken, and the answer says so in `untilNotTaken`.
+- When your client can show the person a form, the call waits for their
+  answer, up to ten minutes. Otherwise it returns at once with the request, and
+  the person answers in Yam: check with `access_status`.
+
+**A handover still has limits.** Terminals, browsers, password managers,
+System Settings and programs that run code are still asked about one by one.
+Yam's own windows, and anything the person switched off or denied, stay out of
+reach. A stop ends the handover, and letting agents act again after a stop does
+not bring it back: ask again only if the person asks you to go on.
+
+**`access_status`** answers what you may do now. A handover shows as one grant:
+`{handover: {via, since, lifetime, permissions, scope: "*"}}`. It also lists
+the requests you are waiting on, whether agents are stopped, and whether a
+person is watching who could answer now.
+
+## Reading a refusal
+
+A refused call answers with an envelope like this:
+
+```json
+{ "status": "refused",
+  "error": { "code": "PERMISSION_REQUIRED", "retryable": true,
+             "message": "Yam asked the person to let claude-code use Terminal (request ar_7f3c9e2a). Nothing was done.",
+             "next": { "kind": "wait-for-person", "request": "ar_7f3c9e2a", "checkWith": "access_status" },
+             "details": { "kind": "grant", "permissions": ["input.pointer"] } } }
+```
+
+`message` says who refused and why, in words you can show the person.
+`"Nothing was done."` means exactly that. `next` says what to do.
+
+### Every `next`, and what to do
+
+| `next.kind` | It means | Do this |
+|---|---|---|
+| `screenshot` | The screen changed under your point, or you have not looked yet. | Take a new screenshot and aim again. |
+| `wait-for-person` | A person was asked (`next.request`). | Wait. Check with `access_status` (`next.checkWith`), then call again once it is answered. Do not ask again meanwhile. |
+| `tell-person` | Nobody can be asked, or something needs the person. | Repeat `next.sentence` to the person exactly as it is, and stop that step. Do not reword it. |
+| `wait-for-release` | Someone else holds the target, or the person's hands are on the keyboard or mouse. | Wait, then call again. Never take control away from the person. |
+| `do-not-retry` | Denied, excluded, stopped, or an outcome that cannot be known. | Do not call again, and do not reach the same thing another way. Tell the person what you could not do. |
+
+When the person said no, the message says so, with their reason when they gave
+one: `The person said no in claude-code's prompt: "not the terminal". Nothing
+was done.` That is their answer. Do not ask again.
+
+### Why a `PERMISSION_REQUIRED` refusal happened
+
+`details.kind` says which:
+
+| `details.kind` | It means |
+|---|---|
+| `grant` | It needs the person's permission. `next` says whether they were asked. |
+| `os` | The operating system holds another program to the screen's permissions, not Yam: Yam's service was started by a terminal. `next` is `tell-person`: repeat its sentence; the person fixes it in Yam. |
+| `excluded` | The person, or Yam, keeps this out of reach: a sensitive application, Yam's own window, the window where the person answers. |
+| `unattended` | It needs a person watching, and nobody is. |
+| `off` | The person switched this capability, or this application, off. |
+
+### Every error code
+
+| `error.code` | It means | Do this |
+|---|---|---|
+| `PERMISSION_REQUIRED` | It needs a permission you do not have. | Read `details.kind` and `next`. |
+| `ACCESS_STOPPED` | The person stopped every agent, or you. | Stop. See [the stop](#the-stop). |
+| `CONTROL_BUSY` | Someone else holds the target, or the person is using the keyboard or mouse. | Wait, then try again (`wait-for-release`). |
+| `STALE_REFERENCE` | The reference, or the screenshot you pointed into, is out of date. | Take a new snapshot or screenshot. |
+| `OUT_OF_SCOPE` | The input would reach an application or a place outside what you may use. Nothing reached it. | Keep to what you were given. Ask with `access_request` only if the task needs that application. |
+| `HELD_BY_ANOTHER_PROGRAM` | Another program holds the keyboard or pointer there. Nothing was sent, and no permission changes it. | Tell the person. |
+| `BUTTON_HELD` | Your own mouse button is held across calls. | Only a move, a wait, a screenshot or its release may come next. |
+| `NOT_HELD` | You released a button that was not down. Nothing was sent. | Press before you release. |
+| `OUTCOME_UNKNOWN` | It may or may not have happened. | Do not repeat it. Look first: a screenshot, a read. |
+| `TARGET_AMBIGUOUS` | More than one element matched. | Snapshot again and use one reference. |
+| `TARGET_NOT_FOUND` | Nothing matched. | Snapshot again; the element may have gone. |
+| `CHECK_FAILED` | What you checked is not true. | Read what it saw. |
+| `INVALID_ARGUMENT` | The call itself is wrong. | Fix it as the message says. |
+| `UNSUPPORTED_OPERATION` | This kind of target cannot do that. | See `surface_capabilities`. |
+| `SESSION_CLOSED` | The session ended. | Connect again if the task still needs it. |
+| `SESSION_NOT_FOUND` | No session has that id. | See `surface_sessions`. |
+| `CONNECT_FAILED` | The target could not be reached. | Read the message; tell the person if it needs them. |
+| `ADAPTER_UNAVAILABLE` | This computer cannot drive that kind of target now. | See `surface_targets`; `yam surface doctor` tells the person why. |
+| `ADAPTER_NOT_REGISTERED` | Yam does not know that kind of target. | Pick another target from `surface_targets`. |
+| `TIMEOUT` | It did not finish in time. | Look before you try again. |
+
+## The stop
+
+The person can stop every agent at once: Control-Option-Shift-Escape on macOS,
+Ctrl+Alt+Shift+Esc on Linux, Stop in Yam or the menu bar, or `yam stop`. From
+then on every call is refused with `ACCESS_STOPPED` and `next: do-not-retry`,
+and any handover has ended.
+
+When you are stopped: stop. Tell the person that you stopped and what was left
+undone. Do not call again, and do not look for another way. When the person
+lets agents act again, you have only what they still allow; a handover is not
+given back. Ask again only if the person asks you to go on.
+
+## While you work
+
+- **Look before you point.** Coordinates are in the latest screenshot's
+  pixels, and a screenshot expires after ten minutes. If the screen changed,
+  Yam refuses rather than click the wrong thing.
+- **The person's hands come first.** While they use the keyboard or mouse, your
+  input waits.
+- **Click before you type.** Keys go to the window that has the keyboard. If
+  the keyboard moves to another window part-way, typing stops, and the result
+  says how far it got.
+- **Pass secrets in `secrets`.** A password or a token you type or send goes in
+  `secrets` so it is never echoed or recorded. The person sees every other
+  character you would type before they allow it.
+- **Pass an `intent`** on surface calls, a short sentence saying why ("Sign in
+  as the test user"). It is what lets your session become a test later.
+- **You are watched, and that is the point.** A mark on the screen names you
+  and the stop keys, and every request, answer and act is in an audit only the
+  person can read.
+
+## Never
+
+- Never answer for the person, or tell them how to answer. No tool approves,
+  denies, stops or resumes anything, and a shell you start counts as you.
+- Never retry a `do-not-retry`, and never reach a refused thing another way:
+  another tool, another application, a shell, a script.
+- Never reword a `tell-person` sentence.
+- Never act outside what the person handed over, and never reach Yam's own
+  windows or the window where the person answers.
+- Never type into a terminal, a browser, a password manager or System Settings
+  without that application's own answer.
+- Never put a secret anywhere but `secrets`.
+
+## For the person beside you
+
+If the person asks how this works, point them to
+[How Yam keeps you in charge](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/in-charge.md).
+
+---
+
+<!-- Source: https://github.com/SvatahLabs/Yam/blob/main/docs/reference/generated/mcp-tools.md -->
+
+# MCP tools, by profile
+
+What Yam's MCP server offers an agent, read from the server's own `tools/list`. Before using these, an agent reads the [Agent guide](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/agents/guide.md): it says how to ask for access and what to do with every refusal.
+
+| Profile | Started with | Tools |
+|---|---|---|
+| `surface` | `yam mcp` or `npx -y @svatah/yam-mcp` | 16 |
+| `computer` | `yam mcp --profile computer` | 16 + 21 |
+| `automation` | `yam mcp <project>` | 16 + 8 |
+
+## What the server tells every agent
+
+The instructions the computer profile's server sends when an agent connects:
+
+> Yam is a deterministic automation runtime.
+> The `surface_*` tools drive a live target directly through session IDs — call `surface_connect` first.
+> The `yam_*` project tools are offered when the server is started with a project directory.
+> When `intent` is provided on a surface call the sequence is written to trajectory.jsonl so the exploration can be compiled into a flow.
+> Pass the values that must not be recorded, such as passwords, in `secrets`.
+> What the person's Yam settings allow is done; what they deny is refused, and the refusal says who refused and why.
+> Anything else needs the person's permission: Yam asks them in this client's prompt when it can show one, and otherwise in Yam's own window, and the call waits for their answer.
+> At the start of a task that uses this computer, call `access_request` once with `handover: true` and your reason: one answer then lets you see, click, type, drive applications and start programs until you disconnect, and the person is not asked again for each step.
+> Use `access_status` to see what you may do.
+> A refusal whose `next` says `do-not-retry` is the person's answer: do not ask again.
+> When `next` says `tell-person`, repeat its sentence to the person as it is.
+> Before you use these tools, read the Agent guide: https://github.com/SvatahLabs/Yam/blob/main/docs/agents/guide.md.
+
+## `surface`
+
+Every server offers these: the two access tools, about the agent itself, and the tools that drive a browser, a desktop application, an HTTP API or a terminal through a session.
+
+### `access_status`
+
+**What I may do.** What you may do without asking, the requests you are waiting on, whether agents are stopped, and whether a person is watching who could answer a request now. A handover is one grant: {handover: {via, since, lifetime, permissions, scope: "*"}}: those permissions anywhere except Yam's own windows, sensitive applications such as terminals, and anything switched off or denied.
+
+No inputs.
+
+### `access_request`
+
+**Ask for access.** Ask the person, once, for what a task needs, before you start it, with your reason in your own words. At the start of a task on this computer, ask with handover: true: the person can then hand you the computer until you disconnect — seeing the screen, clicking, typing, driving applications and starting programs without being asked again — in one answer. Or name asks, each a permission and what it covers (an application, a program, an address). The person answers in your client's own prompt when it can show one (then this call waits for their answer), and otherwise in Yam; check with access_status. Asking for one of screen.view, input.pointer or input.keyboard on an application asks to use that application. The person chooses how long when they answer.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `asks` | object[] |  | What the task needs; may be left out with handover |
+| `until` | string |  | Not taken: the person chooses how long when they answer |
+| `handover` | boolean |  | Ask the person to hand you this computer until you disconnect, in one answer: everything you use to act on it |
+| `reason` | string | yes | Why, in your own words; the person sees it labelled as yours |
+
+### `surface_targets`
+
+**Discover available targets.** Discover what this machine can drive: available adapters, their readiness, and targets they can connect to. Call this before surface_connect to know what is possible. An adapter's `pointer` and `keyboard` are clicks and keys sent to the screen, the display adapter's; ax, uia and atspi say false and still type into an element with surface_act type and press keys with surface_act press.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `url` | string |  | Filter targets by URL |
+| `adapter` | string |  | Filter by adapter name |
+
+### `surface_connect`
+
+**Connect to a surface.** Open a new surface session against a target. Returns a session ID for subsequent calls. No project needed. A terminal program, or an application launched by bundle or path, starts only when the person allows it, in their Yam settings or when Yam asks them; pages open over http and https.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `url` | string |  | URL to connect to; launches a browser |
+| `app` | string |  | The application or program. ax (macOS) and uia (Windows): the process name to drive, such as "TextEdit"; it is needed with `launch` too, which starts the application when no process of that name has a window. process (a terminal): the program to run, such as "bash". atspi (Linux): the application's name. |
+| `attach` | string |  | Join a browser that is already running, by its DevTools endpoint |
+| `display` | string |  | The whole screen: primary, or a display id such as :99. Seeing it needs a person's permission. A second monitor's own id (a Mac's display number, Windows' \\.\DISPLAY2, an X monitor's RandR name) opens a session for that monitor alone: its screenshots, its snapshot's windows and its points never leave it. |
+| `adapter` | string |  | Adapter to use (playwright, bidi, appium, uia, ax, atspi, http, process, display) |
+| `headed` | boolean |  | Run in headed mode |
+| `launch` | object |  | How to start the target |
+| `secrets` | string[] |  | Values that must never be echoed or recorded, such as a token in the url, the endpoint or the program's arguments. |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_snapshot`
+
+**Take a surface snapshot.** A snapshot with stable references: roles, names, states, one `[ref=…]` per element. A display session for one monitor lists that monitor and the windows that show on it, their boxes in display space.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID from surface_connect |
+| `interactiveOnly` | boolean |  | Only elements worth acting on. Smaller, and usually what you want. |
+| `maxNodes` | integer |  |  |
+| `root` | string |  | Subtree root ref |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_act`
+
+**Perform a surface action.** Perform one action, addressed by a reference from `surface_snapshot`. Navigation, scrolling and a `waitFor` on the page (`text`, `url` or `title`) take no reference; everything else does.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID from surface_connect |
+| `action` | `navigate` \\| `back` \\| `forward` \\| `refresh` \\| `click` \\| `doubleClick` \\| `rightClick` \\| `hover` \\| `hoverAndClick` \\| `pressAndHold` \\| `release` \\| `dragTo` \\| `type` \\| `clear` \\| `press` \\| `keyDown` \\| `keyUp` \\| `submit` \\| `upload` \\| `selectOption` \\| `deselectOption` \\| `deselectAll` \\| `setChecked` \\| `scrollIntoView` \\| `scrollToTop` \\| `scrollToBottom` \\| `sleep` \\| `waitFor` \\| `switchWindow` \\| `closeOtherWindows` \\| `switchFrame` \\| `resizeWindow` \\| `quit` \\| `dialog` \\| `read` \\| `evaluate` \\| `screenshot` \\| `invoke` | yes | The action to perform. |
+| `ref` | string |  | The `[ref=…]` from the most recent snapshot. |
+| `args` | object |  | Arguments: {"url": "/login"}, {"value": "hello"}, {"key": "Enter"}. |
+| `ref2` | string |  | The second element, for dragTo. |
+| `secrets` | string[] |  | Values that must never be echoed or recorded, such as a password in `args`. A value typed into a password field is withheld whether or not it is listed. |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_read`
+
+**Read a surface value.** The text, value, an attribute, the title or the URL.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID from surface_connect |
+| `kind` | `text` \\| `value` \\| `attribute` \\| `title` \\| `url` \\| `result` | yes |  |
+| `ref` | string |  | Required for everything but title and url. |
+| `name` | string |  | The attribute name, for kind "attribute". |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_check`
+
+**Check a surface predicate.** Ask whether something is true, without asserting it: visible, enabled, checked, the text, the URL. Returns what it saw as well as whether it held.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID from surface_connect |
+| `predicate` | object | yes | The predicate, e.g. {"kind":"visible"} or {"kind":"textContains","value":"Welcome"}. |
+| `subject` | `ref` \\| `page` \\| `dialog` |  |  |
+| `ref` | string |  |  |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_close`
+
+**Close a surface session.** Close a session and release its resources.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_sessions`
+
+**List surface sessions.** List all active surface sessions.
+
+No inputs.
+
+### `surface_capabilities`
+
+**Get adapter capabilities.** Get the capabilities of a session's adapter. `pointer` and `keyboard` are clicks and keys sent to the screen (the display adapter's); a session on an application types into its elements with surface_act type whatever they say.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID |
+
+### `surface_describe`
+
+**Describe a surface element.** Describe a specific element on the surface by reference.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID |
+| `ref` | string | yes | Element reference |
+| `snapshot` | string |  | The snapshot the reference came from; refused if the surface has changed since. |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_events`
+
+**What this session did.** The session's redacted events, and the steps a proposal compiles from. Promoting an exploration into an automation reads this rather than replaying what a client believes it asked for.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID |
+
+### `surface_control`
+
+**Take or release control.** Take a target, give it up, or ask who holds it. A person and an agent can drive the same session; while a target is held, an action from anyone else is refused and told who has it.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID |
+| `action` | `take` \\| `release` \\| `status` |  | Defaults to status |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_request`
+
+**Send an HTTP request.** Send an HTTP request on an HTTP surface and return the response. An HTTP target has no elements to click — its tree is empty and `surface_act` refuses — so this is how one is driven. The request is the published ApiRequest shape.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID |
+| `request` | object | yes | The request to send |
+| `withSessionCookies` | boolean |  |  |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_screenshot`
+
+**Take a screenshot.** Take a screenshot of the current surface and return it as an image. A terminal's screenshot is its text. The file is kept in this server's own directory, and its path is in the result. A display session for one monitor takes that monitor's screenshots, and refuses one of another.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | Session ID |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+
+## `computer`
+
+`--profile computer` adds these: the whole screen, the pointer and the keys, each act decided by Yam and asked of the person first.
+
+### `surface_input`
+
+**Point and type on the screen.** Run a batch of pointer and key events on a display session from surface_connect {display: "primary"}: points in a screenshot's pixels (`frame` names which; the latest by default), or in display space ({x, y, space: "display", display}, the display's units, its origin the main screen's top-left) naming the monitor. In a session for one monitor, a point off it, or a click, scroll or press with no point while the pointer is off it, is refused INVALID_ARGUMENT before anything is sent. Yam asks the person once for the whole batch when it needs to, runs the events in order, and stops at the first that is refused. Keys go to the window that has the keyboard: where nothing gives a new window the keyboard, click it first. Where the desktop brings a window forward on a click, it may pass the click on a moment later, to whatever window is under the point then; look at the screen again before your next click. A drag that succeeded, and an up that let go of one, say drop: "unknown": the press, the moves and the release were sent, and whether anything took the drop is not known; look at a screenshot after it (screenshot: true). When the person allows a batch with a key or a click, it waits until their hands have been off the keyboard and mouse for 3 seconds, then runs; a wait that outlasts the call's deadline is refused CONTROL_BUSY (next: wait-for-release, details.request naming the request) with nothing sent, and a stop meanwhile ends it ACCESS_STOPPED, the session closing SESSION_CLOSED, nothing sent either.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | A display session from surface_connect |
+| `frame` | string |  | The screenshot every point is in, by its frame id |
+| `events` | object[] | yes | Up to fifty events, run in order |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles |
+| `secrets` | string[] |  | Values that must never be echoed or recorded, such as a password you type |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_clipboard`
+
+**Read or replace the clipboard.** Read the text on the clipboard of a display session from surface_connect {display: "primary"}, or replace it and read it back; a write that did not take fails CHECK_FAILED. Reading and writing are allowed apart: the person may let you copy into the clipboard without letting you see what they copied. To paste what you wrote, press the paste keys with surface_input.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | A display session from surface_connect |
+| `action` | `read` \\| `write` | yes | read the clipboard's text, or write text to it |
+| `text` | string |  | A write: the text the clipboard is to hold |
+| `secrets` | string[] |  | Values that must never be echoed or recorded, such as a password |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_window`
+
+**Arrange a window.** Focus, move, resize, minimize, maximize, restore or close one window of a display session, named by the id the session's snapshot gives it or by a point on it in a screenshot (`at`, in the frame's pixels; `frame` names which, the latest by default). `to` (a move) and `size` (a resize) are in the same pixels. Yam reads the window back, and a change that did not take fails CHECK_FAILED with what it read back in details: some windows cannot be resized, and some ask before they close.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | A display session from surface_connect |
+| `action` | `focus` \\| `move` \\| `resize` \\| `minimize` \\| `maximize` \\| `restore` \\| `close` | yes | What to do to the window |
+| `window` | string |  | The window's id, as the snapshot gives it |
+| `at` | object |  | Or a point on the window in the screenshot |
+| `frame` | string |  | The screenshot the points and sizes are in, by its frame id |
+| `to` | object |  | A move: the window's new top-left |
+| `size` | object |  | A resize: the window's new size |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_point`
+
+**What is at a point.** Say which application, window and element are at a point of a display session's screenshot (`at`, in the frame's pixels; `frame` names which, the latest by default). The element is the one there, and `actionable` the nearest at or above it that a click acts on: on a button's label, the button. A window you were not allowed to see answers shared: false and nothing else.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | A display session from surface_connect |
+| `at` | object | yes | The point in the screenshot |
+| `frame` | string |  | The screenshot the point is in, by its frame id |
+
+### `computer_screenshot`
+
+**screenshot.** Take a screenshot of the whole screen. Coordinates you give the other tools are in this screenshot's pixels. Windows Yam may not show you are painted over and listed as regions not shared.
+
+No inputs.
+
+### `computer_zoom`
+
+**zoom.** Take a closer screenshot of a region [x0, y0, x1, y1] of the last full screenshot. Coordinates stay in the last full screenshot's pixels.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `region` | value[] | yes | [x0, y0, x1, y1] in the last full screenshot's pixels |
+
+### `computer_left_click`
+
+**left click.** Click at a coordinate in the last screenshot, or where the pointer is. `text` holds keys to keep down, such as shift or ctrl+shift. Where the desktop brings a window forward on a click, it may pass the click on a moment later, to whatever window is under the point then; look at the screenshot this returns before your next click.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `coordinate` | value[] |  | [x, y] in the last full screenshot's pixels |
+| `text` | string |  | Keys to keep down, such as shift or ctrl+shift |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_right_click`
+
+**right click.** Right-click at a coordinate in the last screenshot, or where the pointer is. Where the desktop brings a window forward on a click, it may pass the click on a moment later, to whatever window is under the point then; look at the screenshot this returns before your next click.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `coordinate` | value[] |  | [x, y] in the last full screenshot's pixels |
+| `text` | string |  | Keys to keep down, such as shift or ctrl+shift |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_middle_click`
+
+**middle click.** Middle-click at a coordinate in the last screenshot, or where the pointer is. A middle click pastes in some applications, which needs permission to read the clipboard. Where the desktop brings a window forward on a click, it may pass the click on a moment later, to whatever window is under the point then; look at the screenshot this returns before your next click.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `coordinate` | value[] |  | [x, y] in the last full screenshot's pixels |
+| `text` | string |  | Keys to keep down, such as shift or ctrl+shift |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_double_click`
+
+**double click.** Double-click at a coordinate in the last screenshot, or where the pointer is. Where the desktop brings a window forward on a click, it may pass the click on a moment later, to whatever window is under the point then; look at the screenshot this returns before your next click.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `coordinate` | value[] |  | [x, y] in the last full screenshot's pixels |
+| `text` | string |  | Keys to keep down, such as shift or ctrl+shift |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_triple_click`
+
+**triple click.** Triple-click at a coordinate in the last screenshot, or where the pointer is. Where the desktop brings a window forward on a click, it may pass the click on a moment later, to whatever window is under the point then; look at the screenshot this returns before your next click.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `coordinate` | value[] |  | [x, y] in the last full screenshot's pixels |
+| `text` | string |  | Keys to keep down, such as shift or ctrl+shift |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_left_click_drag`
+
+**left click drag.** Press at start_coordinate, move to coordinate and let go there. An answer of succeeded says the press, the moves and the release were sent; whether anything took the drop is not known, so look at the screenshot it returns. A drag refused part-way is cancelled where it began, and drops nothing. Where the desktop brings a window forward on a press, it may pass the press on a moment later, to whatever window is under the point then; look at the screenshot this returns before your next click.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `start_coordinate` | value[] | yes | [x, y] where the drag starts, in the last full screenshot's pixels |
+| `coordinate` | value[] | yes | [x, y] in the last full screenshot's pixels |
+| `text` | string |  | Keys to keep down, such as shift or ctrl+shift |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_mouse_move`
+
+**mouse move.** Move the pointer to a coordinate in the last screenshot. With the left mouse button held down, this drags.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `coordinate` | value[] | yes | [x, y] in the last full screenshot's pixels |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_left_mouse_down`
+
+**left mouse down.** Press the left mouse button where the pointer is and keep it down into your next calls, to drag in steps: computer_mouse_move, then computer_left_mouse_up where it should drop. While it is down only moving, waiting, screenshots and letting go can come; anything else, a refusal, a stop, or 10 seconds with no call lets go of it where it was pressed, so nothing is dropped. For a drag in one call, use computer_left_click_drag. Where the desktop brings a window forward on a press, it may pass the press on a moment later, to whatever window is under the point then; look at the screenshot this returns before your next click.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_left_mouse_up`
+
+**left mouse up.** Let go of the left mouse button where the pointer is, after computer_left_mouse_down. After a move that is a drop, and whether anything took the drop is not known: look at the screenshot it returns. If the button is not down, nothing is sent.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_cursor_position`
+
+**cursor position.** Where the pointer is, in the last full screenshot's pixels.
+
+No inputs.
+
+### `computer_scroll`
+
+**scroll.** Scroll at a coordinate, or where the pointer is: scroll_direction up, down, left or right, scroll_amount notches.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `scroll_direction` | `up` \\| `down` \\| `left` \\| `right` | yes |  |
+| `scroll_amount` | integer | yes | Notches |
+| `coordinate` | value[] |  | [x, y] in the last full screenshot's pixels |
+| `text` | string |  | Keys to keep down, such as shift or ctrl+shift |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_type`
+
+**type.** Type text into the window that has the keyboard. Where nothing gives a new window the keyboard by itself, click the window first, then type. If the keyboard moves to another window part-way, typing stops and the result says how far it got.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `text` | string | yes | The text to type |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_key`
+
+**key.** Press a key or a chord — Return, ctrl+s, ctrl+a Delete — `repeat` times. Shortcuts the computer keeps for itself need their own permission.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `text` | string | yes | A key or chord: Return, ctrl+s, ctrl+a Delete |
+| `repeat` | integer |  | How many times, 1 to 100 |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_hold_key`
+
+**hold key.** Hold a key or a chord down for `duration` seconds, at most ten.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `text` | string | yes | A key or chord: Return, ctrl+s, ctrl+a Delete |
+| `duration` | number | yes | Seconds, at most 10 |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+### `computer_wait`
+
+**wait.** Wait `duration` seconds, at most ten, then take a screenshot.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `duration` | number | yes | Seconds, at most 10 |
+| `screenshot` | boolean |  | Return a fresh screenshot once the screen settles (the default), or not |
+
+
+## `automation`
+
+A server started on a project directory adds these: the project's flows, bindings and runs.
+
+### `yam_compile`
+
+**Compile the project.** Compile every flow into a plan, reporting the diagnostics `yam compile` reports. The same function the command line runs, so an agent and a person get the same plan.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `write` | boolean |  | Write .yam/plan.json as well as returning it. Default false. |
+
+### `yam_lint`
+
+**Lint the project.** Everything `yam lint` reports: ambiguous targets, model-compiled steps, low confidence, unused captures, long sleeps, side-effecting steps exposed as tools.
+
+No inputs.
+
+### `yam_run`
+
+**Replay the project.** Replay the plan against the application, deterministically and with no model in the loop. Returns the run's summary and every step's status.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `flows` | string[] |  | Flow files to run; all of them by default. |
+| `stories` | string[] |  | Stories to run; all of them by default. |
+| `inputs` | object |  | Story inputs, by name. |
+
+### `yam_record`
+
+**Bind the targets of a flow.** Drive a flow that already exists against the application and bind every target that has no binding yet, through a model gateway. Each step is performed and its expectation verified before the binding is kept, so a binding that is written is one that worked.
+
+This is `yam record --flow <file>`. It is not the other recording: `yam record` alone means a person driving the browser while Yam writes the flow, and there is nobody at this session to drive.
+
+Writes to the bindings store. If a step fails the session stops and says where, and only what a passing step proved is written.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `flows` | string[] |  | Flow files whose targets to bind; all of them by default. |
+| `stories` | string[] |  | Stories to record; all of them by default. |
+| `rebind` | boolean |  | Record elements that already have a binding. Default false. |
+| `gateway` | `anthropic` \\| `fake` |  | Which gateway grounds each target: `anthropic` needs a credential in the environment; `fake` answers from evals/grounding/cases and is a fixture, not a model. Defaults to whichever is available. |
+| `inputs` | object |  | Story inputs, by name. |
+
+### `yam_heal`
+
+**Repair the bindings a run could not resolve.** Take a run that failed to find elements, relocalize each binding against its recorded fingerprint, and report what could be repaired and how confidently. Model-free by default: relocalization compares what the page says now with what it said when the binding was recorded.
+
+Proposes; it does not write. Pass `apply: true` to write the repairs to the store — and a repair is applied only after the story it came from replayed green.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `runId` | string | yes | The run under runs/ to heal, as `yam_run` returned it. |
+| `apply` | boolean |  | Write the repairs to the bindings store. Default false: propose only. |
+| `useModel` | boolean |  | Let a model re-ground what relocalization could not place. Default false, which is the project's own default and needs no credential. |
+| `inputs` | object |  | Story inputs, for the replay that verifies a repair. |
+
+### `yam_bindings`
+
+**Read the bindings store.** Every element the project has recorded, with the phrases that name it.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `id` | string |  | One element id; all of them by default. |
+
+### `yam_results`
+
+**Read a run's results.** The summary and step results of a run under `runs/`.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `runId` | string |  | A run id; the most recent by default. |
+
+### `surface_trajectory`
+
+**The trajectory so far.** Where the trajectory of this session is being written, and how many calls it holds. The file compiles into a story draft, a plan fragment and bindings.
+
+No inputs.
+
+---
+
+<!-- Source: https://github.com/SvatahLabs/Yam/blob/main/docs/computer-use/in-charge.md -->
+
+# How Yam keeps you in charge
+
+Yam lets an AI agent see your screen, move the pointer and type. Yam decides
+every one of those acts, not the agent. This page is the whole promise on one
+screen; the pages after it say how each part works.
+
+**You are asked first.** The first time an agent wants an application, you
+answer: in the agent's own app (Claude Code's prompt, for one) or in Yam's
+window. You see what it would do, every character it would type but a declared
+secret, and the agent's reason, labelled as the agent's words.
+[What you'll be asked](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/what-you-are-asked.md)
+
+**One answer can hand over a task.** Choose **Hand over** and the agent uses
+the computer until it disconnects, with no more questions. Your switches, your
+denials and **Stop** still hold. Terminals, browsers, password managers,
+System Settings and programs that run code are still asked about one by one.
+
+**One stop, for every agent.** Control-Option-Shift-Escape on macOS,
+Ctrl+Alt+Shift+Esc on Linux, **Stop every agent** in the menu bar or in Yam, or
+`yam stop` in a terminal. It works even when Yam's service is gone, and lasts
+until you let agents act again. [Watching and stopping](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/watch-and-stop.md)
+
+**You can see it.** While an agent acts, a mark on the screen names it and the
+stop keys, and the menu bar or tray says who is using the computer. While you
+use the keyboard or mouse, the agent waits.
+
+**An audit only you can read.** Every request, answer and act is written to a
+log on your computer: `yam access log`. Typed text is kept only as its length
+unless you opt in.
+
+**No tool lets an agent grant itself anything.** No MCP tool allows, denies,
+stops or resumes anything, for the agent or another. A shell the agent started
+counts as that agent. *Always*, your settings and the switches are answered only
+in Yam.
+
+**Nothing runs while nobody can see it.** The screen, the pointer and the keys
+work only while a person view is open: Yam's window, the cockpit (`yam` in a
+terminal) or `yam access watch`, or while the agent's own app can ask you.
+
+**Some things are never reached.** Yam's own windows, unless you name Yam
+yourself, and never the window where you answer.
+[What's refused, and why](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/refusals.md)
+
+## Start
+
+1. [Install the Yam app](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/install.md)
+2. [Connect your agent](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/connect.md)
+3. [What you'll be asked, in order](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/what-you-are-asked.md)
+4. [Watching and stopping](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/watch-and-stop.md)
+5. [What's refused, and why](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/refusals.md)
+6. [Troubleshooting](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/troubleshooting.md)
+
+For the agent's side of the same rules, see the [Agent guide](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/agents/guide.md).
+
+---
+
+<!-- Source: https://github.com/SvatahLabs/Yam/blob/main/docs/computer-use/install.md -->
+
+# Install the Yam app
+
+Computer use needs the Yam app, from a
+[GitHub release](https://github.com/SvatahLabs/Yam/releases). It runs on a Mac,
+and on Ubuntu under X11 (GNOME on Xorg). **Windows** is not shipped yet: its
+driver is built, but it has not been run on a real Windows computer. **Wayland**
+is not either, and Yam does not yet tell a Wayland session apart from X11: pick
+*GNOME on Xorg* at the login screen. The
+[support matrix](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/support-matrix.md) says what has been run.
+
+## On a Mac
+
+macOS 13 or newer, Apple silicon or Intel. Run this in Terminal:
+
+```bash
+curl -fsSL https://github.com/SvatahLabs/Yam/releases/latest/download/install-yam-macos.sh | bash
+```
+
+Yam has no Apple Developer ID, so the script signs Yam on your Mac instead:
+
+1. It downloads the app for your Mac and checks it against the release's
+   `SHA256SUMS`. A download that does not match stops it, and nothing changes.
+2. The first time, it makes **Yam Local Signing**, a code-signing certificate
+   kept in your login keychain. Its private key cannot be exported, and it is
+   trusted for code signing by you only. **macOS asks for your password** to
+   trust it, and may ask once more when the key is first used: choose
+   **Always Allow**.
+3. It signs Yam with that certificate, checks the signature, removes the
+   download's quarantine mark from Yam (and nothing else), and moves Yam to
+   /Applications. A Yam already there goes to the Trash as `Yam <version>.app`.
+
+To update, run the same command again. It signs the new Yam with the same
+certificate, so macOS keeps the Accessibility and Screen Recording permissions
+you gave Yam. When the updated Yam first opens, macOS asks once to let it use
+"Yam Safe Storage" in your keychain: type your login password and choose
+Always Allow. If you delete Yam Local Signing from your keychain, the next
+install makes a new one, and macOS asks for both permissions again.
+
+You can download the script and the zip first, with your browser, and run
+`bash ~/Downloads/install-yam-macos.sh ~/Downloads/Yam-darwin-arm64-<version>.zip`
+(`x64` on an Intel Mac). It checks the zip against the `SHA256SUMS` beside it,
+or the release's. If your browser unpacked the zip for you, run the script
+without a zip and it downloads one itself.
+
+The checksum catches a broken or swapped download. It does not prove who made
+the release, since `SHA256SUMS` comes from the same place as the zip. The app
+signed this way opens on the Mac that signed it, and nowhere else.
+
+## On Ubuntu
+
+Download `SHA256SUMS` and the `.deb` for your machine from the release into one
+folder: `yam_<version>_amd64.deb` on an Intel or AMD computer,
+`yam_<version>_arm64.deb` on an ARM one (Ubuntu on Apple silicon, or an ARM
+server). Then check and install; `dpkg --print-architecture` picks the right
+one:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+sudo apt install ./yam_*_$(dpkg --print-architecture).deb
+```
+
+The `.deb` installs `yam` as the command line. Run alone on the desktop, `yam`
+opens the app, and the Yam icon opens it too. Run alone over `ssh`, it shows the
+command line's help.
+
+## The `yam` command on a Mac
+
+The commands in these pages, such as `yam access watch` and `yam stop`, come
+with Yam. To run them in a terminal, press **Install the yam command** in
+Access → Set up, beside Connect Claude Code.
+
+- It writes `~/.local/bin/yam`, a short script that runs the command line
+  inside this Yam. That folder needs no administrator password.
+- When a new terminal would not look in `~/.local/bin`, it adds one line to
+  your shell's login file (`~/.zprofile` for zsh, the Mac's default), and says
+  so: `export PATH="$HOME/.local/bin:$PATH"`. Open a new terminal window
+  afterwards.
+- It never replaces a `yam` it did not write. When another `yam` comes first on
+  your PATH, such as one from `npm i -g @svatah/yam`, it says where that one
+  is. `npm uninstall -g @svatah/yam` removes the npm one.
+- After you move Yam.app, press it again.
+
+Next: [Connect your agent](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/connect.md).
+
+---
+
+<!-- Source: https://github.com/SvatahLabs/Yam/blob/main/docs/computer-use/connect.md -->
+
+# Connect your agent
+
+An agent uses your computer through Yam MCP's **computer profile**: the screen,
+the pointer and the keys, one application at a time, each asked of you first.
+
+## Claude Code: one click
+
+Open **Access** in Yam and choose **Connect Claude Code** under **Set up**. Yam
+registers its own server for every project, with the Node.js and the server
+inside Yam.app, by their paths. Claude Code needs no `node` of its own, and the
+entry keeps working when you upgrade yours. What it runs:
+
+```bash
+claude mcp remove --scope user yam 2>/dev/null; claude mcp add-json --scope user yam '{"type":"stdio","command":"/Applications/Yam.app/Contents/Resources/yam/node","args":["/Applications/Yam.app/Contents/Resources/yam/dist/bin.js","mcp","--profile","computer"]}'
+```
+
+When Yam cannot find the `claude` command, it shows that line for you to copy
+into your own terminal instead. From a terminal, without the app's window,
+`yam setup claude-code` does the same. Connecting again replaces Yam's earlier
+entry, so choose it again after you move Yam.app.
+
+Set up also:
+
+- says whether computer control runs inside Yam, and what to do when it does
+  not;
+- lists each macOS permission still missing and what it is for, with **Open the
+  setting** for its pane;
+- on a Mac, ends with **Try it**, which brings macOS's two first-use questions
+  now, one at a time: choose **Allow** for each.
+
+It says **Set up is done** when nothing is in the way, and on a Mac once Try it
+has worked. It checks again when you come back to Yam, and if macOS quits and
+reopens Yam while you grant a permission, Yam opens on Set up again.
+
+## Any other MCP agent
+
+In the app, open **Session**, then **Connect an agent** in the inspector.
+
+1. Turn on **It may ask to use this computer** ("Screen, pointer and keys, one
+   application at a time, each asked of you first.").
+2. Choose **Pair an agent** to give it a name of its own. A paired agent keeps
+   what you allow across restarts, and only a paired agent can be allowed
+   always. Unpaired, "an agent is known by the name its client gives, which
+   any client can give."
+3. Choose **Copy configuration** and put it in your agent's settings.
+
+Before pairing, the configuration from Yam.app looks like this:
+
+```json
+{
+  "mcpServers": {
+    "yam": {
+      "command": "/opt/homebrew/bin/node",
+      "args": [
+        "/Applications/Yam.app/Contents/Resources/yam/dist/bin.js",
+        "mcp",
+        "--profile",
+        "computer"
+      ]
+    }
+  }
+}
+```
+
+It starts the MCP server inside Yam.app with the Node.js Yam.app ships beside
+it, so the server is the app's own version and your computer needs no Node.js.
+The paths differ from computer to computer: copy the configuration from the
+panel, which fills in the right ones, rather than typing this one. **Test the
+connection** starts the same command and checks that Yam answers. Where Yam has
+no Node.js of its own beside it, a workspace build, the command uses the Node.js
+that runs Yam; where it has no server of its own, the panel copies
+`npx -y @svatah/yam-mcp --profile computer` instead.
+
+To pair from a terminal of your own instead: `yam access agents --pair <name>`.
+
+## By hand
+
+Register the server Yam ships in one line:
+
+```bash
+claude mcp add yam -- yam mcp --profile computer
+```
+
+With Yam.app installed, `yam mcp` runs the server the app carries, the one the
+configuration above starts, so the server and Yam are the same version. A `yam`
+installed from npm (`npm i -g @svatah/yam`) does not carry the server, and
+there `yam mcp` says it is not installed. Install it beside the CLI with
+`npm i -g @svatah/yam-mcp`, or register
+`npx -y @svatah/yam-mcp --profile computer` instead of
+`yam mcp --profile computer`. If the server and Yam ever differ, the
+server says so in its first answer: update the one that is behind.
+
+Next: [What you'll be asked, in order](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/what-you-are-asked.md).
+
+---
+
+<!-- Source: https://github.com/SvatahLabs/Yam/blob/main/docs/computer-use/what-you-are-asked.md -->
+
+# What you'll be asked, in order
+
+Every question below is one you answer yourself. No agent can answer any of
+them for you.
+
+**On a Mac:**
+
+1. **Installing**: macOS asks for your password to trust **Yam Local Signing**,
+   and may ask once more when the key is first used: choose **Always Allow**.
+   [Install the Yam app](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/install.md)
+2. **Set up → Try it**: macOS's two first-use questions, for **Accessibility**
+   and **Screen Recording**, one at a time. Choose **Allow** for each.
+3. **The agent's first request**: in the agent's own app (Claude Code's
+   prompt), or in Yam's window. Choose **Hand over**, **Allow once**, **Allow
+   until it disconnects**, or **Deny**.
+4. **Now and then, from macOS**: "Yam is requesting to bypass the system
+   private window picker and directly access your screen and audio." Choose
+   **Allow**.
+5. **A sensitive application**, such as a terminal or a browser: asked on its
+   own, even during a handover.
+6. **After an update**: macOS asks once to let Yam use "Yam Safe Storage" in
+   your keychain. Type your login password and choose Always Allow.
+
+**On Ubuntu:** `apt` asks for your password to install the `.deb`. The desktop
+asks nothing else: steps 3 and 5 are the only questions, and they are Yam's.
+
+## The OS permissions
+
+**On macOS**, computer control needs **Accessibility** (pointing and typing)
+and **Screen Recording** (seeing the screen). macOS gives them to a program,
+and the program must be **the Yam app**, not your terminal or your editor.
+
+Open Yam from the Dock, the Finder or Spotlight. Its Access screen lists them
+under **System permissions**, with **Ask for it** and **Open the setting**. The
+same rows, from a terminal:
+
+```bash
+yam access os
+```
+
+Even with Screen Recording on, macOS itself sometimes asks again, the first
+time an agent looks at the screen after a while: "Yam is requesting to bypass
+the system private window picker and directly access your screen and audio."
+The question is macOS's, not Yam's, and no answer in your agent's prompt
+replaces it. Choose **Allow** to let the handover you gave go on. Until you
+answer it, the agent's screenshots still work.
+
+If macOS holds a terminal to these permissions instead of Yam, see
+[Troubleshooting](https://github.com/SvatahLabs/Yam/blob/main/docs/computer-use/troubleshooting.md#the-service-was-started-by-a-terminal).
+
+**On Linux under X11** there is nothing to grant. The X server lets the
+programs of your session point and type through its XTEST extension; Yam needs
+that and the X Resource extension, which Xorg serves. Yam's own decisions are
+the only gate, so they are the ones below.
+
+## The agent's first request, in its own app
+
+When the agent first wants an application, you are asked, once, in the
+agent's own app. Claude Code, and any client that can show a form, shows a
+short form: what the agent would do, the risk, and the agent's reason in its
+own words. Pick one:
+
+- **Hand over**: let the agent use this computer until it disconnects: see the
+  screen, move the pointer, type, use the clipboard, manage windows, drive
+  applications, start programs, open web pages and join running browsers,
+  upload files, send web requests and see other sessions, with no further
+  questions. An agent can also ask for this up front, before its first step.
+- **Allow once**: this call only.
+- **Allow until it disconnects (this ask only)**: this and the same ask again,
+  for this session.
+- **Deny**, with a reason if you like ("not the terminal"). The agent is told
+  `The person said no in claude-code's prompt: "not the terminal". Nothing was
+  done.` and does not try again. (`claude-code` is the name Claude Code
+  introduces itself by; a paired agent is called by the name you gave it.)
+
+A handover keeps your switches, your denials and **Stop**. It reaches the
+system's own controls, such as Spotlight and the Dock, like any application,
+but terminals, browsers, password managers, System Settings and programs that
+run code are still asked about; Yam's own windows and anything you have
+switched off or denied stay out of reach, and **Stop** ends the handover.
+**Let agents act again** after a stop does not hand the computer back: an agent
+that still needs it asks you again, and you answer that new question.
+
+Closing the form answers nothing; the request waits in Yam. The agent's call
+waits up to ten minutes for you. If your agent's app gives up sooner, ask the
+agent to try again, or answer in Yam.
+
+The agent's app is trusted as you, and so is its auto mode, if you turned one
+on: what it allows, Yam does. It can never allow *always*, deny for good, or
+change your settings. Every answer it gives is in `yam access log`, marked as
+answered in the agent's app.
+
+## In Yam
+
+A request being asked in the agent's app does not notify you or bring Yam
+forward: it is listed in Yam as *Being asked in claude-code's prompt*, and you
+can answer it there instead; the first answer counts. A request from an agent
+that cannot show a form is asked in Yam. It appears:
+
+- in the app, as a panel over whatever screen you are on, Session included,
+  and in the requests on **Access** (**Read and allow**);
+- in the cockpit, `yam`;
+- in `yam access watch`, in a terminal of your own.
+
+A terminal in a remote login, such as an `ssh` session to this computer, is
+never taken for you, since a program that can log in over ssh could answer
+there: answer in Yam's window, or in a terminal on this computer itself.
+
+It names the agent, each application, and what the agent would do, under
+**It would**: for example *type into gedit: "…"*, with every character. The
+agent's reason is labelled as the agent's words. When answering takes the
+keyboard into Yam's window, it adds **Yam puts the keyboard back in gedit
+first.**: Yam returns the keyboard to that window before it types.
+
+**Allow** waits until you have read the whole request (**Show the rest**).
+The answers:
+
+| In the app | In `yam access watch` | What it means |
+|---|---|---|
+| **Allow once** | `o` | exactly this batch, once (only for a request a waiting call made) |
+| **Allow until it disconnects** | `t` | what it asks, until the agent disconnects |
+| **Allow for an hour** (under **More answers**) | `yam access approve <id> --until 1h` | for a time |
+| **Allow always** (paired agents only) | `A` | until you take it back |
+| **Deny** | `n` | not this time |
+| **Deny always** | `N` | for good |
+
+The cockpit prints its keys on the request's last row (`o once`, `t until it
+disconnects`, `n deny`). From a script of your own:
+`yam access approve <request> --until once|disconnect|2h` and
+`yam access deny <request> [--always]`.
+
+Next: [Watching and stopping](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/watch-and-stop.md).
+
+---
+
+<!-- Source: https://github.com/SvatahLabs/Yam/blob/main/docs/computer-use/watch-and-stop.md -->
+
+# Watching and stopping
+
+## Seeing it, and taking it back
+
+- **The mark.** While an agent sends input, a mark over the display says who:
+  *"claude-code is using this screen. Control-Option-Shift-Escape stops it."*
+  (Ctrl+Alt+Shift+Esc on Linux). It is kept out of the agent's screenshots. On
+  an X desktop with no compositor Yam shows none, and Access and the tray say
+  who is using the screen instead.
+- **The menu bar or tray.** While an agent holds a handover, or has sent
+  input in the last ten seconds, Yam's icon says so without coming forward:
+  on macOS *● claude-code* beside the icon in the menu bar. Pointing at the
+  icon says *claude-code is using this computer. To stop it:
+  Control-Option-Shift-Escape*, and the first line of its menu is
+  **Stop every agent (Control-Option-Shift-Escape)**. On Windows and Linux
+  the tray's tooltip and menu say the same, where the desktop has a tray. It goes back to
+  normal once no agent holds a handover or has acted recently, or after a stop.
+- **The chip** on the top bar says it in words: *claude-code is using gedit*,
+  *1 request waiting*, *Agents stopped*, with **Stop** beside it.
+- **Access** lists who is connected, the requests, and what each agent is
+  allowed under **Permissions**. **Take back** ends a grant. **What you just
+  allowed** offers **Take it back**, and **Allowed, not sent yet** offers
+  **Take back** for an act that has not run.
+
+Your hands come first: while you use the keyboard or mouse, the chip says
+*claude-code goes ahead in gedit once your hands are off*, and the act waits.
+
+## Stopping every agent
+
+Every one of these stops every agent on your account at once:
+
+- the stop keys: **Control-Option-Shift-Escape** on macOS,
+  **Ctrl+Alt+Shift+Esc** on Linux;
+- **Stop every agent** in the menu-bar or tray menu;
+- **Stop every agent** on Access, and the chip's **Stop**;
+- `^x` in the cockpit and in `yam access watch`;
+- from a terminal:
+
+```bash
+yam stop
+```
+
+The stop is written to disk before any broker is asked, so a busy Yam cannot
+delay it, and it works with Yam's service gone. A stop also ends every
+handover. It lasts until you choose **Let agents act again** (the chip, the
+tray, Access) or run the command below; that lets agents use what you still
+allow them, but does not bring a handover back. An agent that still needs
+the computer asks you again, and you answer that new question:
+
+```bash
+yam access resume
+```
+
+## The stop keys on GNOME
+
+**On GNOME** the stop keys may be held by GNOME's own shortcut. Access says
+which, under **You**, **Stop every agent**: "with Stop on the chip: GNOME's own
+shortcut for … holds Ctrl+Alt+Shift+Esc". Choose **Free the keys from GNOME**.
+Then it says "The stop keys are Yam's again. To put GNOME's shortcut back,
+run:" and the command that undoes it. Until then, the mark says "Stop on the
+chip stops it." while Yam's window is on the screen, or "Open Yam and press
+Stop to stop it." where no chip is on the screen, and every other way to stop
+works.
+
+Next: [What's refused, and why](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/refusals.md).
+
+---
+
+<!-- Source: https://github.com/SvatahLabs/Yam/blob/main/docs/computer-use/refusals.md -->
+
+# What's refused, and why
+
+Every refusal says who refused and why: your settings ("A person refused
+this: …"), a switch on Access, a configuration you have not confirmed yet, you
+in the agent's app (with your reason), or nobody to ask ("This needs a
+person's permission: drive gedit", and how to answer). The agent is told in the
+same words, and told not to ask again when the answer was yours.
+
+- **Terminals and other sensitive applications**, unless you allow them by
+  name. A grant for every application does not cover them. Their request says
+  first what allowing means: "Terminal runs commands as you: allowing it
+  allows everything you can do." The same goes for programs that run code,
+  browsers, password managers, system settings and the OS shell.
+- **Yam's own windows**: "That would reach a window no agent may use." And
+  the program where you answer: "That would reach the program where a person
+  answers Yam's requests."
+- **A stale click.** An agent points into a screenshot. If the screen moved on,
+  Yam refuses: "A different window is at that point than in the screenshot.
+  Take a new screenshot and point into it." Screenshots expire after ten
+  minutes.
+- **Another program's input.** While another program sends keys or clicks, the
+  agent waits until the keyboard and mouse are left alone.
+- **Anything after a stop**, until you let agents act again.
+
+## The log
+
+Every request, answer and act is in the log. It records typed text only as its
+length unless you opt in.
+
+```bash
+yam access log            # what was asked, decided and done
+yam access log --verify   # says where the chain breaks, if it does
+```
+
+The [CLI reference](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/cli.md) has every `yam access`
+command.
+
+Next: [Troubleshooting](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/troubleshooting.md).
+
+---
+
+<!-- Source: https://github.com/SvatahLabs/Yam/blob/main/docs/computer-use/troubleshooting.md -->
+
+# Troubleshooting
+
+| You see | What to do |
+|---|---|
+| "Yam cannot control the whole screen on this kind of computer yet." | A computer that is not a Mac, Linux or Windows. On Linux, log in to GNOME on Xorg. |
+| "macOS holds iTerm to the permissions for the screen, not Yam, so I cannot point, type or look." | Open the Yam app. In its window, with no session open, Access offers to bring the service under Yam. Then grant Yam in `yam access os`. See [below](#the-service-was-started-by-a-terminal). |
+| "GNOME's own shortcut takes these keys, so they may not stop agents; the other ways to stop still work." | Choose **Free the keys from GNOME** on Access, or run the command it gives. See [the stop keys on GNOME](https://github.com/SvatahLabs/Yam/blob/main/docs/computer-use/watch-and-stop.md#the-stop-keys-on-gnome). |
+| "The display changed since that screenshot was taken. Take a new screenshot and point into it." | Nothing: the agent takes a new screenshot. |
+| *Agents stopped* on the chip | A stop is in force. **Let agents act again**, or `yam access resume`. |
+| *Not answering* on the chip, and "Yam's service is running and has not answered" at the bottom of the window | Wait, or press **Ask it again**. If it still does not answer, run `yam access status` in a terminal of your own: it names the process that does not answer and how to end it, and Yam then starts a new one. Stop still stops every agent meanwhile. |
+| The agent's app gave up before you answered | The request still waits in Yam for up to ten minutes: answer it there, or ask the agent to try again. |
+
+`yam surface doctor` checks every adapter and says who holds what. The
+[CLI reference](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/reference/generated/cli.md) has every `yam access` command.
+
+## The service was started by a terminal
+
+If the part of Yam that drives the screen was started by a terminal, Yam
+refuses computer control there, because macOS holds that terminal, not Yam, to
+the Accessibility and Screen Recording permissions. The doctor says so:
+
+> Computer control runs in the broker … started, and macOS holds iTerm to its
+> permissions, not Yam, so Yam refuses computer control there.
+
+The Yam app owns that part of Yam, its background service. While the app is
+running, a terminal or an agent never starts one of its own: it waits for the
+app's, for about 15 seconds. When the app is installed and not running, a
+terminal or an agent on macOS opens it by its path and waits for it: the Yam
+that holds the `yam` it runs (Claude Code's entry runs the one inside
+`Yam.app`), else the path Yam was last opened from. Only with no Yam app on the
+computer does the first terminal or agent start the service under itself. When
+Yam opens and finds one a terminal or an agent started, it takes it over,
+without asking, if no session is open on it.
+
+To move one by hand, run `yam access adopt-broker` in your own terminal with no
+session open, or choose **Move the broker under Yam** on Access. It ends the one
+running and says what happens next: Yam, when it is running, starts the next
+one under itself; when it is installed and not running, the command opens it;
+with no Yam app, the next terminal or agent starts one under itself.
+
+When two builds of Yam disagree, the message names both by their paths. A
+running app's service is never stopped by a terminal or an agent.
