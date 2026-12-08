@@ -377,9 +377,10 @@ describe("the release candidate (T7.6, REQ-PKG-1, 2, 3, 4)", () => {
     const release = readFileSync(fromRoot(".github/workflows/release.yml"), "utf8");
     expect(release).toContain("pnpm release:dry-run");
     expect(release).toContain("pnpm quick-start:packed");
-    // The three-OS installer matrix, and the reports on the release notes.
+    // The three-OS installer matrix, and the reports on the release, attached with everything else by
+    // `release-assets` to the tag's draft (release-0.2.11.md §3; reports.test.ts holds the details).
     expect(release).toContain("pnpm --filter @svatah/yam-desktop make");
-    expect(release).toContain("files: reports/*.md");
+    expect(release).toMatch(/^\s+reports\/\*\.md$/m);
 
   });
 });
