@@ -1,8 +1,8 @@
 # Yam 0.2.13: one access policy for MCP agents and command-line programs, and the command line seen in Access
 
-Status: **specified 2026-12-08, for the owner's review. Nothing is built until the owner says go.** Base: the 0.2.12
-docs branch (`claude/great-merkle-e9b81c` at 6fa81c37), rebased onto its final head before the gate. Nothing is
-pushed, tagged or published by this work.
+Status: **specified 2026-12-08; the owner answered §10 the same day, and this text follows those answers.** Base:
+the 0.2.12 docs branch (`claude/great-merkle-e9b81c` at 6fa81c37), rebased onto its final head before the gate.
+Nothing is pushed, tagged or published by this work. 0.2.13 is the first tag published since 0.2.0 (§11).
 
 The owner, 2026-12-08, after Codex drove this Mac through the `yam` command line and Access showed nothing:
 
@@ -10,8 +10,11 @@ The owner, 2026-12-08, after Codex drove this Mac through the `yam` command line
 > which should user approved. Rest could be resolved by the harness/approval system. Deny should be rare and only for
 > absolutely dangerous command - configurable by the user in Yam."
 
-The decisions the owner is asked to confirm are in §10, each with a recommendation. The rest of this spec is written as
-if each recommendation is taken.
+The owner's answers to §10 (2026-12-08): decisions 1, 3, 4, 5, 6 and 7 as recommended; decision 2 **"Narrow: settings
++ passwords"**. Only System Settings and the password managers are asked about, for an MCP agent under a handover
+and for a command-line program alike. Terminals, programs that run code and browsers driven as applications are
+allowed under the harness's approval, recorded and shown in Recent. That changes a handover for MCP agents too (§3.1,
+§7).
 
 ## 1. What happens today, with evidence
 
@@ -69,8 +72,13 @@ the broker proves is the person's) is never held to any of this, as today.
 
 **The principle.** A command-line program is treated like **an MCP agent under a handover**. Its harness has already
 approved the command (Codex's shell escalation, Claude Code's Bash permission), and that approval stands in for the
-handover. Yam then decides the same way for both: the sensitive set is asked, the deny list is refused, everything
-else is allowed, recorded and shown.
+handover. Yam then decides the same way for both: the ask set (settings and passwords, §3.1) is asked about, the deny
+list is refused, and everything else is allowed, recorded and shown.
+
+In code, a command-line connection holds **implicit handover grants**: `HANDOVER_PERMISSIONS` × `*`, attended, for
+its run (§4.1), marked `handover: {via: "command-line"}` and origin `default`. The decision point, the guard set,
+the masking, YB-31's shell names and the audit then treat it exactly as they treat a handover. They are made at each
+call and never written to the policy.
 
 | Who | Target | Effect | Where the ask appears |
 |---|---|---|---|
@@ -95,31 +103,73 @@ else is allowed, recorded and shown.
 ### 2.2 Computer control for a command-line program
 
 Today it is refused outright (§1.2 item 1). Under the rule it is allowed outside the ask set, like a handover:
-screenshots are masked as a handover's are (sensitive windows not shown unless named), and clicks and keys into a
-window of the ask set are asked about. As with an attended handover, an implicit allow of computer control holds only
+screenshots are masked as a handover's are (§3.1.1), and clicks and keys into a window of the ask set are asked
+about. As with an attended handover, an implicit allow of computer control holds only
 while a person view is live (Yam running, the cockpit, or `yam access watch`). With none, the call is refused with the
 existing `NOBODY_TO_ASK` sentence ("Open Yam, or run yam access watch…"). An unattended run keeps needing an
 unattended grant the person made, as today (CI, the conformance suites).
 
 ## 3. The ask set, by default
 
-### 3.1 Applications (all of today's sensitive set except the operating system's shell)
+### 3.1 Applications: settings and passwords only (the owner: "Narrow: settings + passwords")
 
-Asked about for `app.drive`, and for `screen.view`, `input.pointer`, `input.keyboard` and `window.manage` on their
-windows (`SENSITIVE_APPLICATIONS`, `packages/contract/src/access.ts:336–371`, with the same Linux, macOS and Windows
-tables that `sensitiveCategoryOf` reads):
+The **ask set** is two categories of `SENSITIVE_APPLICATIONS` (`packages/contract/src/access.ts:336–371`, with the
+Linux, macOS and Windows tables `sensitiveCategoryOf` reads). They are asked about for `app.drive`, and for
+`screen.view`, `input.pointer`, `input.keyboard` and `window.manage` on their windows. No `*`, handover or
+command-line default covers them; only a grant that names the application does.
 
-| Category | Examples (the full lists are in `access.ts`) | Why the person is asked |
+| Category | Applications (the full lists are in `access.ts`) | Why the person is asked |
 |---|---|---|
-| system settings | System Settings, Settings, Control Panel | changes the computer's security and privacy (the Codex case: Local Network) |
+| system settings | System Settings (System Preferences), Settings, Control Panel | changes the computer's security and privacy (the Codex case: Local Network) |
 | credentials | 1Password, Bitwarden, KeePassXC, Dashlane, LastPass, Keychain Access, Passwords | holds the person's passwords |
-| terminals | Terminal, iTerm2, Warp, Ghostty, kitty, Alacritty, WezTerm, GNOME Terminal, Konsole, xterm, Windows Terminal, cmd.exe, PowerShell | types commands as the person, with whatever that terminal is signed into |
-| runs code | Visual Studio Code, Cursor, JetBrains IDEs, Xcode, Zed, Script Editor, Automator, Shortcuts, Finder, File Explorer, Files, Dolphin | runs whatever it is handed; the file managers open and move any file |
-| browsers (driven as applications) | Safari, Chrome, Edge, Firefox, Arc, Brave, … | the person's signed-in sessions |
 
-**The operating system's shell** (Spotlight, Alfred, Raycast, the Dock, Notification Center, Start menu, the taskbar,
-GNOME Shell, KRunner) stays **allowed** under a handover (YB-31, unchanged), and so for a command-line program too. An
-MCP agent with no handover is asked about it as about anything else.
+In code this is `ASKED_CATEGORIES = ["system settings", "credentials"]` in the contract. `sensitiveCheck` and a new
+`askedName` (in place of `sensitiveName` where a decision is made) read only it, and so does the guard set's
+`sensitive` list (`guardFor`, `display-access.ts`). The other four categories stay in the table: they still name a
+window's kind in the words a person reads ("Terminal runs commands as you"), still decide which permission an act
+needs (a drop or a paste into a terminal needs `input.keyboard`, W4-43, W5-10, W5-111), and still find the terminals
+that host a view (`view-hosts.ts`).
+
+**Now allowed under the harness's approval**, by `*`, by a handover and by the command-line default, recorded and shown
+(§5):
+
+| Category | Applications |
+|---|---|
+| terminals | Terminal, iTerm2, Warp, Ghostty, kitty, Alacritty, WezTerm, GNOME Terminal, Konsole, xterm, Windows Terminal, cmd.exe, PowerShell |
+| runs code | Visual Studio Code, Cursor, JetBrains IDEs, Xcode, Zed, Script Editor, Automator, Shortcuts, Finder, File Explorer, Files, Dolphin; interpreters and shells by executable |
+| browsers driven as applications | Safari, Chrome, Edge, Firefox, Arc, Brave, … |
+| the operating system's shell | Spotlight, Alfred, Raycast, the Dock, Notification Center, Start menu, the taskbar, GNOME Shell, KRunner (YB-31 already handed these over; now `*` covers them too) |
+
+An MCP agent with no handover is still asked about each of these in its harness, as about any application: its
+grants decide, and a `*` it was granted now covers them.
+
+### 3.1.1 What still holds
+
+- **The hard exclusions** (§6.2), whatever is granted: Yam's own windows and processes, Yam's debugging endpoints,
+  the OS's authentication and lock windows, any window while Secure Event Input is on.
+- **The terminal that hosts a cockpit or `yam access watch` stays out of reach.** On the display it is excluded by
+  process identity for every agent and program: keys, clicks, drops and window changes into it are refused, and it is
+  masked in every screenshot (`view-hosts.ts`, W3B-33, W3B-34, W5-86, W5-204). Inside tmux the server is asked which
+  terminals show the view. Where a multiplexer cannot be asked (GNU screen, another multiplexer, an untrusted tmux),
+  **every running terminal** is excluded while the view runs (W3B-101). None of that reads the sensitive set, so
+  narrowing the set does not touch it.
+- **An application session on a terminal** (`yam surface connect --adapter ax --app Terminal`) drives the whole
+  application, including a window that may host a view, and the exclusion above is per window. So the part of W3B-56
+  that counts such sessions stays: while an agent or program has an application session open on a terminal or a
+  program that runs code (or a person shared one with it), the cockpit's and the watch's answers that **allow** are
+  off, said so on both views and refused by the broker. Their *Deny* and *Stop* stay live, and Yam's window answers as
+  always. The other half of W3B-56 goes (§7): a grant that lets someone type into a terminal no longer turns those
+  answers off, because every handover and every command-line program would now hold one, and the display path is
+  covered by the exclusion above.
+- **Masking that remains for the now-allowed categories.** A screenshot under `*` shows terminals, editors, file
+  managers, browsers and the shell, with these still painted over: password fields wherever the platform marks them
+  (secure text fields), Yam's windows, the terminal hosting a view, the OS's authentication windows, windows Yam cannot
+  attribute or that are translucent over others, another principal's session, and every window of the ask set unless
+  a grant names it. **Notification Center's banners** (W5-571: masked under `*` and reached only by name) are now
+  covered by `*`, as a handover already covered them (YB-31). A person who wants them kept out adds Notification
+  Center to the deny list (§6.3).
+- A screenshot of an application's session (`ax`, `uia`) still shows that application alone, whoever takes it
+  (W4-147).
 
 ### 3.2 Permissions
 
@@ -285,7 +335,13 @@ handover is asked), and *Allow* is as today: the switches' *Allowed* capabilitie
 |---|---|
 | **D4** (2026-10-05; narrowed 2026-10-30): "An unattributed CLI keeps today's behaviour for the fourteen existing operations" | Replaced: a command-line program is asked about the ask set, and gets computer control outside it under a person view (§2.2). Its "cannot change access" half stays |
 | `decide.ts:915–917`'s `control ? "deny" : "allow"` | Becomes the handover-like default of §2 |
-| The catalogue's default of **allow** for `app.drive` etc. for a command-line program on the sensitive set | Becomes ask (§3) |
+| The catalogue's default of **allow** for `app.drive` etc. for a command-line program on settings and password managers | Becomes ask (§3.1) |
+| **The sensitive set outside `*`** (design §4, §10.2): terminals, programs that run code and browsers "covered only by a grant that names them" | Narrowed to the ask set. `*`, a handover and the command-line default now cover terminals, editors, Finder and file managers, interpreters and shells, and browsers driven as applications. The asks MCP agents got for them under a handover stop |
+| **W3B-95** (`app.drive *` covered Terminal) and the wave 3b/4 verifications' re-checks (W3B-56, W4-40): a parent's `*` hands a nested server no terminal | Narrowed the same way: a parent's `*` hands on everything but the ask set and Yam |
+| **Typing into a terminal needed a grant naming it** (design §4; the keyboard, a drop and a paste: W4-43, W5-10, W5-111) | `input.keyboard` `*` now covers a terminal. A drop or a paste into one still needs `input.keyboard`, which a handover holds |
+| **W3B-56**: while anyone may type into a terminal, the cockpit's and the watch's answers that allow are off | Narrowed: only while an application session on a terminal or a program that runs code is open (§3.1.1). A grant that covers typing into a terminal no longer counts |
+| **W5-571** (2026-11-03, "B and C"): Notification Center outside `*` | `*` covers it, as YB-31 already did for a handover; the person can deny it (§3.1.1, §6.3) |
+| D12 known programs set to *Allow* never covered the sensitive set through `app.drive` | Never covers the ask set; covers the rest |
 | `session.observe`'s **deny** default for agents (`access.ts`, `defaultForAgents: "deny"`) | Becomes ask (§6.1) |
 | `web.attach`'s "allowed on loopback" | Loopback stays allowed only for a browser the program started; the person's own browser is asked (§3.2) |
 | **YB-60** (2026-11-27): "allow, but show it", for agents' web hosts | Extended to command-line programs, and to applications and started programs (§5.1) |
@@ -294,7 +350,7 @@ handover is asked), and *Allow* is as today: the switches' *Allowed* capabilitie
 | The window's 25 s hold (I4) for a command-line ask | 60 s, adjustable (§4.2) |
 | W4-108's label "An unnamed program · command line · pid N" | The run's label; "an unnamed program" only when the chain names nothing (§4.1) |
 | **2026-11-10 "one place, one prompt"** | Kept for MCP. A command-line program has no harness prompt, so its one place is Yam's window |
-| The handover "covers everything" (2026-11-10, "Cover them too") | Not reversed: a handover never covered the sensitive set (`*` never names it), and still does not. Only the `web.attach` case of §3.2 is new inside a handover |
+| The handover's limits (2026-11-10; the Agent guide: "Terminals, browsers, password managers, System Settings and programs that run code are still asked about one by one") | Narrowed to settings and password managers. One new ask inside a handover: `web.attach` to the person's own browser (§3.2) |
 
 ## 8. Tests and proof
 
@@ -308,8 +364,13 @@ In `packages/surface-control/test/`, new `cli-policy.test.ts`, with a fake proce
    once*, the connect succeeds. Answered *Deny*, it fails with exit 22 and `do-not-retry`. With **no answer in the
    wait**, it is refused with `do-not-retry` and the "Nobody answered" message, and the request stays waiting. With
    **no view live**, it is refused at once with `tell-person`.
-2. The same for 1Password, Keychain Access and Terminal (one per category), and for a click by `input` into a System
-   Settings window under computer control.
+2. The same for 1Password and Keychain Access, and for a click by `input` into a System Settings window under computer
+   control. **Terminal, Finder, Visual Studio Code and Safari** are allowed unasked for a command-line program and for
+   an MCP agent under a handover; an MCP agent with no handover is asked about them.
+2a. What still holds (§3.1.1): with a watch live, keys into its host terminal window are refused and the window is
+   masked; a screenshot under `*` paints System Settings and 1Password over and shows Terminal; with an application
+   session open on Terminal, the watch's *Allow* is refused by the broker; with only a handover live and no such
+   session, it is not.
 3. `connect --adapter ax --app "TextEdit"` (not sensitive) is allowed unasked. Access's status `recent` holds `Codex
    (command line) · used TextEdit`, once for two connects, and twice for two runs.
 4. `web.open https://www.amazon.in/…` twice from two commands of one run: allowed, one `access.web-reached` for
@@ -337,7 +398,7 @@ exit codes.
 ### 8.2 The release
 
 - Lockstep bump to 0.2.13, CHANGELOG section (for a public reader: "the command line is asked about the same things an
-  agent is, and shows in Access"), regenerated reference (`docs/reference/generated/…`, `llms.txt`, `llms-full.txt`).
+  agent is, and shows in Access"), with the "Since 0.2.0, in short" summary (§11), regenerated reference (`docs/reference/generated/…`, `llms.txt`, `llms-full.txt`).
 - The gate once on the head: `zsh ~/Workspace/Yam/.local/reports/2026-10-30-computer-control-wave-5/gate.sh "$PWD"
   ~/setup-logs/release-0.2.13/gate/`. Never `shell.spec.ts` or `record-in-do.spec.ts` on this Mac's display.
 - **Proof** on the installed app (with the owner's yes before `/Applications/Yam.app` is replaced) or in a macOS
@@ -355,10 +416,19 @@ exit codes.
   command line. A new short section, **"Using `yam` from your shell"**: you are named by the app you run in; the ask
   set waits for the person up to 60 s; `do-not-retry` is final; do not loop on it; prefer MCP when you can (the person
   answers in your own prompt).
+- Every 0.2.12 page that says terminals, browsers and programs that run code are asked about one by one now says
+  settings and password managers: the README's first screen ("terminals, browsers and password managers are still
+  asked about one by one"), the Agent guide, `docs/computer-use/*`, `docs/mcp.md`, the MCP server's instructions and
+  the handover's words (`HANDOVER_WORDS`, the form). A grep for `terminals, browsers` and `one by one` across `docs/`,
+  `README.md` and `packages/*/src` finds none left.
 - `docs/mcp.md` and the generated MCP and CLI references, for `--wait`, `--no-wait` and `yam access deny`.
 - No spec ids in user pages (0.2.12's rule).
 
-## 10. Decisions for the owner
+## 10. Decisions for the owner (answered 2026-12-08)
+
+The owner's answers: 1 "Yes, like a handover (Recommended)"; 2 **"Narrow: settings + passwords"**; 3 "Ask for my
+browser (Recommended)"; 4–7 "Yes, all as recommended (Recommended)". Decision 2 is built as its narrow alternative
+(§3.1). The questions as they were put:
 
 1. **A command-line program is treated as an agent under a handover** (§2), including **computer control** outside
    the ask set while a person view is live (§2.2), which is refused today. *Recommended.* The alternative keeps
@@ -379,3 +449,12 @@ exit codes.
    person's. The alternative raises Yam's window for every sensitive ask, from both kinds.
 7. **Answers for a command-line ask**: Allow once, Allow while it runs, Deny (§3.3), with no "always" in the ask.
    *Recommended.*
+
+## 11. The CHANGELOG: the first tag since 0.2.0
+
+0.2.13 is the first tag published since 0.2.0, so its CHANGELOG section carries the "Since 0.2.0, in short" summary,
+moved from 0.2.12's section (0.2.12 keeps its own docs entry). The summary is brought up to date for this release:
+the access lines say that the person is asked about System Settings and password managers, from an MCP agent or a
+command-line program alike; that everything else is decided by the agent's own harness (its prompt, or one handover),
+recorded and shown in Access's Recent; that a short deny list, which the person can change on Access, refuses the
+few truly dangerous things; and that a stop stops every agent and program.
