@@ -157,7 +157,7 @@ and told who has it** (*In use by …*), never queued and never silently retried
 Taking control is an explicit handoff, and whoever had it is released and told.
 
 To let the agent use the whole screen, turn on **It may ask to use this
-computer** first: [Let an agent use your computer](../getting-started/computer-control.md).
+computer** first: [Connect your agent](../computer-use/connect.md).
 
 ## When something goes wrong
 

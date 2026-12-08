@@ -70,7 +70,7 @@ sudo apt install ./yam_*_$(dpkg --print-architecture).deb
 
 **Windows** comes later: it has not been run on a real Windows computer yet.
 
-More: [Install the Yam app](https://github.com/SvatahLabs/Yam/blob/v${version}/docs/getting-started/computer-control.md#install-the-yam-app).
+More: [Install the Yam app](https://github.com/SvatahLabs/Yam/blob/v${version}/docs/computer-use/install.md).
 `;
 
 process.stdout.write(`${section}\n\n${install}`);

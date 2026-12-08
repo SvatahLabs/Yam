@@ -12,7 +12,11 @@ import { describe, expect, it } from "vitest";
 import { STOP_ON_THE_CHIP, STOP_WITH_NO_CHIP } from "../src/main/overlay.js";
 import { ASK_SERVICE_AGAIN, SERVICE_SILENT } from "../src/renderer/shell/parts.js";
 
-const page = readFileSync(fileURLToPath(new URL("../../../docs/getting-started/computer-control.md", import.meta.url)), "utf8").replace(/\s+/g, " ");
+/* The computer-use pages since 0.2.12: the mark's stops are on watching and stopping, the silent service on troubleshooting. */
+const page = ["watch-and-stop.md", "troubleshooting.md"]
+  .map((name) => readFileSync(fileURLToPath(new URL(`../../../docs/computer-use/${name}`, import.meta.url)), "utf8"))
+  .join("\n")
+  .replace(/\s+/g, " ");
 
 describe("the getting-started page says what the window and the mark say (W5-1549)", () => {
   it("quotes both of the mark's stops: with the chip on the screen, and with none", () => {
