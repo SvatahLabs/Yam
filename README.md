@@ -5,22 +5,61 @@
   </picture>
 </h1>
 
-**Give an AI agent hands. It drives a browser, a desktop app, an API or a terminal, and you can watch it work.**
+**Let your agent use your computer, and stay in charge.**
 
-Yam is an automation runtime from [Svatah Labs](https://github.com/SvatahLabs).
-It ships an MCP server, so any agent that speaks the Model Context Protocol can
-drive a real application through one set of tools. You and the agent share the
-same session, so you can watch what it does and take the controls back.
+Yam lets an AI agent, such as Claude Code or any client of the Model Context
+Protocol, see your screen, move the pointer and type, on a Mac or on Ubuntu.
+Yam decides every one of those acts, not the agent. Yam is from
+[Svatah Labs](https://github.com/SvatahLabs) and is in **Beta**.
 
-Everything the agent does can be saved and replayed later with no model running
-at all.
+- **You are asked first**, in your agent's own prompt or in Yam's window, with
+  every character it would type and its reason in its own words.
+- **One answer hands over a task** until the agent disconnects; terminals,
+  browsers and password managers are still asked about one by one.
+- **One stop for every agent**: Control-Option-Shift-Escape (Ctrl+Alt+Shift+Esc
+  on Linux), Stop in the menu bar, or `yam stop`. An audit only you can read
+  records what was asked, answered and done.
+- **No tool lets an agent grant itself anything**: no agent can allow, deny,
+  stop or resume, for itself or another.
+
+More: [How Yam keeps you in charge](docs/computer-use/in-charge.md).
+
+## Start in two steps
+
+**1. Install the Yam app.** On a Mac (macOS 13 or newer), in Terminal:
+
+```bash
+curl -fsSL https://github.com/SvatahLabs/Yam/releases/latest/download/install-yam-macos.sh | bash
+```
+
+On Ubuntu (GNOME on Xorg), install the `.deb` for your machine from the
+[latest release](https://github.com/SvatahLabs/Yam/releases).
+[Install the Yam app](docs/computer-use/install.md) says what the script does
+and why.
+
+**2. Connect Claude Code.** Open Yam, go to **Access**, and choose **Connect
+Claude Code** under **Set up**; Set up also walks you through the permissions
+macOS wants. From a terminal: `yam setup claude-code`. For any other agent,
+see [Connect your agent](docs/computer-use/connect.md).
+
+Then ask your agent to do something on your computer. It asks you first.
+[What you'll be asked](docs/computer-use/what-you-are-asked.md) lists every
+question, in order.
+
+**If you are an agent**, read the [Agent guide](docs/agents/guide.md) before
+you use Yam's tools.
+
+## Drive and replay any surface
+
+Yam is also an automation runtime. Its MCP server lets any agent drive a
+browser, a desktop app, an API or a terminal through one set of tools, and
+you can watch it work and take the controls back. Everything the agent does
+can be saved and replayed later with no model running at all.
 
 ![Yam driving a real website](docs/images/yam-drives-a-site.gif)
 
 Yam opening a site, going to the docs, filling a login form, and reading the
 error. Every step went through Yam's own tools.
-
-## Give an agent hands
 
 ### What your agent gets
 
@@ -347,7 +386,9 @@ or the runnable version in
 
 | If you want to | Read |
 |---|---|
-| set up an agent | [Yam and MCP](docs/mcp.md) |
+| let an agent use your computer | [Let an agent use your computer](docs/getting-started/computer-control.md) |
+| use Yam as an agent | [Agent guide](docs/agents/guide.md) · [`llms.txt`](llms.txt) |
+| set up an agent to drive a surface | [Yam and MCP](docs/mcp.md) |
 | install it and run something | [Setup](docs/setup.md) |
 | see everything Yam does | [Features](docs/features.md) |
 | learn from working examples | [Examples](docs/examples.md) |
@@ -373,7 +414,7 @@ only want bindings in an existing Playwright suite.
 
 ## Status
 
-The packages are on npm: every command above installs them. The desktop app,
+Yam is in **Beta**. The packages are on npm: every command above installs them. The desktop app,
 which computer control needs, comes from the
 [GitHub releases](https://github.com/SvatahLabs/Yam/releases). On a Mac, one
 command in Terminal installs it:
@@ -389,7 +430,7 @@ updates Yam and keeps the permissions macOS gave it. On Ubuntu, install the
 `.deb` for your machine (amd64 or arm64) after
 `sha256sum --check --ignore-missing SHA256SUMS`. Windows comes
 later: it has not been run on a real Windows computer yet.
-[Install the Yam app](docs/getting-started/computer-control.md#install-the-yam-app)
+[Install the Yam app](docs/computer-use/install.md)
 says more. The Python
 and Java clients are not published to PyPI or Maven Central; build them from
 [`clients/`](clients/README.md).

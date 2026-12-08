@@ -1,42 +1,51 @@
 # Yam documentation
 
-Yam is a deterministic automation runtime with a standard agent surface, from
-[Svatah Labs](https://github.com/SvatahLabs). Describe a behaviour once in plain
-language, bind it to the real elements by driving the real platform, then replay
-that plan deterministically, with no model in the loop. The
+Yam lets an AI agent use your computer while you stay in charge: it sees the
+screen, moves the pointer and types, and Yam decides every act, asks you first,
+and stops every agent at one key. Yam is also an automation runtime: an agent
+drives a browser, a desktop app, an API or a terminal through one set of tools,
+and what it did can be replayed later with no model in the loop. Yam is from
+[Svatah Labs](https://github.com/SvatahLabs) and is in **Beta**. The
 [support matrix](reference/generated/support-matrix.md) says which platforms
-that covers and how far each has been driven; it is generated from measured
-runs rather than written.
+have been driven and how far; it is generated from measured runs rather than
+written.
 
-The documentation is organised by what you are trying to do.
-
-| If you want to | Read |
+| If you are | Start with |
 |---|---|
-| connect an AI agent to Yam | [Yam MCP](concepts/yam-mcp.md) |
-| install it and run something | [Setup](setup.md) |
-| see everything Yam does | [Features](features.md) |
-| learn from working examples | [Examples](examples.md) |
-| look up a command, tool or endpoint | [API reference](api.md) |
-| get bindings into an existing Playwright suite | [Playwright quick start](getting-started/playwright-quick-start.md) |
-| do one specific task | [Guides](#guides) |
-| understand how and why it works | [Concepts](#concepts) |
-| work on Yam itself | [Developer guide](developer-guide.md) |
-| send a change | [Contributing](../CONTRIBUTING.md) |
+| a person who wants an agent to use your computer | [How Yam keeps you in charge](computer-use/in-charge.md) |
+| an agent about to use Yam's tools | [Agent guide](agents/guide.md) |
+| wiring Yam MCP into an agent | [Yam MCP](concepts/yam-mcp.md) and [MCP](mcp.md) |
+| testing or automating an application | [Setup](setup.md), then [Your first flow](getting-started/first-flow.md) |
+| working on Yam itself | [Developer guide](developer-guide.md) |
 
-## Start here
+## For people: let an agent use your computer
 
-1. [Setup](setup.md), from `npm install` to a working machine, including the
-   permissions macOS wants and which program it grants them to.
-2. [Features](features.md), what Yam does, one feature at a time, with pictures.
-3. [Examples](examples.md), working code for the things people do most.
+1. [How Yam keeps you in charge](computer-use/in-charge.md), the promise on one screen.
+2. [Install the Yam app](computer-use/install.md), one Terminal command on a Mac, a `.deb` on Ubuntu.
+3. [Connect your agent](computer-use/connect.md), Connect Claude Code, or the configuration for any MCP agent.
+4. [What you'll be asked, in order](computer-use/what-you-are-asked.md), the OS permissions, the agent's request, Yam's prompts.
+5. [Watching and stopping](computer-use/watch-and-stop.md), the mark, the menu bar, and the stop keys.
+6. [What's refused, and why](computer-use/refusals.md), and the log only you read.
+7. [Troubleshooting](computer-use/troubleshooting.md).
 
-## Getting started, in detail
+The same steps on one page: [Let an agent use your computer](getting-started/computer-control.md).
 
-1. [Install Yam and control something](getting-started/install-and-first-control.md), from `npm install` to a browser and a native application driven by hand, then by an agent through Yam MCP.
-2. [Bindings in a plain Playwright project](getting-started/playwright-quick-start.md), the smaller thing to adopt if you already have a Playwright suite.
-3. [Your first flow](getting-started/first-flow.md), from `yam init` to a replayed plan.
-4. [One plan, three ways to run it](getting-started/one-plan-three-ways.md), as a test, a workflow and an agent tool.
-5. [Let an agent use your computer](getting-started/computer-control.md), the computer profile, the first request, and how to stop every agent.
+## For agents
+
+- [Agent guide](agents/guide.md), what to do before and while you use Yam: the profiles, asking for access, every refusal and what to do next, the stop, and what never to do.
+- [MCP tools by profile](reference/generated/mcp-tools.md), every tool's description and inputs, generated from the server.
+- [`llms.txt`](../llms.txt), an index of these pages, and [`llms-full.txt`](../llms-full.txt), the guide, the tools and the computer-use pages in one file.
+- [MCP](mcp.md), the server's options and tools, for the person wiring it up, and [Yam MCP](concepts/yam-mcp.md), how an agent's session becomes a test.
+
+## Drive and replay any surface
+
+1. [Setup](setup.md), from `npm install` to a working machine, including the permissions macOS wants and which program it grants them to.
+2. [Install Yam and control something](getting-started/install-and-first-control.md), a browser and a native application driven by hand, then by an agent through Yam MCP.
+3. [Features](features.md), what Yam does, one feature at a time, with pictures, and [Examples](examples.md), working code for the things people do most.
+4. [Your first flow](getting-started/first-flow.md), from `yam init` to a replayed plan.
+5. [One plan, three ways to run it](getting-started/one-plan-three-ways.md), as a test, a workflow and an agent tool.
+6. [Bindings in a plain Playwright project](getting-started/playwright-quick-start.md), the smaller thing to adopt if you already have a Playwright suite.
+7. [API reference](api.md), the four ways in and which to pick.
 
 ## Guides
 
@@ -74,6 +83,7 @@ Written by hand:
 
 Generated from the code by `pnpm docs:build`, and checked in CI so they cannot drift:
 
+- [MCP tools by profile](reference/generated/mcp-tools.md), what the server offers an agent
 - [Support matrix](reference/generated/support-matrix.md), which adapters have been driven and how far
 - [The `yam` command line](reference/generated/cli.md)
 - [Packages and their exports](reference/generated/packages/README.md)
