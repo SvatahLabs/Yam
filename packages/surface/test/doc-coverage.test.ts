@@ -64,11 +64,12 @@ describe("docs/agent-surface.md (REQ-SURF-1)", () => {
     expect(doc).toMatch(new RegExp(`^\\| \`${name}\` \\|`, "m"));
   });
 
-  it("links the wire schemas and the requirements it implements", () => {
+  it("links the wire schemas and the design it implements", () => {
     expect(doc).toContain("packages/schema/json/");
-    for (const req of ["REQ-SURF-1", "REQ-SURF-2", "REQ-SURF-3", "REQ-SURF-4", "REQ-SURF-5"]) {
-      expect(doc).toContain(req);
-    }
+    // By link, not by requirement id: a user page carries no specification ids (release-0.2.12 § 6).
+    expect(doc).toContain("](spec/lld.md)");
+    expect(doc).toContain("](spec/hld.md)");
+    expect(doc).not.toMatch(/REQ-SURF-\d/);
   });
 });
 

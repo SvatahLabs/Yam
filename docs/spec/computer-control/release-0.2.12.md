@@ -31,7 +31,7 @@ is spread across the MCP server's instructions, a page written for the person, a
 
 ## 2. `docs/README.md`, by reader
 
-svatah-portal builds the site's sidebar from this page's `##` sections, so the sections are the navigation:
+The portal behind yam.svatah.com builds the site's sidebar from this page's `##` sections, so the sections are the navigation:
 
 1. **For people: let an agent use your computer** (first): How Yam keeps you in charge, then the pages of §3 in order.
 2. **For agents**: the Agent guide (§4), the MCP tool reference (generated, §4), `llms.txt` (§5), and Yam MCP for the
@@ -128,7 +128,7 @@ reads the pages that now hold the quoted words.
 ## 8. Not in 0.2.12
 
 - The portal (hero copy, Downloads for the Mac zip and both `.deb`s, docs re-synced at the tag, serving `llms.txt`):
-  svatah-portal, after the tag.
+  the portal's own repository, after the tag.
 - Screenshots of each prompt in the computer-use pages: the pages quote the words; pictures need a sitting on a
   released build.
 - An `AGENTS.md` for contributors' agents: a different reader (someone working on Yam's code).
