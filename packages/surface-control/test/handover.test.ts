@@ -262,7 +262,8 @@ describe("a handover (D2)", () => {
     try {
       const remote = await decideAs(agent, "web.attach", "http://192.168.1.20:9222");
       expect(remote.effect, remote.reason).toBe("deny");
-      expect(remote.reason).toContain("deny list");
+      // The never-allowed list's default, in today's words, which the launch fixture holds (W5-1456).
+      expect(remote.reason).toMatch(/loopback only/);
       const theirs = await decideAs(agent, "web.attach", "http://127.0.0.1:9229");
       expect(theirs.effect, theirs.reason).not.toBe("allow");
     } finally {

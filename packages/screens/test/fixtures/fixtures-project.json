@@ -3255,8 +3255,8 @@
     {
       "behavior": "test",
       "bindingsHash": "551b0a87e3d8f6aa9d560ed1f2969e165bfe2b3b52cec72a7707b0a6085bfb19",
-      "configHash": "e643d7cd1226ea4fcc35e189595a080fdf84fbc07526924f93d2dc1b82978ea7",
-      "endedAt": "2026-12-08T06:41:58.890Z",
+      "configHash": "56e3c008a5d0e833b1b796745177291bc4ca3fe5d9ea7a8258caa54a1f9c1f64",
+      "endedAt": "2026-09-09T06:35:15.135Z",
       "exitCode": 11,
       "flows": {
         "(selected)": {
@@ -3274,7 +3274,7 @@
       "planHash": "7a56729f1c9526f1f9f5418d7f1e75e797cb90335686e82654682497c00b1202",
       "runId": "comp",
       "schemaVersion": "1.0.0",
-      "startedAt": "2026-12-08T06:41:49.476Z",
+      "startedAt": "2026-09-09T06:35:05.844Z",
       "totals": {
         "aborted": 0,
         "failed": 1,
@@ -3496,7 +3496,7 @@
     "status": {
       "you": {
         "kind": "unattributed",
-        "label": "Claude Code (command line)"
+        "label": "An unnamed program · Yam's service · pid <pid>"
       },
       "stopped": false,
       "watched": false,
@@ -3519,8 +3519,8 @@
       "summary": {
         "behavior": "test",
         "bindingsHash": "551b0a87e3d8f6aa9d560ed1f2969e165bfe2b3b52cec72a7707b0a6085bfb19",
-        "configHash": "e643d7cd1226ea4fcc35e189595a080fdf84fbc07526924f93d2dc1b82978ea7",
-        "endedAt": "2026-12-08T06:41:58.890Z",
+        "configHash": "56e3c008a5d0e833b1b796745177291bc4ca3fe5d9ea7a8258caa54a1f9c1f64",
+        "endedAt": "2026-09-09T06:35:15.135Z",
         "exitCode": 11,
         "flows": {
           "(selected)": {
@@ -3538,7 +3538,7 @@
         "planHash": "7a56729f1c9526f1f9f5418d7f1e75e797cb90335686e82654682497c00b1202",
         "runId": "comp",
         "schemaVersion": "1.0.0",
-        "startedAt": "2026-12-08T06:41:49.476Z",
+        "startedAt": "2026-09-09T06:35:05.844Z",
         "totals": {
           "aborted": 0,
           "failed": 1,
@@ -3557,9 +3557,9 @@
           "line": 39,
           "text": "Click the Book a slot link",
           "status": "passed",
-          "startedAt": "2026-12-08T06:41:49.609Z",
-          "endedAt": "2026-12-08T06:41:49.645Z",
-          "durationMs": 36,
+          "startedAt": "2026-09-09T06:35:06.005Z",
+          "endedAt": "2026-09-09T06:35:06.056Z",
+          "durationMs": 51,
           "matched": {
             "ref": "h0",
             "candidateIndex": 0,
@@ -3575,9 +3575,9 @@
           "line": 40,
           "text": "Type \"Indiranagar\" into the location field",
           "status": "passed",
-          "startedAt": "2026-12-08T06:41:49.645Z",
-          "endedAt": "2026-12-08T06:41:49.668Z",
-          "durationMs": 23,
+          "startedAt": "2026-09-09T06:35:06.056Z",
+          "endedAt": "2026-09-09T06:35:06.084Z",
+          "durationMs": 28,
           "matched": {
             "ref": "h0",
             "candidateIndex": 0,
@@ -3593,9 +3593,9 @@
           "line": 41,
           "text": "Click the Book now button",
           "status": "passed",
-          "startedAt": "2026-12-08T06:41:49.668Z",
-          "endedAt": "2026-12-08T06:41:49.684Z",
-          "durationMs": 16,
+          "startedAt": "2026-09-09T06:35:06.084Z",
+          "endedAt": "2026-09-09T06:35:06.111Z",
+          "durationMs": 27,
           "matched": {
             "ref": "h1",
             "candidateIndex": 0,
@@ -3611,9 +3611,9 @@
           "line": 42,
           "text": "Remember the text of the booking reference as reference",
           "status": "passed",
-          "startedAt": "2026-12-08T06:41:49.684Z",
-          "endedAt": "2026-12-08T06:41:49.688Z",
-          "durationMs": 4,
+          "startedAt": "2026-09-09T06:35:06.111Z",
+          "endedAt": "2026-09-09T06:35:06.114Z",
+          "durationMs": 3,
           "matched": {
             "ref": "h2",
             "candidateIndex": 0,
@@ -3632,12 +3632,12 @@
           "line": 45,
           "text": "Click the pay button",
           "status": "failed",
-          "startedAt": "2026-12-08T06:41:49.688Z",
-          "endedAt": "2026-12-08T06:41:58.851Z",
-          "durationMs": 9163,
+          "startedAt": "2026-09-09T06:35:06.115Z",
+          "endedAt": "2026-09-09T06:35:15.080Z",
+          "durationMs": 8965,
           "failure": {
             "class": "locator",
-            "message": "Could not resolve \"checkout.pay-button\" (the pay button): 5 candidates tried, none matched exactly one element.\n  testid \"pay\" — matched nothing (1750 ms)\n  role button \"Pay\" — matched nothing (1850 ms)\n  text \"Pay\" — matched nothing (1848 ms)\n  css \"[data-testid=\\\"pay\\\"]\" — matched nothing (1842 ms)\n  xpath \"//*[@data-testid='pay']\" — matched nothing (1850 ms)\n  session at http://127.0.0.1:4173/booking",
+            "message": "Could not resolve \"checkout.pay-button\" (the pay button): 5 candidates tried, none matched exactly one element.\n  testid \"pay\" — matched nothing (1781 ms)\n  role button \"Pay\" — matched nothing (1792 ms)\n  text \"Pay\" — matched nothing (1784 ms)\n  css \"[data-testid=\\\"pay\\\"]\" — matched nothing (1785 ms)\n  xpath \"//*[@data-testid='pay']\" — matched nothing (1775 ms)\n  session at http://127.0.0.1:4173/booking",
             "candidatesTried": [
               {
                 "by": "testid",
@@ -3691,9 +3691,9 @@
           "line": 48,
           "text": "Click the cancel booking button",
           "status": "passed",
-          "startedAt": "2026-12-08T06:41:58.851Z",
-          "endedAt": "2026-12-08T06:41:58.868Z",
-          "durationMs": 17,
+          "startedAt": "2026-09-09T06:35:15.080Z",
+          "endedAt": "2026-09-09T06:35:15.111Z",
+          "durationMs": 31,
           "matched": {
             "ref": "h3",
             "candidateIndex": 0,
@@ -3709,8 +3709,8 @@
           "line": 51,
           "text": "The booking reference should say {I want to book and then fail.reference}",
           "status": "passed",
-          "startedAt": "2026-12-08T06:41:58.868Z",
-          "endedAt": "2026-12-08T06:41:58.874Z",
+          "startedAt": "2026-09-09T06:35:15.111Z",
+          "endedAt": "2026-09-09T06:35:15.117Z",
           "durationMs": 6,
           "matched": {
             "ref": "h4",
@@ -3722,7 +3722,7 @@
       "audit": [
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.476Z",
+          "at": "2026-09-09T06:35:05.844Z",
           "seq": 0,
           "kind": "run",
           "detail": {
@@ -3736,7 +3736,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.609Z",
+          "at": "2026-09-09T06:35:06.005Z",
           "seq": 1,
           "kind": "story",
           "story": "I want to book and then fail",
@@ -3746,7 +3746,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.610Z",
+          "at": "2026-09-09T06:35:06.007Z",
           "seq": 2,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3755,11 +3755,11 @@
             "method": "state"
           },
           "outcome": "ok",
-          "durationMs": 1
+          "durationMs": 2
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.619Z",
+          "at": "2026-09-09T06:35:06.016Z",
           "seq": 3,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3778,11 +3778,11 @@
             "matched": 1
           },
           "outcome": "ok",
-          "durationMs": 8
+          "durationMs": 9
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.645Z",
+          "at": "2026-09-09T06:35:06.056Z",
           "seq": 4,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3797,11 +3797,11 @@
             ]
           },
           "outcome": "ok",
-          "durationMs": 26
+          "durationMs": 40
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.652Z",
+          "at": "2026-09-09T06:35:06.067Z",
           "seq": 5,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3810,11 +3810,11 @@
             "method": "state"
           },
           "outcome": "ok",
-          "durationMs": 7
+          "durationMs": 11
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.661Z",
+          "at": "2026-09-09T06:35:06.077Z",
           "seq": 6,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3833,11 +3833,11 @@
             "matched": 1
           },
           "outcome": "ok",
-          "durationMs": 9
+          "durationMs": 10
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.668Z",
+          "at": "2026-09-09T06:35:06.084Z",
           "seq": 7,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3858,7 +3858,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.669Z",
+          "at": "2026-09-09T06:35:06.085Z",
           "seq": 8,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3871,7 +3871,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.671Z",
+          "at": "2026-09-09T06:35:06.087Z",
           "seq": 9,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3894,7 +3894,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.684Z",
+          "at": "2026-09-09T06:35:06.111Z",
           "seq": 10,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3909,11 +3909,11 @@
             ]
           },
           "outcome": "ok",
-          "durationMs": 13
+          "durationMs": 24
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.684Z",
+          "at": "2026-09-09T06:35:06.111Z",
           "seq": 11,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3926,7 +3926,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.686Z",
+          "at": "2026-09-09T06:35:06.113Z",
           "seq": 12,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3949,7 +3949,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.688Z",
+          "at": "2026-09-09T06:35:06.114Z",
           "seq": 13,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3966,7 +3966,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:49.688Z",
+          "at": "2026-09-09T06:35:06.115Z",
           "seq": 14,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3979,7 +3979,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:51.438Z",
+          "at": "2026-09-09T06:35:07.896Z",
           "seq": 15,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -3998,11 +3998,11 @@
             "matched": 0
           },
           "outcome": "ok",
-          "durationMs": 1750
+          "durationMs": 1781
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:53.288Z",
+          "at": "2026-09-09T06:35:09.688Z",
           "seq": 16,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -4022,11 +4022,11 @@
             "matched": 0
           },
           "outcome": "ok",
-          "durationMs": 1850
+          "durationMs": 1792
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:55.136Z",
+          "at": "2026-09-09T06:35:11.472Z",
           "seq": 17,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -4045,11 +4045,11 @@
             "matched": 0
           },
           "outcome": "ok",
-          "durationMs": 1848
+          "durationMs": 1785
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:56.978Z",
+          "at": "2026-09-09T06:35:13.257Z",
           "seq": 18,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -4068,11 +4068,11 @@
             "matched": 0
           },
           "outcome": "ok",
-          "durationMs": 1843
+          "durationMs": 1784
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.828Z",
+          "at": "2026-09-09T06:35:15.031Z",
           "seq": 19,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -4091,11 +4091,11 @@
             "matched": 0
           },
           "outcome": "ok",
-          "durationMs": 1849
+          "durationMs": 1775
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.828Z",
+          "at": "2026-09-09T06:35:15.034Z",
           "seq": 20,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -4104,11 +4104,11 @@
             "method": "state"
           },
           "outcome": "ok",
-          "durationMs": 0
+          "durationMs": 2
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.850Z",
+          "at": "2026-09-09T06:35:15.079Z",
           "seq": 21,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -4117,11 +4117,11 @@
             "method": "screenshot"
           },
           "outcome": "ok",
-          "durationMs": 22
+          "durationMs": 44
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.851Z",
+          "at": "2026-09-09T06:35:15.080Z",
           "seq": 22,
           "kind": "surface",
           "story": "I want to book and then fail",
@@ -4130,11 +4130,11 @@
             "method": "state"
           },
           "outcome": "ok",
-          "durationMs": 0
+          "durationMs": 1
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.851Z",
+          "at": "2026-09-09T06:35:15.080Z",
           "seq": 23,
           "kind": "policy",
           "story": "I want to book and then fail",
@@ -4147,7 +4147,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.851Z",
+          "at": "2026-09-09T06:35:15.080Z",
           "seq": 24,
           "kind": "story",
           "story": "cancel a booking",
@@ -4157,7 +4157,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.851Z",
+          "at": "2026-09-09T06:35:15.081Z",
           "seq": 25,
           "kind": "surface",
           "story": "cancel a booking",
@@ -4170,7 +4170,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.854Z",
+          "at": "2026-09-09T06:35:15.083Z",
           "seq": 26,
           "kind": "surface",
           "story": "cancel a booking",
@@ -4193,7 +4193,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.868Z",
+          "at": "2026-09-09T06:35:15.111Z",
           "seq": 27,
           "kind": "surface",
           "story": "cancel a booking",
@@ -4208,11 +4208,11 @@
             ]
           },
           "outcome": "ok",
-          "durationMs": 14
+          "durationMs": 27
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.868Z",
+          "at": "2026-09-09T06:35:15.111Z",
           "seq": 28,
           "kind": "surface",
           "story": "cancel a booking",
@@ -4225,7 +4225,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.870Z",
+          "at": "2026-09-09T06:35:15.113Z",
           "seq": 29,
           "kind": "surface",
           "story": "cancel a booking",
@@ -4248,7 +4248,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.871Z",
+          "at": "2026-09-09T06:35:15.114Z",
           "seq": 30,
           "kind": "surface",
           "story": "cancel a booking",
@@ -4261,7 +4261,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.873Z",
+          "at": "2026-09-09T06:35:15.116Z",
           "seq": 31,
           "kind": "surface",
           "story": "cancel a booking",
@@ -4284,7 +4284,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.874Z",
+          "at": "2026-09-09T06:35:15.117Z",
           "seq": 32,
           "kind": "surface",
           "story": "cancel a booking",
@@ -4301,7 +4301,7 @@
         },
         {
           "runId": "comp",
-          "at": "2026-12-08T06:41:58.874Z",
+          "at": "2026-09-09T06:35:15.117Z",
           "seq": 33,
           "kind": "output",
           "story": "cancel a booking",

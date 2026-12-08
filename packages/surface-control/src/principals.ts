@@ -801,7 +801,8 @@ export class Principals {
      * one id, until Codex's process ends. Where the chain names nothing, as
      * before: an unnamed program, its own principal.
      */
-    const run = declared.transport === "cli" || declared.transport === "service" ? programRunOf(chain) : undefined;
+    // The command line only: Yam's own service is Yam, never named by the program that started it (0.2.13).
+    const run = declared.transport === "cli" ? programRunOf(chain) : undefined;
     const principal: Principal =
       run === undefined
         ? { ...base, kind: "unattributed", label: unnamedProgram(declared.transport, self?.pid) }
