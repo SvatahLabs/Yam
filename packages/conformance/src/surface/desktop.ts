@@ -180,6 +180,25 @@ async function settled(
 }
 
 /**
+ * The palette's tree once it has finished arriving, after its opener was pressed.
+ *
+ * Not the first read after the press. The palette draws its rows, then orders
+ * them for the screen in view, and a row's place in the tree is how `atspi`
+ * addresses it (an index path from the window down): the Linux gate read the
+ * palette at once, pressed `palette-go-flows` by the path that read gave it,
+ * and the bus answered `IndexError` because the rows had moved under it. Polled
+ * for the row the caller is about to press, then read until the tree stops
+ * changing, as a rail screen is (`settled`).
+ */
+async function paletteSettled(
+  context: Parameters<ConformanceCase["run"]>[0],
+  row: string,
+): Promise<readonly Node[]> {
+  await until(context, row, 15_000);
+  return await settled(context, "palette");
+}
+
+/**
  * Open a screen the rail does not carry, through the command palette.
  *
  * `run`, `record`, `heal` and `explorer` are reached from another screen — a run
@@ -202,7 +221,7 @@ async function openFromPalette(
   if (opener === undefined) return before;
 
   await context.surface.act("click", opener.ref);
-  const open = (await context.surface.snapshot()).nodes as readonly Node[];
+  const open = await paletteSettled(context, `palette-go-${screen}`);
   /*
    * By id, not by name. A palette row's accessible name is its whole contents —
    * the area, the label and the CLI command — so a search for "Go to Run"
@@ -224,15 +243,24 @@ async function openFromPalette(
 }
 
 /**
- * The rows the command palette offers here, without choosing one.
+ * The rows the command palette offers here, without running one.
  *
  * Every toolbar action is a palette row by construction (`actionsForScreen` is
  * both lists), which is what makes a button the toolbar has shed still
- * reachable. Opened, read, and closed with Escape, so the screen is left as it
- * was found.
+ * reachable. Opened, read, and closed by choosing the `Go to` row of the screen
+ * in view (`here`), so the screen is left as it was found.
+ *
+ * Not closed with Escape. The `atspi` gate on run 48127700207 pressed Escape
+ * here and the palette stayed open with its field reading as a query and no row
+ * left under it; Radix keeps the rest of the window `aria-hidden` while the
+ * dialog is open, so every case after `app.run` found no rail at all and
+ * failed, eight of them. A key is the adapter's to synthesise and this case is
+ * not about keys: a `Go to` row is a control the palette itself offers, chosen
+ * the way every other control in this suite is, on every adapter.
  */
 async function paletteRows(
   context: Parameters<ConformanceCase["run"]>[0],
+  here: string,
 ): Promise<ReadonlySet<string>> {
   const before = (await context.surface.snapshot()).nodes as readonly Node[];
   const opener = before.find(
@@ -244,43 +272,73 @@ async function paletteRows(
   if (opener === undefined) return new Set();
 
   await context.surface.act("click", opener.ref);
-  const open = (await context.surface.snapshot()).nodes as readonly Node[];
+  const open = await paletteSettled(context, `palette-go-${here}`);
   const rows = new Set(
     open
       .map((node) => node.native?.["automationId"])
       .filter((one): one is string => one?.startsWith("palette-") === true),
   );
-  await context.surface.act("press", undefined, { key: "Escape" });
+  const back = `palette-go-${here}`;
+  const row = open.find((node) => node.native?.["automationId"] === back);
+  context.check(`the palette has a "${back}" row to close it on`, row !== undefined, {
+    expected: `a control whose automationId is "${back}"`,
+    actual: [...rows].filter((one) => one.startsWith("palette-go-")),
+  });
+  if (row !== undefined) await context.surface.act("click", row.ref);
   await settled(context, "palette's");
   return rows;
 }
 
 /**
- * Open the Session screen in one of its modes (Draft 2.27).
+ * Open Session's record view, the way a person reaches it now (224d3c00,
+ * 30770e4d).
  *
- * Record is not a screen any more. Draft 2.27 merged Surfaces and Record into
- * Session, whose Record, Say and Do are modes on one screen, and the palette's
- * `Go to` group lost its `record` row with them — which is how the healing case
- * below went on asking for `palette-go-record` after it had gone. The route a
- * person takes is the rail's Session row and then the mode's tab, both by id.
+ * Record is not a tab any more. Draft 2.27 made Record, Say and Do modes of
+ * Session, and this went there by the rail's Session row and the
+ * `session-mode-record` tab. The owner's UAT on 2026-10-18 took the strip away
+ * ("Record was a tab that watched nothing; it is Do's button now", 224d3c00):
+ * with one mode left Session draws no tabs, and the record view is what Flows'
+ * Bind targets opens (30770e4d). That is the route the app's own
+ * `shell.spec.ts` takes (`goToMode("record")`): choose a flow, then Bind
+ * targets — on the bar, or in the palette where a narrow bar has shed it.
+ *
+ * The flow is the one `startARun` runs: Bind targets with nothing chosen binds
+ * every flow, and is not offered while any of them needs a typed input.
  */
-async function openSessionMode(
+async function openRecordView(
   context: Parameters<ConformanceCase["run"]>[0],
-  mode: "record" | "say" | "do",
 ): Promise<readonly Node[]> {
-  const session = await openScreen(context, "rail-session");
-  const tabId = `session-mode-${mode}`;
-  const tab = session.find((node) => node.native?.["automationId"] === tabId);
-  context.check(`the Session screen has a "${tabId}" tab`, tab !== undefined, {
-    expected: `a control whose automationId is "${tabId}"`,
-    actual: session
-      .filter((node) => node.role === "tab")
-      .map((node) => node.native?.["automationId"] ?? node.name),
-  });
-  if (tab === undefined) return session;
+  const flows = await chooseFlow(context, ONE_FLOW);
+  if (flows === undefined) return (await context.surface.snapshot()).nodes as readonly Node[];
 
-  await context.surface.act("click", tab.ref);
-  return await settled(context, `Session ${mode}`);
+  const bind = flows.find((node) => node.native?.["automationId"] === "action-record-start");
+  if (bind !== undefined) {
+    await context.surface.act("click", bind.ref);
+  } else {
+    const opener = flows.find((node) => node.native?.["automationId"] === "open-command-palette");
+    context.check("the top bar offers the command palette", opener !== undefined, {
+      expected: 'a control whose automationId is "open-command-palette"',
+    });
+    if (opener === undefined) return flows;
+    await context.surface.act("click", opener.ref);
+    const open = await paletteSettled(context, "palette-record-start");
+    const row = open.find((node) => node.native?.["automationId"] === "palette-record-start");
+    context.check("Bind targets is offered, on the Flows bar or in the palette", row !== undefined, {
+      expected: 'a control whose automationId is "action-record-start", or the palette row "palette-record-start"',
+      actual: open
+        .map((node) => node.native?.["automationId"])
+        .filter((one) => one?.startsWith("palette-") === true)
+        .slice(0, 20),
+    });
+    if (row === undefined) return open;
+    await context.surface.act("click", row.ref);
+  }
+
+  const arrived = await until(context, "record-session");
+  context.check("Bind targets opened Session's record view", arrived, {
+    expected: 'a control whose automationId is "record-session", within 60 s',
+  });
+  return await settled(context, "record view");
 }
 
 /**
@@ -307,13 +365,79 @@ function inside(nodes: readonly Node[], root: Node): Node[] {
   return out;
 }
 
+/**
+ * Characters that draw nothing and only say where a line may break: the soft
+ * hyphen, the zero-width space and joiners, the word joiner and the BOM.
+ */
+const INVISIBLE_BREAKS = /[\u00ad\u200b-\u200d\u2060\ufeff]/gu;
+
 /** Everything `node` and its descendants say. */
 function subtreeText(nodes: readonly Node[], node: Node): string {
   return [node, ...inside(nodes, node)]
     .map((one) => `${one.name ?? ""} ${one.value ?? ""}`)
     .join(" ")
+    .replace(INVISIBLE_BREAKS, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Whether `text`, read off a subtree, says `wanted` — a file name, an address,
+ * an id: a value with no spaces of its own.
+ *
+ * Compared with the spaces taken out (W2U-14, 83c35c3c). The app offers a line
+ * break after each separator of such a value — `<wbr>` in `Breakable`, which
+ * draws nothing and which a person reads as one word — and Chromium publishes
+ * each piece as a text node of its own. `subtreeText` joins nodes with a space,
+ * so `guards-and-compensation.flow` arrived on `ax` and `uia` as
+ * "guards- and- compensation. flow" (run 48127700207), and the gate said the
+ * flow list did not offer a flow that was on the screen. What the window says
+ * is right; the joining is the suite's, so the suite undoes it.
+ */
+function says(text: string, wanted: string): boolean {
+  const squeeze = (one: string): string => one.replace(INVISIBLE_BREAKS, "").replace(/\s+/g, "");
+  return squeeze(text).includes(squeeze(wanted));
+}
+
+/**
+ * The one flow the cases that need a flow chosen choose.
+ *
+ * Run, and Bind targets, with nothing selected act on *every* flow the project
+ * has, and two of the fixtures' stories take a typed input with no default. The
+ * service answers that honestly and the status bar says so:
+ *
+ *   /run answered 400: {"error":"missing-inputs","missing":[…]}
+ *
+ * which is correct behaviour and not a run. `guards-and-compensation.flow`
+ * needs nothing.
+ */
+const ONE_FLOW = "guards-and-compensation.flow";
+
+/**
+ * Open Flows and choose `wanted` in its list; the screen after, or `undefined`
+ * (checked) when the list does not offer it.
+ */
+async function chooseFlow(
+  context: Parameters<ConformanceCase["run"]>[0],
+  wanted: string,
+): Promise<readonly Node[] | undefined> {
+  const flows = await openScreen(context, "rail-flows", "flows-list");
+  /*
+   * By what the row *says*, not by its own name: a table row's accessible name
+   * is empty on macOS and the file name is on a cell inside it. Reading the
+   * subtree is what a person does when they look at a row.
+   */
+  const row = flows.find((node) => node.role === "row" && says(subtreeText(flows, node), wanted));
+  context.check(`the flow list offers ${wanted}`, row !== undefined, {
+    expected: `a row whose cells say ${wanted}`,
+    actual: flows
+      .filter((node) => node.role === "row")
+      .map((node) => subtreeText(flows, node).slice(0, 60))
+      .slice(0, 12),
+  });
+  if (row === undefined) return undefined;
+  await context.surface.act("click", row.ref);
+  return await settled(context, "rail-flows");
 }
 
 /**
@@ -327,40 +451,12 @@ function subtreeText(nodes: readonly Node[], node: Node): string {
  * Runs screen exactly as a green one does.
  */
 async function startARun(context: Parameters<ConformanceCase["run"]>[0]): Promise<void> {
-  let flows = await openScreen(context, "rail-flows", "flows-list");
-
   /*
    * One flow, chosen first — the same thing the app's own Playwright case does,
-   * and for the same reason.
-   *
-   * Run with nothing selected runs *every* flow the project has, and two of the
-   * fixtures' stories take a typed input with no default. The service answers
-   * that honestly and the status bar says so:
-   *
-   *   /run answered 400: {"error":"missing-inputs","missing":[…]}
-   *
-   * which is correct behaviour and not a run. `guards-and-compensation.flow`
-   * needs nothing, so it is the one this presses Run on.
+   * and for the same reason (`ONE_FLOW`).
    */
-  const WANTED = "guards-and-compensation.flow";
-  /*
-   * By what the row *says*, not by its own name: a table row's accessible name
-   * is empty on macOS and the file name is on a cell inside it. Reading the
-   * subtree is what a person does when they look at a row.
-   */
-  const row = flows.find(
-    (node) => node.role === "row" && subtreeText(flows, node).includes(WANTED),
-  );
-  context.check(`the flow list offers ${WANTED}`, row !== undefined, {
-    expected: `a row whose cells say ${WANTED}`,
-    actual: flows
-      .filter((node) => node.role === "row")
-      .map((node) => subtreeText(flows, node).slice(0, 60))
-      .slice(0, 12),
-  });
-  if (row === undefined) return;
-  await context.surface.act("click", row.ref);
-  flows = await settled(context, "rail-flows");
+  const flows = await chooseFlow(context, ONE_FLOW);
+  if (flows === undefined) return;
 
   const run = flows.find((node) => node.native?.["automationId"] === "action-run-flow");
   context.check("the Flows screen has a Run button", run !== undefined, {
@@ -678,7 +774,7 @@ export const DESKTOP_CASES: readonly ConformanceCase[] = [
       const onBar = new Set(
         wanted.filter((id) => flows.some((node) => node.native?.["automationId"] === id)),
       );
-      const rows = onBar.size === wanted.length ? new Set<string>() : await paletteRows(context);
+      const rows = onBar.size === wanted.length ? new Set<string>() : await paletteRows(context, "flows");
       for (const id of wanted) {
         const row = `palette-${id.slice("action-".length)}`;
         check(`the toolbar offers "${id}"`, onBar.has(id) || rows.has(row), {
@@ -929,10 +1025,11 @@ interface Subject {
   /**
    * How to reach the screen before looking (T10.3).
    *
-   * A rail item's `automationId`, or `palette:<label>` for a screen the rail
-   * does not carry. By id and never by name, because variant 1's whole purpose
-   * is to change a name — a case that navigated by one would fail at variant 1
-   * for the reason the variant exists.
+   * A rail item's `automationId`, `palette:<label>` for a screen the rail
+   * does not carry, or `session:record` for the view Flows' Bind targets
+   * opens. By id and never by name, because variant 1's whole purpose is to
+   * change a name — a case that navigated by one would fail at variant 1 for
+   * the reason the variant exists.
    */
   readonly screen: string;
   /** What the control was called at variant 0, so a rename can be shown to bite. */
@@ -1002,17 +1099,17 @@ async function healingCase(
      * on exactly one screen and the pass has to go there to find it.
      */
     const viaPalette = subject.screen.startsWith("palette:");
-    // A Session mode is a detour of the same kind: a rail row, then a tab.
-    const viaMode = subject.screen.startsWith("session:");
+    // Session's record view is a detour of the same kind: a flow, then Bind targets.
+    const viaRecord = subject.screen === "session:record";
     const here =
-      viaPalette || viaMode ? ((await context.surface.snapshot()).nodes as readonly Node[]) : undefined;
+      viaPalette || viaRecord ? ((await context.surface.snapshot()).nodes as readonly Node[]) : undefined;
     const nodes =
       here !== undefined && byKey(here, subject.key) !== undefined
         ? here
         : viaPalette
           ? await openFromPalette(context, subject.screen.slice("palette:".length))
-          : viaMode
-            ? await openSessionMode(context, subject.screen.slice("session:".length) as "record" | "say" | "do")
+          : viaRecord
+            ? await openRecordView(context)
             : await openScreen(context, subject.screen);
     const live = byKey(nodes, subject.key);
 
