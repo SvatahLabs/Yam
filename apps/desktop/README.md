@@ -56,7 +56,7 @@ measured against a changed one — the desktop half of what
 |---|---|---|
 | `0` (unset) | nothing — the real interface | — |
 | `1` | the rail's **Flows** row becomes **Editor**; the welcome screen's **Open a project…** button becomes **Choose a project…** | the *name* a binding matched on; the structure is untouched |
-| `2` | the Record screen's gateway control moves out of the toolbar and into the session panel's head | the control's *place* in the tree — its `controlPath`, its neighbours, its sibling index and its box; the name and the role are untouched |
+| `2` | Record's ways in ("Record a new flow", "Bind targets of …") move from under the session panel into its head, in a group of their own (since 0.2.14; it was the gateway chooser, which Record no longer draws while a session runs) | the control's *place* in the tree — its `controlPath`, its neighbours, its sibling index and its box; the name and the role are untouched |
 
 Both keep every control's `id`, which is what the desktop adapters publish as
 `automationId` and what the healing cases use as ground truth — the equivalent

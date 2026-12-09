@@ -127,15 +127,23 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
   const decision = state.decision;
 
   /*
-   * The gateway control, which variant 2 moves (Draft 2.8 §16, T7.1, T10.3).
+   * The control variant 2 moves (Draft 2.8 §16, T7.1, T10.3).
    *
    * > variant 2 moves the Record screen's gateway control into a different
    * > panel
    *
-   * Out of the toolbar and into the session panel's head. Its id and its name
-   * are unchanged; what changes is where it is addressed from — its
-   * `controlPath`, its neighbours, its sibling index and its box — which is the
-   * half of relocalization variant 1's rename does not exercise.
+   * The ways in ("Record a new flow", "Bind targets of …"), out from under the
+   * session panel and into its head (2026-12-09). It was the gateway chooser,
+   * until Record lost its tabs (224d3c00): every way into Record now starts a
+   * session, and a running session draws no gateway, so variant 0 never showed
+   * the control variant 2 moved and `app.heal.moved-panel` had nothing to
+   * record. Bind targets' Stop was tried next and is gone as soon as a bind
+   * ends, which on the gate's project, every target bound, is at once; "Bind
+   * targets of …" is what Record draws at variant 0 from then on. Its id and
+   * its name are unchanged; what changes is where it is addressed from — its
+   * depth, its `controlPath`, its sibling index and its box — which is the half of
+   * relocalization variant 1's rename does not exercise. Only under
+   * `YAM_A11Y_VARIANT=2`: a person never sees it.
    *
    * Deliberately *not* into the inspector, which is a different landmark: that
    * changes the ancestor role path as well, and measured here it left the
@@ -158,6 +166,36 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
   // How the session ended, said in its failure's box when it failed (W5-944), not in a box of its own.
   const endedHere = state.failure !== undefined && state.ended === true && state.endedSaid !== undefined;
   const failed = failureShown(state.failure);
+  /*
+   * The ways in, drawn under the session panel when no session runs or once
+   * one has ended (W5-336). Variant 2 moves their row into the panel's head,
+   * as a group of its own: one level deeper, which is the only move the atspi
+   * adapter can see (its role path is every ancestor as "group").
+   */
+  const waysIn =
+    !(state.capturing || state.sentences.length > 0 || (noProject && decision === undefined)) &&
+    decision === undefined &&
+    (state.sessionId === undefined || state.ended === true);
+  const waysInButtons = (
+    <>
+      <Button
+        id="record-new-flow"
+        label="Record a new flow"
+        variant="primary"
+        // Nothing records with Yam's service gone (W5-715).
+        disabled={props.serviceGone !== undefined}
+        {...(props.serviceGone === undefined ? {} : { title: props.serviceGone })}
+        onPress={() => props.onAction("capture.start")}
+      />
+      <Button
+        id="record-bind-flow"
+        label={state.file === undefined ? "Bind targets" : `Bind targets of ${state.file.split("/").pop() ?? state.file}`}
+        disabled={state.file === undefined || props.serviceGone !== undefined}
+        {...(props.serviceGone === undefined ? {} : { title: props.serviceGone })}
+        onPress={() => props.onAction("record.start", state.file === undefined ? {} : { file: state.file })}
+      />
+    </>
+  );
   const gateway = noProject ? null : (
     <Chooser
       id="record-gateway"
@@ -198,7 +236,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
           2026-10-18): a chooser there changed nothing, and its long name
           pushed the bar's ⌘K count off the end at 1280 wide.
         */}
-        {inWorkspace || state.capturing || state.sessionId !== undefined ? null : gateway}
+        {state.capturing || state.sessionId !== undefined ? null : gateway}
       </Toolbar>
       {props.lead}
 
@@ -261,8 +299,8 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
               Variant 2's move, into a panel that has something else in it
               (T11.1, Draft 2.8 §16).
 
-              The gateway went into a `sv-panel-head` of its own, and a control
-              alone in a panel has *no neighbours* — so the relocalizer's
+              The moved control (the gateway, then) went into a `sv-panel-head`
+              of its own, and a control alone in a panel has *no neighbours* — so the relocalizer's
               neighbour similarity was 0, and with the ancestry changed as well
               the most a proposal could score was 0.66 against a threshold of
               0.72. The case could not pass however good the healer was, which
@@ -275,10 +313,12 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
               `controlPath`, a different box, a different sibling index — and it
               is now one a model-free repair can be *measured* against.
             */}
-            {inWorkspace ? (
+            {inWorkspace && waysIn ? (
               <div className="sv-panel-head" id="record-session-head">
                 <span>The session</span>
-                {gateway}
+                <div className="sv-record-start-actions" role="group" aria-label="Ways in">
+                  {waysInButtons}
+                </div>
                 <span className="sv-spacer" />
                 <span className="sv-dim">{state.subtitle}</span>
               </div>
@@ -385,24 +425,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                     Record a new flow in Do: each action you take on the page there becomes a step.
                     Or choose a flow on the left and bind its targets.
                   </p>
-                  <div className="sv-record-start-actions">
-                    <Button
-                      id="record-new-flow"
-                      label="Record a new flow"
-                      variant="primary"
-                      // Nothing records with Yam's service gone (W5-715).
-                      disabled={props.serviceGone !== undefined}
-                      {...(props.serviceGone === undefined ? {} : { title: props.serviceGone })}
-                      onPress={() => props.onAction("capture.start")}
-                    />
-                    <Button
-                      id="record-bind-flow"
-                      label={state.file === undefined ? "Bind targets" : `Bind targets of ${state.file.split("/").pop() ?? state.file}`}
-                      disabled={state.file === undefined || props.serviceGone !== undefined}
-                      {...(props.serviceGone === undefined ? {} : { title: props.serviceGone })}
-                      onPress={() => props.onAction("record.start", state.file === undefined ? {} : { file: state.file })}
-                    />
-                  </div>
+                  {inWorkspace ? null : <div className="sv-record-start-actions">{waysInButtons}</div>}
                 </div>
               ) : (
                 <p className="sv-empty">The session is running. When Yam is unsure which control a step means, it shows you here what it found.</p>

@@ -1259,14 +1259,30 @@ export const DESKTOP_HEALING_CASES: readonly ConformanceCase[] = [
     id: "app.heal.moved-panel",
     page: "Yam",
     description:
-      "LLD §16 variant 2: the gateway control of Session's Record mode moves into another " +
-      "panel, and a binding recorded at variant 0 relocalizes onto it.",
+      "LLD §16 variant 2: the record view's ways in move into the session panel's head, and a " +
+      "binding recorded at variant 0 relocalizes onto its Bind targets button.",
     variants: [0, 2],
     async run(context) {
+      /*
+       * "Bind targets of …", not the gateway (2026-12-09). Variant 2 moved the
+       * gateway chooser, which Record draws only with no session running; since
+       * Record lost its tabs (224d3c00) every way in starts one, so at variant 0
+       * the case had nothing to record. Bind targets' Stop was tried next: on
+       * this project every target is bound, so a bind ends at once and its
+       * Stop with it. Once it has ended Record shows the ways in again, and
+       * variant 2 moves their row into the session panel's head.
+       */
       await healingCase(
         context,
         "app.heal.moved-panel",
-        [{ key: "record-gateway", role: "combobox", screen: "session:record", nameAtZero: "Gateway" }],
+        [
+          {
+            key: "record-bind-flow",
+            role: "button",
+            screen: "session:record",
+            nameAtZero: `Bind targets of ${ONE_FLOW}`,
+          },
+        ],
         2,
       );
     },

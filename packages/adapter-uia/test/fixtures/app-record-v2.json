@@ -1330,8 +1330,8 @@
       "automationId": "record-session"
     },
     {
-      "parent": 113,
-      "controlType": "Custom",
+      "parent": 171,
+      "controlType": "Button",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
       "box": [
@@ -1339,13 +1339,18 @@
         102,
         343,
         15
+      ],
+      "automationId": "record-new-flow",
+      "name": "Record a new flow",
+      "patterns": [
+        "Invoke"
       ]
     },
     {
       "parent": 114,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
-      "name": "GATEWAY",
+      "name": "Record a new flow",
       "isEnabled": true,
       "box": [
         545,
@@ -1358,34 +1363,31 @@
       "parent": 115,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
-      "name": "GATEWAY",
+      "name": "Record a new flow",
       "isEnabled": true
     },
     {
-      "parent": 113,
-      "controlType": "ComboBox",
+      "parent": 171,
+      "controlType": "Button",
       "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Gateway",
-      "value": "fake — committed answers from evals/grounding/cases",
       "isEnabled": true,
-      "expandCollapseState": "Collapsed",
-      "patterns": [
-        "Value",
-        "ExpandCollapse"
-      ],
       "box": [
         545,
         120,
         343,
         28
       ],
-      "automationId": "record-gateway"
+      "automationId": "record-bind-flow",
+      "name": "Bind targets of guards-and-compensation.flow",
+      "patterns": [
+        "Invoke"
+      ]
     },
     {
       "parent": 117,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
-      "name": "fake — committed answers from evals/grounding/cases",
+      "name": "Bind targets of guards-and-compensation.flow",
       "isEnabled": true,
       "box": [
         554,
@@ -1398,7 +1400,7 @@
       "parent": 118,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
-      "name": "fake — committed answers from evals/grounding/cases",
+      "name": "Bind targets of guards-and-compensation.flow",
       "isEnabled": true
     },
     {
@@ -1955,6 +1957,19 @@
         20,
         20
       ]
+    },
+    {
+      "parent": 113,
+      "controlType": "Group",
+      "name": "Ways in",
+      "isEnabled": true,
+      "box": [
+        545,
+        102,
+        343,
+        46
+      ],
+      "className": "Chrome_RenderWidgetHostHWND"
     }
   ]
 }

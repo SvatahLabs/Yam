@@ -47,7 +47,7 @@ class FakeYam extends BrokenAdapter {
   readonly pressed: string[] = [];
   private nodes: FakeNode[] = [];
 
-  constructor(private readonly options: { gatewayAtZero: boolean; variant: number }) {
+  constructor(private readonly options: { waysInAtZero: boolean; variant: number }) {
     super({});
   }
 
@@ -112,10 +112,19 @@ class FakeYam extends BrokenAdapter {
         add("cell", "passed", undefined, row);
       }
     } else {
+      // The ways in, once the bind has ended: under the session panel at variant 0, in its head at variant 2.
       const session = add("group", "The session", "record-session", main);
-      // Variant 2 puts the chooser in the session panel; variant 0 shows it only if the app does.
-      if (this.options.variant === 2 || this.options.gatewayAtZero) {
-        add("combobox", "Gateway", "record-gateway", session);
+      const bind = "Bind targets of guards-and-compensation.flow";
+      if (this.options.variant === 2) {
+        const head = add("group", "", "record-session-head", session);
+        add("text", "The session", undefined, head);
+        const ways = add("group", "Ways in", undefined, head);
+        add("button", "Record a new flow", "record-new-flow", ways);
+        add("button", bind, "record-bind-flow", ways);
+      } else if (this.options.waysInAtZero) {
+        const start = add("group", "", "record-start", session);
+        add("button", "Record a new flow", "record-new-flow", start);
+        add("button", bind, "record-bind-flow", start);
       }
     }
     return out;
@@ -184,6 +193,11 @@ class FakeYam extends BrokenAdapter {
     return { ok: true } as ActResult;
   }
 
+  /** The ref of the node with this id in the last snapshot. */
+  refOf(id: string): Ref {
+    return this.nodes.find((one) => one.native?.automationId === id)?.ref as Ref;
+  }
+
   override async describe(ref: Ref): Promise<ElementDescription> {
     const node = this.nodes.find((one) => one.ref === ref);
     return {
@@ -222,7 +236,7 @@ const failures = (report: ConformanceReport): string[] =>
 
 describe("the desktop cases on the app as it is now (run 48127700207)", () => {
   it("app.run reads the palette and closes it on a Go to row, never with a key", async () => {
-    const app = new FakeYam({ gatewayAtZero: false, variant: 0 });
+    const app = new FakeYam({ waysInAtZero: false, variant: 0 });
     const report = await runCases(app, ["app.run"]);
     expect(failures(report)).toEqual([]);
     expect(report.cases[0]!.status).toBe("passed");
@@ -230,13 +244,13 @@ describe("the desktop cases on the app as it is now (run 48127700207)", () => {
   });
 
   it("app.result finds a file name the tree carries split at its separators, runs it, and reads the run", async () => {
-    const app = new FakeYam({ gatewayAtZero: false, variant: 0 });
+    const app = new FakeYam({ waysInAtZero: false, variant: 0 });
     const report = await runCases(app, ["app.result"]);
     expect(failures(report)).toEqual([]);
     expect(app.ran).toBe(true);
   });
 
-  it("app.heal.moved-panel reaches the record view through Bind targets and records the gateway", async () => {
+  it("app.heal.moved-panel reaches the record view through Bind targets and records its Bind targets button", async () => {
     const state: Record<string, RecordedElement> = {};
     const healing: DesktopHealing = {
       variant: 0,
@@ -247,15 +261,37 @@ describe("the desktop cases on the app as it is now (run 48127700207)", () => {
         state[id] = value;
       },
     };
-    const app = new FakeYam({ gatewayAtZero: true, variant: 0 });
+    const app = new FakeYam({ waysInAtZero: true, variant: 0 });
     const report = await runCases(app, ["app.heal.moved-panel"], healing);
     expect(failures(report)).toEqual([]);
     expect(report.cases[0]!.status).toBe("skipped");
-    expect(Object.keys(state)).toEqual(["app.heal.moved-panel:record-gateway"]);
+    expect(Object.keys(state)).toEqual(["app.heal.moved-panel:record-bind-flow"]);
     expect(app.screen).toBe("record");
   });
 
-  it("app.heal.moved-panel says the gateway is missing when the record view has none at variant 0", async () => {
+  it("app.heal.moved-panel finds Bind targets moved into the session panel at variant 2 and checks the proposal by its id", async () => {
+    const state: Record<string, RecordedElement> = {};
+    const pass = (variant: number, relocalize: DesktopHealing["relocalize"]): DesktopHealing => ({
+      variant,
+      fingerprint: async () => ({}) as never,
+      relocalize,
+      recall: (id) => state[id],
+      remember: (id, value) => {
+        state[id] = value;
+      },
+    });
+    await runCases(new FakeYam({ waysInAtZero: true, variant: 0 }), ["app.heal.moved-panel"], pass(0, async () => ({ outcome: "not-found" })));
+    const moved = new FakeYam({ waysInAtZero: true, variant: 2 });
+    const report = await runCases(
+      moved,
+      ["app.heal.moved-panel"],
+      pass(2, async () => ({ outcome: "relocalized", ref: moved.refOf("record-bind-flow") })),
+    );
+    expect(failures(report)).toEqual([]);
+    expect(report.cases[0]!.status).toBe("passed");
+  });
+
+  it("app.heal.moved-panel says Bind targets is missing when the record view has none at variant 0", async () => {
     const healing: DesktopHealing = {
       variant: 0,
       fingerprint: async () => ({}) as never,
@@ -263,11 +299,11 @@ describe("the desktop cases on the app as it is now (run 48127700207)", () => {
       recall: () => undefined,
       remember: () => undefined,
     };
-    const app = new FakeYam({ gatewayAtZero: false, variant: 0 });
+    const app = new FakeYam({ waysInAtZero: false, variant: 0 });
     const report = await runCases(app, ["app.heal.moved-panel"], healing);
     expect(app.screen).toBe("record");
     expect(failures(report)).toEqual([
-      'app.heal.moved-panel: "record-gateway" is on the session:record screen at variant 0',
+      'app.heal.moved-panel: "record-bind-flow" is on the session:record screen at variant 0',
     ]);
   });
 });
