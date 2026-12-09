@@ -439,16 +439,22 @@ async function chooseFlow(
   await context.surface.act("click", row.ref);
   const after = await settled(context, "rail-flows");
   /*
-   * Chosen, or clicked again where a person clicks (run 48237113257). The row
-   * says it is chosen (`aria-selected`, the "selected" state). On Windows a row
-   * offers `SelectionItem`, so the uia adapter selected it without a click and
-   * the app's handler never ran: nothing was chosen, Run opened nothing and
-   * Bind targets stayed disabled. The file name's text has no pattern, so a
-   * click on it is the mouse's, which the row's own click handler hears.
+   * Chosen, or clicked again where a person clicks (runs 48237113257 and
+   * 48275306992). The row says it is chosen (`aria-selected`, the "selected"
+   * state). On Windows a row is a `DataItem` offering `Invoke`, so the uia
+   * adapter invoked it — Chromium's default action, not a click — and the app's
+   * handler never ran: nothing was chosen, Run opened nothing and Bind targets
+   * stayed disabled. So the click goes again to something inside the row that
+   * offers no pattern, where the uia adapter can only use the mouse, which the
+   * row's own click handler hears: the file name's text where the tree has one
+   * (ax, atspi), else the cell that says the name (uia shows cells, no text).
    */
   const again = after.find((node) => node.role === "row" && says(subtreeText(after, node), wanted));
   if (again === undefined || again.states?.includes("selected") === true) return after;
-  const name = inside(after, again).find((node) => node.role === "text" && (node.name ?? "").trim() !== "");
+  const within = inside(after, again);
+  const name =
+    within.find((node) => node.role === "text" && (node.name ?? "").trim() !== "") ??
+    within.find((node) => node.role === "cell" && says(subtreeText(after, node), wanted));
   if (name === undefined) return after;
   await context.surface.act("click", name.ref);
   return await settled(context, "rail-flows");

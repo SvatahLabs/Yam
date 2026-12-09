@@ -26,12 +26,13 @@ const APP_DIR = resolve(import.meta.dirname, "..", "..");
 /** Build the renderer as the product does, into a directory of its own. */
 export function buildRenderer(): { dir: string; remove: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "yam-see-renderer-"));
-  const vite = join(APP_DIR, "node_modules", ".bin", "vite");
-  const built = spawnSync(vite, ["build", "--config", "surfaces-harness.vite.config.mjs", "--outDir", dir, "--emptyOutDir", "--logLevel", "warn"], {
+  // Vite's own entry, run by this Node: `.bin/vite` is a `.cmd` shim on Windows, which spawnSync cannot start.
+  const vite = join(APP_DIR, "node_modules", "vite", "bin", "vite.js");
+  const built = spawnSync(process.execPath, [vite, "build", "--config", "surfaces-harness.vite.config.mjs", "--outDir", dir, "--emptyOutDir", "--logLevel", "warn"], {
     cwd: APP_DIR,
     encoding: "utf8",
   });
-  if (built.status !== 0) throw new Error(`the renderer did not build:\n${built.stderr || built.stdout}`);
+  if (built.status !== 0) throw new Error(`the renderer did not build:\n${built.error?.message ?? (built.stderr || built.stdout)}`);
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

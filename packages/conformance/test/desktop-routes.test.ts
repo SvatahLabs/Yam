@@ -46,8 +46,9 @@ class FakeYam extends BrokenAdapter {
   ran = false;
   readonly pressed: string[] = [];
   private nodes: FakeNode[] = [];
+  private readonly rowFiles = new Map<string, string>();
 
-  constructor(private readonly options: { waysInAtZero: boolean; variant: number; rowSelectsWithoutClick?: boolean }) {
+  constructor(private readonly options: { waysInAtZero: boolean; variant: number; rowSelectsWithoutClick?: boolean; cellsOnly?: boolean }) {
     super({});
   }
 
@@ -95,6 +96,13 @@ class FakeYam extends BrokenAdapter {
       const list = add("table", "Flows", "flows-list", main);
       for (const file of ["booking-compensation.flow", "guards-and-compensation.flow"]) {
         const row = add("row", "", undefined, list, this.chosen === file ? ["selected"] : []);
+        this.rowFiles.set(row, file);
+        if (this.options.cellsOnly === true) {
+          // What uia showed (run 48275306992): cells with names, no text inside, the break marks as spaces.
+          add("cell", `${file.split(/(?<=[-.])/u).join(" ")} 3 stories`, undefined, row);
+          add("cell", "not run", undefined, row);
+          continue;
+        }
         const cell = add("cell", "", undefined, row);
         // What `<wbr>` after each separator makes of a name in the tree.
         for (const piece of file.split(/(?<=[-.])/u)) add("text", piece, undefined, cell);
@@ -154,16 +162,17 @@ class FakeYam extends BrokenAdapter {
      * its text is the mouse's, which the row's handler hears.
      */
     const clicked = this.nodes.find((one) => one.ref === ref);
-    const inRow = clicked?.role === "text" ? this.nodes.find((cell) => cell.ref === clicked.parent)?.parent : undefined;
+    const inRow =
+      clicked?.role === "text"
+        ? this.nodes.find((cell) => cell.ref === clicked.parent)?.parent
+        : clicked?.role === "cell"
+          ? clicked.parent
+          : undefined;
     const rowRef = clicked?.role === "row" ? (this.options.rowSelectsWithoutClick === true ? undefined : clicked.ref) : inRow;
     const row = this.nodes.find((one) => one.ref === rowRef && one.role === "row");
     if (clicked?.role === "row" && row === undefined) return { ok: true } as ActResult;
     if (row !== undefined) {
-      this.chosen = this.nodes
-        .filter((one) => one.parent !== undefined && one.role === "text")
-        .filter((one) => this.nodes.find((cell) => cell.ref === one.parent)?.parent === row.ref)
-        .map((one) => one.name)
-        .join("");
+      this.chosen = this.rowFiles.get(row.ref);
       return { ok: true } as ActResult;
     }
     const go = (screen: Screen): void => {
@@ -254,6 +263,13 @@ describe("the desktop cases on the app as it is now (run 48127700207)", () => {
 
   it("app.result chooses the flow by clicking its name when a click on the row chose nothing, as uia did", async () => {
     const app = new FakeYam({ waysInAtZero: false, variant: 0, rowSelectsWithoutClick: true });
+    const report = await runCases(app, ["app.result"]);
+    expect(failures(report)).toEqual([]);
+    expect(app.ran).toBe(true);
+  });
+
+  it("app.result clicks the cell that says the name when the row has no text inside, as uia showed it (run 48275306992)", async () => {
+    const app = new FakeYam({ waysInAtZero: false, variant: 0, rowSelectsWithoutClick: true, cellsOnly: true });
     const report = await runCases(app, ["app.result"]);
     expect(failures(report)).toEqual([]);
     expect(app.ran).toBe(true);
