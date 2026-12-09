@@ -64,6 +64,9 @@ describe("Session's list with Yam's service stopped (W5-938)", () => {
           await page.waitForTimeout(300);
           // The wheel over the list's column, until the explanation is read whole or nothing moves.
           let last = "";
+          // Stopped only after three turns in a row that moved nothing: on a loaded machine (two gates, 2026-12-09) a
+          // wheel had not been applied 120 ms later, and one still reading ended the scroll with the explanation unread.
+          let still = 0;
           for (let turns = 0; turns < 60; turns += 1) {
             const now0 = await page.evaluate(() => {
               const r = document.querySelector("#surfaces-sessions-not-known")!.getBoundingClientRect();
@@ -78,7 +81,8 @@ describe("Session's list with Yam's service stopped (W5-938)", () => {
             await page.mouse.wheel(0, 40);
             await page.waitForTimeout(120);
             const now = await page.evaluate(() => `${String(scrollY)}:${[...document.querySelectorAll("*")].map((one) => one.scrollTop).join(",")}`);
-            if (now === last) break;
+            still = now === last ? still + 1 : 0;
+            if (still >= 3) break;
             last = now;
           }
           const read = await page.evaluate(() => {
