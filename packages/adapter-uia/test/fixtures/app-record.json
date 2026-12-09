@@ -651,6 +651,18 @@
     },
     {
       "parent": 53,
+      "controlType": "Group",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "isEnabled": true,
+      "box": [
+        228,
+        52,
+        684,
+        41
+      ]
+    },
+    {
+      "parent": 54,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "localizedControlType": "heading",
@@ -659,12 +671,12 @@
       "box": [
         244,
         62,
-        58,
+        34,
         20
       ]
     },
     {
-      "parent": 54,
+      "parent": 55,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "Record review",
@@ -672,67 +684,132 @@
       "box": [
         244,
         62,
-        50,
+        29,
         19
       ]
     },
     {
-      "parent": 55,
+      "parent": 56,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "Record review",
       "isEnabled": true
     },
     {
-      "parent": 55,
+      "parent": 56,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Recor",
+      "name": "Re",
       "isEnabled": true
     },
     {
-      "parent": 55,
+      "parent": 56,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "…",
       "isEnabled": true
     },
     {
-      "parent": 53,
+      "parent": 54,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "No session · would record booking-compensation.flow",
       "isEnabled": true,
       "box": [
-        310,
+        286,
         64,
-        181,
+        292,
         16
       ]
     },
     {
-      "parent": 59,
+      "parent": 60,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "No session · would record booking-compensation.flow",
       "isEnabled": true
     },
     {
-      "parent": 59,
+      "parent": 54,
+      "controlType": "Custom",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "isEnabled": true,
+      "box": [
+        302,
+        49,
+        200,
+        15
+      ]
+    },
+    {
+      "parent": 62,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
-      "name": "No session · would record booki",
+      "name": "GATEWAY",
+      "isEnabled": true,
+      "box": [
+        302,
+        49,
+        55,
+        14
+      ]
+    },
+    {
+      "parent": 63,
+      "controlType": "Text",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "name": "GATEWAY",
       "isEnabled": true
     },
     {
-      "parent": 59,
+      "parent": 54,
+      "controlType": "ComboBox",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "name": "Gateway",
+      "value": "fake — committed answers from evals/grounding/cases",
+      "isEnabled": true,
+      "expandCollapseState": "Collapsed",
+      "patterns": [
+        "Value",
+        "ExpandCollapse"
+      ],
+      "box": [
+        302,
+        67,
+        200,
+        28
+      ],
+      "automationId": "record-gateway"
+    },
+    {
+      "parent": 65,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
-      "name": "…",
+      "name": "fake — committed answers from evals/grounding/cases",
+      "isEnabled": true,
+      "box": [
+        316,
+        63,
+        156,
+        35
+      ]
+    },
+    {
+      "parent": 66,
+      "controlType": "Text",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "name": "fake — committed answers",
       "isEnabled": true
     },
     {
-      "parent": 53,
+      "parent": 66,
+      "controlType": "Text",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "name": "from evals/grounding/cases",
+      "isEnabled": true
+    },
+    {
+      "parent": 54,
       "controlType": "Button",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "Accept",
@@ -741,7 +818,7 @@
         "Invoke"
       ],
       "box": [
-        508,
+        510,
         58,
         86,
         28
@@ -749,89 +826,15 @@
       "automationId": "action-record-accept"
     },
     {
-      "parent": 63,
-      "controlType": "Text",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Accept",
-      "isEnabled": true,
-      "box": [
-        519,
-        63,
-        40,
-        17
-      ]
-    },
-    {
-      "parent": 64,
-      "controlType": "Text",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Accept",
-      "isEnabled": true
-    },
-    {
-      "parent": 53,
-      "controlType": "Button",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Re-pick",
-      "isEnabled": false,
-      "patterns": [
-        "Invoke"
-      ],
-      "box": [
-        602,
-        58,
-        90,
-        28
-      ],
-      "automationId": "action-record-repick"
-    },
-    {
-      "parent": 66,
-      "controlType": "Text",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Re-pick",
-      "isEnabled": true,
-      "box": [
-        613,
-        63,
-        44,
-        17
-      ]
-    },
-    {
-      "parent": 67,
-      "controlType": "Text",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Re-pick",
-      "isEnabled": true
-    },
-    {
-      "parent": 53,
-      "controlType": "Button",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Reject",
-      "isEnabled": false,
-      "patterns": [
-        "Invoke"
-      ],
-      "box": [
-        700,
-        58,
-        82,
-        28
-      ],
-      "automationId": "action-record-reject"
-    },
-    {
       "parent": 69,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Reject",
+      "name": "Accept",
       "isEnabled": true,
       "box": [
-        711,
+        521,
         63,
-        36,
+        40,
         17
       ]
     },
@@ -839,11 +842,85 @@
       "parent": 70,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
+      "name": "Accept",
+      "isEnabled": true
+    },
+    {
+      "parent": 54,
+      "controlType": "Button",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "name": "Re-pick",
+      "isEnabled": false,
+      "patterns": [
+        "Invoke"
+      ],
+      "box": [
+        604,
+        58,
+        90,
+        28
+      ],
+      "automationId": "action-record-repick"
+    },
+    {
+      "parent": 72,
+      "controlType": "Text",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "name": "Re-pick",
+      "isEnabled": true,
+      "box": [
+        615,
+        63,
+        44,
+        17
+      ]
+    },
+    {
+      "parent": 73,
+      "controlType": "Text",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "name": "Re-pick",
+      "isEnabled": true
+    },
+    {
+      "parent": 54,
+      "controlType": "Button",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "name": "Reject",
+      "isEnabled": false,
+      "patterns": [
+        "Invoke"
+      ],
+      "box": [
+        702,
+        58,
+        82,
+        28
+      ],
+      "automationId": "action-record-reject"
+    },
+    {
+      "parent": 75,
+      "controlType": "Text",
+      "className": "Chrome_RenderWidgetHostHWND",
+      "name": "Reject",
+      "isEnabled": true,
+      "box": [
+        713,
+        63,
+        36,
+        17
+      ]
+    },
+    {
+      "parent": 76,
+      "controlType": "Text",
+      "className": "Chrome_RenderWidgetHostHWND",
       "name": "Reject",
       "isEnabled": true
     },
     {
-      "parent": 53,
+      "parent": 54,
       "controlType": "Button",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "Stop recording",
@@ -852,7 +929,7 @@
         "Invoke"
       ],
       "box": [
-        790,
+        792,
         58,
         106,
         28
@@ -860,20 +937,20 @@
       "automationId": "action-record-stop"
     },
     {
-      "parent": 72,
+      "parent": 78,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "Stop recording",
       "isEnabled": true,
       "box": [
-        801,
+        803,
         63,
         84,
         17
       ]
     },
     {
-      "parent": 73,
+      "parent": 79,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "Stop recording",
@@ -895,7 +972,7 @@
       "automationId": "record-flows-pane"
     },
     {
-      "parent": 75,
+      "parent": 81,
       "controlType": "Table",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "FLOWS TO RECORD",
@@ -912,7 +989,7 @@
       "automationId": "record-flows"
     },
     {
-      "parent": 76,
+      "parent": 82,
       "controlType": "Custom",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
@@ -924,7 +1001,7 @@
       ]
     },
     {
-      "parent": 77,
+      "parent": 83,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "FLOWS TO RECORD",
@@ -937,14 +1014,14 @@
       ]
     },
     {
-      "parent": 78,
+      "parent": 84,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "FLOWS TO RECORD",
       "isEnabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "controlType": "Custom",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
@@ -956,7 +1033,7 @@
       ]
     },
     {
-      "parent": 80,
+      "parent": 86,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
@@ -968,7 +1045,7 @@
       ]
     },
     {
-      "parent": 81,
+      "parent": 87,
       "controlType": "HeaderItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "FLOW",
@@ -981,7 +1058,7 @@
       ]
     },
     {
-      "parent": 82,
+      "parent": 88,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "FLOW",
@@ -994,14 +1071,14 @@
       ]
     },
     {
-      "parent": 83,
+      "parent": 89,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "FLOW",
       "isEnabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
@@ -1013,7 +1090,7 @@
       ]
     },
     {
-      "parent": 85,
+      "parent": 91,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "booking-compensation.flow",
@@ -1026,7 +1103,7 @@
       ]
     },
     {
-      "parent": 86,
+      "parent": 92,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "booking-compensation.flow",
@@ -1039,14 +1116,14 @@
       ]
     },
     {
-      "parent": 87,
+      "parent": 93,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "booking-compensation.flow",
       "isEnabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
@@ -1058,7 +1135,7 @@
       ]
     },
     {
-      "parent": 89,
+      "parent": 95,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "booking-workflow.flow",
@@ -1071,7 +1148,7 @@
       ]
     },
     {
-      "parent": 90,
+      "parent": 96,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "booking-workflow.flow",
@@ -1084,14 +1161,14 @@
       ]
     },
     {
-      "parent": 91,
+      "parent": 97,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "booking-workflow.flow",
       "isEnabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
@@ -1103,7 +1180,7 @@
       ]
     },
     {
-      "parent": 93,
+      "parent": 99,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "execution.flow",
@@ -1116,7 +1193,7 @@
       ]
     },
     {
-      "parent": 94,
+      "parent": 100,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "execution.flow",
@@ -1129,14 +1206,14 @@
       ]
     },
     {
-      "parent": 95,
+      "parent": 101,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "execution.flow",
       "isEnabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
@@ -1148,7 +1225,7 @@
       ]
     },
     {
-      "parent": 97,
+      "parent": 103,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "guards-and-compensation.flow",
@@ -1161,7 +1238,7 @@
       ]
     },
     {
-      "parent": 98,
+      "parent": 104,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "guards-and-compensation.flow",
@@ -1174,14 +1251,14 @@
       ]
     },
     {
-      "parent": 99,
+      "parent": 105,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "guards-and-compensation.flow",
       "isEnabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
@@ -1193,7 +1270,7 @@
       ]
     },
     {
-      "parent": 101,
+      "parent": 107,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "natural_language_login.flow",
@@ -1206,7 +1283,7 @@
       ]
     },
     {
-      "parent": 102,
+      "parent": 108,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "natural_language_login.flow",
@@ -1219,14 +1296,14 @@
       ]
     },
     {
-      "parent": 103,
+      "parent": 109,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "natural_language_login.flow",
       "isEnabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
@@ -1238,7 +1315,7 @@
       ]
     },
     {
-      "parent": 105,
+      "parent": 111,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "simple.flow",
@@ -1251,7 +1328,7 @@
       ]
     },
     {
-      "parent": 106,
+      "parent": 112,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "simple.flow",
@@ -1264,14 +1341,14 @@
       ]
     },
     {
-      "parent": 107,
+      "parent": 113,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "simple.flow",
       "isEnabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
@@ -1283,7 +1360,7 @@
       ]
     },
     {
-      "parent": 109,
+      "parent": 115,
       "controlType": "DataItem",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "svatah.flow",
@@ -1296,7 +1373,7 @@
       ]
     },
     {
-      "parent": 110,
+      "parent": 116,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "svatah.flow",
@@ -1309,7 +1386,7 @@
       ]
     },
     {
-      "parent": 111,
+      "parent": 117,
       "controlType": "Text",
       "className": "Chrome_RenderWidgetHostHWND",
       "name": "svatah.flow",
@@ -1330,87 +1407,13 @@
       "automationId": "record-session"
     },
     {
-      "parent": 113,
-      "controlType": "Button",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "isEnabled": true,
-      "box": [
-        545,
-        102,
-        343,
-        15
-      ],
-      "automationId": "record-new-flow",
-      "name": "Record a new flow",
-      "patterns": [
-        "Invoke"
-      ]
-    },
-    {
-      "parent": 114,
-      "controlType": "Text",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Record a new flow",
-      "isEnabled": true,
-      "box": [
-        545,
-        103,
-        55,
-        14
-      ]
-    },
-    {
-      "parent": 115,
-      "controlType": "Text",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Record a new flow",
-      "isEnabled": true
-    },
-    {
-      "parent": 113,
-      "controlType": "Button",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "isEnabled": true,
-      "box": [
-        545,
-        120,
-        343,
-        28
-      ],
-      "automationId": "record-bind-flow",
-      "name": "Bind targets of guards-and-compensation.flow",
-      "patterns": [
-        "Invoke"
-      ]
-    },
-    {
-      "parent": 117,
-      "controlType": "Text",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Bind targets of guards-and-compensation.flow",
-      "isEnabled": true,
-      "box": [
-        554,
-        126,
-        309,
-        17
-      ]
-    },
-    {
-      "parent": 118,
-      "controlType": "Text",
-      "className": "Chrome_RenderWidgetHostHWND",
-      "name": "Bind targets of guards-and-compensation.flow",
-      "isEnabled": true
-    },
-    {
-      "parent": 113,
+      "parent": 119,
       "controlType": "Group",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
       "box": [
         545,
-        163,
+        99,
         351,
         76
       ],
@@ -1423,7 +1426,7 @@
       "isEnabled": true,
       "box": [
         558,
-        174,
+        110,
         93,
         18
       ]
@@ -1436,7 +1439,7 @@
       "isEnabled": true,
       "box": [
         565,
-        176,
+        112,
         79,
         15
       ]
@@ -1456,7 +1459,7 @@
       "isEnabled": true,
       "box": [
         558,
-        175,
+        111,
         322,
         34
       ]
@@ -1483,7 +1486,7 @@
       "isEnabled": true,
       "box": [
         640,
-        193,
+        129,
         158,
         17
       ]
@@ -1503,7 +1506,7 @@
       "isEnabled": true,
       "box": [
         558,
-        193,
+        129,
         304,
         34
       ]
@@ -1523,13 +1526,13 @@
       "isEnabled": true
     },
     {
-      "parent": 113,
+      "parent": 119,
       "controlType": "Group",
       "className": "Chrome_RenderWidgetHostHWND",
       "isEnabled": true,
       "box": [
         529,
-        251,
+        187,
         383,
         84
       ]
@@ -1542,7 +1545,7 @@
       "isEnabled": true,
       "box": [
         545,
-        276,
+        212,
         327,
         35
       ]

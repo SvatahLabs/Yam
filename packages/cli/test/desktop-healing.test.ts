@@ -197,7 +197,9 @@ for (const [adapter, open] of [
     /*
      * "Bind targets of …", which variant 2 moves into the session panel's head
      * with "Record a new flow", in a group of their own (2026-12-09). Both trees
-     * are the recorded variant-2 tree edited by hand: its session panel's
+     * (`app-record-ways-in*.json`, beside the recorded ones, which the adapters'
+     * own tests read as recorded) are the recorded variant-2 tree edited by
+     * hand: its session panel's
      * gateway chooser and the label before it are the two ways in, side by side,
      * and at variant 2 a "Ways in" group appended at the end of the list holds
      * them one level deeper, so no index moves.
@@ -205,11 +207,11 @@ for (const [adapter, open] of [
     it("records Bind targets at variant 0 and relocalizes it, moved into the session panel, at variant 2", async () => {
       const state: Record<string, RecordedElement> = {};
 
-      const recorded = await pass(adapter, open, "app-record", 0, CASES.moved, state);
+      const recorded = await pass(adapter, open, "app-record-ways-in", 0, CASES.moved, state);
       expect(failures(recorded), JSON.stringify(failures(recorded), null, 2)).toEqual([]);
       expect(Object.keys(state)).toEqual(["app.heal.moved-panel:record-bind-flow"]);
 
-      const healed = await pass(adapter, open, "app-record-v2", 2, CASES.moved, state);
+      const healed = await pass(adapter, open, "app-record-ways-in-v2", 2, CASES.moved, state);
       expect(failures(healed), JSON.stringify(failures(healed), null, 2)).toEqual([]);
       expect(healed.conformant).toBe(true);
     }, 120_000);

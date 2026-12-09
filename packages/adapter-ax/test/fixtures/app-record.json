@@ -597,78 +597,150 @@
     },
     {
       "parent": 53,
+      "role": "AXGroup",
+      "enabled": true,
+      "box": [
+        228,
+        52,
+        684,
+        41
+      ]
+    },
+    {
+      "parent": 54,
       "role": "AXHeading",
       "title": "Record review",
       "enabled": true,
       "box": [
         244,
         62,
-        58,
+        34,
         20
       ]
     },
     {
-      "parent": 54,
+      "parent": 55,
       "role": "AXStaticText",
       "title": "Record review",
       "enabled": true,
       "box": [
         244,
         62,
-        50,
+        29,
         19
       ]
     },
     {
-      "parent": 55,
+      "parent": 56,
       "role": "AXStaticText",
       "title": "Record review",
       "enabled": true
     },
     {
-      "parent": 55,
+      "parent": 56,
       "role": "AXStaticText",
-      "title": "Recor",
+      "title": "Re",
       "enabled": true
     },
     {
-      "parent": 55,
+      "parent": 56,
       "role": "AXStaticText",
       "title": "…",
       "enabled": true
     },
     {
-      "parent": 53,
+      "parent": 54,
       "role": "AXStaticText",
       "title": "No session · would record booking-compensation.flow",
       "enabled": true,
       "box": [
-        310,
+        286,
         64,
-        181,
+        292,
         16
       ]
     },
     {
-      "parent": 59,
+      "parent": 60,
       "role": "AXStaticText",
       "title": "No session · would record booking-compensation.flow",
       "enabled": true
     },
     {
-      "parent": 59,
+      "parent": 54,
+      "role": "AXUnknown",
+      "enabled": true,
+      "box": [
+        302,
+        49,
+        200,
+        15
+      ]
+    },
+    {
+      "parent": 62,
       "role": "AXStaticText",
-      "title": "No session · would record booki",
+      "title": "GATEWAY",
+      "enabled": true,
+      "box": [
+        302,
+        49,
+        55,
+        14
+      ]
+    },
+    {
+      "parent": 63,
+      "role": "AXStaticText",
+      "title": "GATEWAY",
       "enabled": true
     },
     {
-      "parent": 59,
+      "parent": 54,
+      "role": "AXPopUpButton",
+      "description": "Gateway",
+      "value": "fake — committed answers from evals/grounding/cases",
+      "enabled": true,
+      "expanded": false,
+      "actions": [
+        "AXPress",
+        "AXConfirm",
+        "AXSetValue"
+      ],
+      "box": [
+        302,
+        67,
+        200,
+        28
+      ],
+      "domIdentifier": "record-gateway"
+    },
+    {
+      "parent": 65,
       "role": "AXStaticText",
-      "title": "…",
+      "title": "fake — committed answers from evals/grounding/cases",
+      "enabled": true,
+      "box": [
+        316,
+        63,
+        156,
+        35
+      ]
+    },
+    {
+      "parent": 66,
+      "role": "AXStaticText",
+      "title": "fake — committed answers",
       "enabled": true
     },
     {
-      "parent": 53,
+      "parent": 66,
+      "role": "AXStaticText",
+      "title": "from evals/grounding/cases",
+      "enabled": true
+    },
+    {
+      "parent": 54,
       "role": "AXButton",
       "title": "Accept",
       "enabled": false,
@@ -676,7 +748,7 @@
         "AXPress"
       ],
       "box": [
-        508,
+        510,
         58,
         86,
         28
@@ -684,25 +756,25 @@
       "domIdentifier": "action-record-accept"
     },
     {
-      "parent": 63,
+      "parent": 69,
       "role": "AXStaticText",
       "title": "Accept",
       "enabled": true,
       "box": [
-        519,
+        521,
         63,
         40,
         17
       ]
     },
     {
-      "parent": 64,
+      "parent": 70,
       "role": "AXStaticText",
       "title": "Accept",
       "enabled": true
     },
     {
-      "parent": 53,
+      "parent": 54,
       "role": "AXButton",
       "title": "Re-pick",
       "enabled": false,
@@ -710,7 +782,7 @@
         "AXPress"
       ],
       "box": [
-        602,
+        604,
         58,
         90,
         28
@@ -718,25 +790,25 @@
       "domIdentifier": "action-record-repick"
     },
     {
-      "parent": 66,
+      "parent": 72,
       "role": "AXStaticText",
       "title": "Re-pick",
       "enabled": true,
       "box": [
-        613,
+        615,
         63,
         44,
         17
       ]
     },
     {
-      "parent": 67,
+      "parent": 73,
       "role": "AXStaticText",
       "title": "Re-pick",
       "enabled": true
     },
     {
-      "parent": 53,
+      "parent": 54,
       "role": "AXButton",
       "title": "Reject",
       "enabled": false,
@@ -744,7 +816,7 @@
         "AXPress"
       ],
       "box": [
-        700,
+        702,
         58,
         82,
         28
@@ -752,25 +824,25 @@
       "domIdentifier": "action-record-reject"
     },
     {
-      "parent": 69,
+      "parent": 75,
       "role": "AXStaticText",
       "title": "Reject",
       "enabled": true,
       "box": [
-        711,
+        713,
         63,
         36,
         17
       ]
     },
     {
-      "parent": 70,
+      "parent": 76,
       "role": "AXStaticText",
       "title": "Reject",
       "enabled": true
     },
     {
-      "parent": 53,
+      "parent": 54,
       "role": "AXButton",
       "title": "Stop recording",
       "enabled": false,
@@ -778,7 +850,7 @@
         "AXPress"
       ],
       "box": [
-        790,
+        792,
         58,
         106,
         28
@@ -786,19 +858,19 @@
       "domIdentifier": "action-record-stop"
     },
     {
-      "parent": 72,
+      "parent": 78,
       "role": "AXStaticText",
       "title": "Stop recording",
       "enabled": true,
       "box": [
-        801,
+        803,
         63,
         84,
         17
       ]
     },
     {
-      "parent": 73,
+      "parent": 79,
       "role": "AXStaticText",
       "title": "Stop recording",
       "enabled": true
@@ -818,7 +890,7 @@
       "domIdentifier": "record-flows-pane"
     },
     {
-      "parent": 75,
+      "parent": 81,
       "role": "AXTable",
       "description": "FLOWS TO RECORD",
       "enabled": true,
@@ -831,7 +903,7 @@
       "domIdentifier": "record-flows"
     },
     {
-      "parent": 76,
+      "parent": 82,
       "role": "AXUnknown",
       "enabled": true,
       "box": [
@@ -842,7 +914,7 @@
       ]
     },
     {
-      "parent": 77,
+      "parent": 83,
       "role": "AXStaticText",
       "title": "FLOWS TO RECORD",
       "enabled": true,
@@ -854,13 +926,13 @@
       ]
     },
     {
-      "parent": 78,
+      "parent": 84,
       "role": "AXStaticText",
       "title": "FLOWS TO RECORD",
       "enabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "role": "AXUnknown",
       "enabled": true,
       "box": [
@@ -871,7 +943,7 @@
       ]
     },
     {
-      "parent": 80,
+      "parent": 86,
       "role": "AXRow",
       "enabled": true,
       "box": [
@@ -882,7 +954,7 @@
       ]
     },
     {
-      "parent": 81,
+      "parent": 87,
       "role": "AXCell",
       "title": "FLOW",
       "enabled": true,
@@ -894,7 +966,7 @@
       ]
     },
     {
-      "parent": 82,
+      "parent": 88,
       "role": "AXStaticText",
       "title": "FLOW",
       "enabled": true,
@@ -906,13 +978,13 @@
       ]
     },
     {
-      "parent": 83,
+      "parent": 89,
       "role": "AXStaticText",
       "title": "FLOW",
       "enabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "role": "AXRow",
       "enabled": true,
       "box": [
@@ -923,7 +995,7 @@
       ]
     },
     {
-      "parent": 85,
+      "parent": 91,
       "role": "AXCell",
       "title": "booking-compensation.flow",
       "enabled": true,
@@ -935,7 +1007,7 @@
       ]
     },
     {
-      "parent": 86,
+      "parent": 92,
       "role": "AXStaticText",
       "title": "booking-compensation.flow",
       "enabled": true,
@@ -947,13 +1019,13 @@
       ]
     },
     {
-      "parent": 87,
+      "parent": 93,
       "role": "AXStaticText",
       "title": "booking-compensation.flow",
       "enabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "role": "AXRow",
       "enabled": true,
       "box": [
@@ -964,7 +1036,7 @@
       ]
     },
     {
-      "parent": 89,
+      "parent": 95,
       "role": "AXCell",
       "title": "booking-workflow.flow",
       "enabled": true,
@@ -976,7 +1048,7 @@
       ]
     },
     {
-      "parent": 90,
+      "parent": 96,
       "role": "AXStaticText",
       "title": "booking-workflow.flow",
       "enabled": true,
@@ -988,13 +1060,13 @@
       ]
     },
     {
-      "parent": 91,
+      "parent": 97,
       "role": "AXStaticText",
       "title": "booking-workflow.flow",
       "enabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "role": "AXRow",
       "enabled": true,
       "box": [
@@ -1005,7 +1077,7 @@
       ]
     },
     {
-      "parent": 93,
+      "parent": 99,
       "role": "AXCell",
       "title": "execution.flow",
       "enabled": true,
@@ -1017,7 +1089,7 @@
       ]
     },
     {
-      "parent": 94,
+      "parent": 100,
       "role": "AXStaticText",
       "title": "execution.flow",
       "enabled": true,
@@ -1029,13 +1101,13 @@
       ]
     },
     {
-      "parent": 95,
+      "parent": 101,
       "role": "AXStaticText",
       "title": "execution.flow",
       "enabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "role": "AXRow",
       "enabled": true,
       "box": [
@@ -1046,7 +1118,7 @@
       ]
     },
     {
-      "parent": 97,
+      "parent": 103,
       "role": "AXCell",
       "title": "guards-and-compensation.flow",
       "enabled": true,
@@ -1058,7 +1130,7 @@
       ]
     },
     {
-      "parent": 98,
+      "parent": 104,
       "role": "AXStaticText",
       "title": "guards-and-compensation.flow",
       "enabled": true,
@@ -1070,13 +1142,13 @@
       ]
     },
     {
-      "parent": 99,
+      "parent": 105,
       "role": "AXStaticText",
       "title": "guards-and-compensation.flow",
       "enabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "role": "AXRow",
       "enabled": true,
       "box": [
@@ -1087,7 +1159,7 @@
       ]
     },
     {
-      "parent": 101,
+      "parent": 107,
       "role": "AXCell",
       "title": "natural_language_login.flow",
       "enabled": true,
@@ -1099,7 +1171,7 @@
       ]
     },
     {
-      "parent": 102,
+      "parent": 108,
       "role": "AXStaticText",
       "title": "natural_language_login.flow",
       "enabled": true,
@@ -1111,13 +1183,13 @@
       ]
     },
     {
-      "parent": 103,
+      "parent": 109,
       "role": "AXStaticText",
       "title": "natural_language_login.flow",
       "enabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "role": "AXRow",
       "enabled": true,
       "box": [
@@ -1128,7 +1200,7 @@
       ]
     },
     {
-      "parent": 105,
+      "parent": 111,
       "role": "AXCell",
       "title": "simple.flow",
       "enabled": true,
@@ -1140,7 +1212,7 @@
       ]
     },
     {
-      "parent": 106,
+      "parent": 112,
       "role": "AXStaticText",
       "title": "simple.flow",
       "enabled": true,
@@ -1152,13 +1224,13 @@
       ]
     },
     {
-      "parent": 107,
+      "parent": 113,
       "role": "AXStaticText",
       "title": "simple.flow",
       "enabled": true
     },
     {
-      "parent": 76,
+      "parent": 82,
       "role": "AXRow",
       "enabled": true,
       "box": [
@@ -1169,7 +1241,7 @@
       ]
     },
     {
-      "parent": 109,
+      "parent": 115,
       "role": "AXCell",
       "title": "svatah.flow",
       "enabled": true,
@@ -1181,7 +1253,7 @@
       ]
     },
     {
-      "parent": 110,
+      "parent": 116,
       "role": "AXStaticText",
       "title": "svatah.flow",
       "enabled": true,
@@ -1193,7 +1265,7 @@
       ]
     },
     {
-      "parent": 111,
+      "parent": 117,
       "role": "AXStaticText",
       "title": "svatah.flow",
       "enabled": true
@@ -1212,80 +1284,12 @@
       "domIdentifier": "record-session"
     },
     {
-      "parent": 113,
-      "role": "AXButton",
-      "enabled": true,
-      "box": [
-        545,
-        102,
-        343,
-        15
-      ],
-      "domIdentifier": "record-new-flow",
-      "title": "Record a new flow",
-      "actions": [
-        "AXPress"
-      ]
-    },
-    {
-      "parent": 114,
-      "role": "AXStaticText",
-      "title": "Record a new flow",
-      "enabled": true,
-      "box": [
-        545,
-        103,
-        55,
-        14
-      ]
-    },
-    {
-      "parent": 115,
-      "role": "AXStaticText",
-      "title": "Record a new flow",
-      "enabled": true
-    },
-    {
-      "parent": 113,
-      "role": "AXButton",
-      "enabled": true,
-      "box": [
-        545,
-        120,
-        343,
-        28
-      ],
-      "domIdentifier": "record-bind-flow",
-      "title": "Bind targets of guards-and-compensation.flow",
-      "actions": [
-        "AXPress"
-      ]
-    },
-    {
-      "parent": 117,
-      "role": "AXStaticText",
-      "title": "Bind targets of guards-and-compensation.flow",
-      "enabled": true,
-      "box": [
-        554,
-        126,
-        309,
-        17
-      ]
-    },
-    {
-      "parent": 118,
-      "role": "AXStaticText",
-      "title": "Bind targets of guards-and-compensation.flow",
-      "enabled": true
-    },
-    {
-      "parent": 113,
+      "parent": 119,
       "role": "AXGroup",
       "enabled": true,
       "box": [
         545,
-        163,
+        99,
         351,
         76
       ],
@@ -1297,7 +1301,7 @@
       "enabled": true,
       "box": [
         558,
-        174,
+        110,
         93,
         18
       ]
@@ -1309,7 +1313,7 @@
       "enabled": true,
       "box": [
         565,
-        176,
+        112,
         79,
         15
       ]
@@ -1327,7 +1331,7 @@
       "enabled": true,
       "box": [
         558,
-        175,
+        111,
         322,
         34
       ]
@@ -1351,7 +1355,7 @@
       "enabled": true,
       "box": [
         640,
-        193,
+        129,
         158,
         17
       ]
@@ -1369,7 +1373,7 @@
       "enabled": true,
       "box": [
         558,
-        193,
+        129,
         304,
         34
       ]
@@ -1387,12 +1391,12 @@
       "enabled": true
     },
     {
-      "parent": 113,
+      "parent": 119,
       "role": "AXGroup",
       "enabled": true,
       "box": [
         529,
-        251,
+        187,
         383,
         84
       ]
@@ -1404,7 +1408,7 @@
       "enabled": true,
       "box": [
         545,
-        276,
+        212,
         327,
         35
       ]

@@ -1212,25 +1212,20 @@
       "domIdentifier": "record-session"
     },
     {
-      "parent": 171,
-      "role": "AXButton",
+      "parent": 113,
+      "role": "AXUnknown",
       "enabled": true,
       "box": [
         545,
         102,
         343,
         15
-      ],
-      "domIdentifier": "record-new-flow",
-      "title": "Record a new flow",
-      "actions": [
-        "AXPress"
       ]
     },
     {
       "parent": 114,
       "role": "AXStaticText",
-      "title": "Record a new flow",
+      "title": "GATEWAY",
       "enabled": true,
       "box": [
         545,
@@ -1242,29 +1237,33 @@
     {
       "parent": 115,
       "role": "AXStaticText",
-      "title": "Record a new flow",
+      "title": "GATEWAY",
       "enabled": true
     },
     {
-      "parent": 171,
-      "role": "AXButton",
+      "parent": 113,
+      "role": "AXPopUpButton",
+      "description": "Gateway",
+      "value": "fake — committed answers from evals/grounding/cases",
       "enabled": true,
+      "expanded": false,
+      "actions": [
+        "AXPress",
+        "AXConfirm",
+        "AXSetValue"
+      ],
       "box": [
         545,
         120,
         343,
         28
       ],
-      "domIdentifier": "record-bind-flow",
-      "title": "Bind targets of guards-and-compensation.flow",
-      "actions": [
-        "AXPress"
-      ]
+      "domIdentifier": "record-gateway"
     },
     {
       "parent": 117,
       "role": "AXStaticText",
-      "title": "Bind targets of guards-and-compensation.flow",
+      "title": "fake — committed answers from evals/grounding/cases",
       "enabled": true,
       "box": [
         554,
@@ -1276,7 +1275,7 @@
     {
       "parent": 118,
       "role": "AXStaticText",
-      "title": "Bind targets of guards-and-compensation.flow",
+      "title": "fake — committed answers from evals/grounding/cases",
       "enabled": true
     },
     {
@@ -1774,18 +1773,6 @@
         8,
         14,
         14
-      ]
-    },
-    {
-      "parent": 113,
-      "role": "AXGroup",
-      "description": "Ways in",
-      "enabled": true,
-      "box": [
-        545,
-        102,
-        343,
-        46
       ]
     }
   ]
