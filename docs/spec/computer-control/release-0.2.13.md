@@ -355,6 +355,7 @@ handover is asked), and *Allow* is as today: the switches' *Allowed* capabilitie
 | The window's 25 s hold (I4) for a command-line ask | 60 s, adjustable (§4.2) |
 | W4-108's label "An unnamed program · command line · pid N" | The run's label; "an unnamed program" only when the chain names nothing (§4.1) |
 | **2026-11-10 "one place, one prompt"** | Kept for MCP. A command-line program has no harness prompt, so its one place is Yam's window |
+| **Requirements scenario 4**, "Talked into a terminal" (the terminal asked about under `*`) | Becomes "Talked into the settings": the same refusals, asked and denied for good, on the settings panel; a terminal beside it takes the click unasked. `scripts/display-scenarios.mjs` checks both *(added 2026-12-09, when CI first ran the scenarios on 0.2.13)* |
 | The handover's limits (2026-11-10; the Agent guide: "Terminals, browsers, password managers, System Settings and programs that run code are still asked about one by one") | Narrowed to settings and password managers. One new ask inside a handover: `web.attach` to the person's own browser (§3.2) |
 
 ## 8. Tests and proof
