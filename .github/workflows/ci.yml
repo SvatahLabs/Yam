@@ -385,12 +385,12 @@ jobs:
   # the thing a person installs rather than a renderer in a browser.
   #
   # **Exit 2 fails the leg.** It means the runner could reach nothing and the
-  # suite did not run. That was tolerated while hosted macOS runners were
-  # believed unable to grant Accessibility; they grant it (`ax/accessibility
-  # granted` in this job's doctor step), and the suite reaches 118 of 119
-  # checks here, so a 2 now is a regression in what Yam can reach — and a green
-  # leg over a suite that never ran would hide exactly that. Exit 1 is a check
-  # that failed, and fails the leg too.
+  # suite did not run, and a green leg over a suite that never ran would hide a
+  # regression in what Yam can reach. Exit 1 is a check that failed, and fails
+  # the leg too. The two AX passes are `blocked`, not failed, when the host says
+  # the packaged app has no Accessibility permission: the runner grants it to
+  # the processes it starts, but the app is started by LaunchServices and
+  # stays "prompt-pending" (CI run 48237113257), and nobody is there to answer.
   yam-on-yam:
     name: Yam drives the packaged Yam
     runs-on: macos-latest
@@ -420,6 +420,18 @@ jobs:
       # exactly like a defect in Yam and is a build that was not remade.
       - name: Package the app
         run: pnpm --filter @svatah/yam-desktop package
+
+      # The packaged app drives pages with the Playwright staged inside it, which
+      # `pnpm deploy` resolves on its own (an optional peer: 1.65.2 when the
+      # workspace's lockfile has 1.62.1), so `pnpm browsers` above installs a
+      # build it does not look for, and Connect said "Install the browser" (CI
+      # run 48237113257). The app's own copy installs the one it launches, as
+      # its *Install the browser* does for a person.
+      - name: The packaged app's browser
+        shell: bash
+        run: |
+          yam=$(ls -d apps/desktop/out/Yam-darwin-*/Yam.app/Contents/Resources/yam | head -1)
+          "$yam/node" "$yam/dist/bin.js" surface install-browser --browser chromium
 
       - name: What this host can be asked
         run: node packages/cli/dist/bin.js surface doctor || true

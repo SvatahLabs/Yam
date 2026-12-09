@@ -62,6 +62,44 @@ export function nodeSummary(snapshot, limit = 40) {
 
 const succeeded = (answer) => answer?.envelope?.status === "succeeded";
 
+/**
+ * The named nodes of a snapshot, for a message that says what was there.
+ * `nodeSummary`'s first 25 nodes are the rail on every screen, which is all a
+ * failure after Connect said in 48237113257.
+ */
+export function namedSummary(snapshot, limit = 60) {
+  return (snapshot?.result?.nodes ?? [])
+    .filter((node) => `${node.name ?? ""}`.trim() !== "" || node.role === "alert")
+    .filter((node) => !/ section\b|needs a project$/.test(`${node.name ?? ""}`))
+    .slice(0, limit)
+    .map((node) => `${node.role} "${node.name ?? ""}" [${node.ref}]`)
+    .join(", ");
+}
+
+/**
+ * What a failure on the Session screen said, with its Details open: read off
+ * the window's text through `check`, whose answer carries what it observed
+ * (SF-11), so no selector is needed. The part around Playwright's words where
+ * they are there, or the start of the text.
+ */
+async function failureSaid(driver, session) {
+  const details = await waitFor(driver, session, { role: "button", name: "Details" }, { tries: 2 });
+  if (details.node !== undefined) {
+    await driver.call("act", { session, action: "click", ref: details.node.ref });
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  const read = await driver.call("check", {
+    session,
+    predicate: { kind: "textContains", value: "Executable doesn't exist" },
+    subject: "page",
+  });
+  const text = `${read.envelope?.result?.actual ?? read.envelope?.error?.details?.actual ?? read.envelope?.error?.message ?? ""}`;
+  const at = ["Executable doesn't exist", "ms-playwright", "browser"]
+    .map((one) => text.indexOf(one))
+    .find((one) => one >= 0);
+  return at === undefined ? text.slice(0, 400) : text.slice(Math.max(0, at - 200), at + 600);
+}
+
 /** The codes that mean "the thing you named has been replaced since you looked". */
 const REDRAWN = new Set(["STALE_REFERENCE", "CONNECT_FAILED"]);
 
@@ -155,7 +193,37 @@ export const JOURNEY_CHECKS = [
   "the session closes",
 ];
 
-export async function primaryJourney({ driver, connect, sampleUrl, record, label }) {
+/**
+ * The operating system's refusal of a permission this host has not given the
+ * program that drives the pass, in Yam's own words — or `undefined` for any
+ * other answer (SF-21).
+ *
+ * Only the macOS Accessibility permission, and only as the AX adapter refuses
+ * it: macOS holds a *program* to it, and on GitHub's runner the program is
+ * `Yam.app` started through LaunchServices, which the runner's image does not
+ * grant and no step can (48237113257). That is a host that cannot be asked,
+ * as a locked display is, not a check Yam failed. Yam's own refusals — a
+ * grant, a person's answer, a denial — are not this, and stay failures.
+ */
+export function osPermissionRefusal(envelope) {
+  const error = envelope?.error;
+  if (envelope?.status !== "refused" || error?.code !== "PERMISSION_REQUIRED") return undefined;
+  const message = `${error.message ?? ""}`;
+  if (!/^The macOS Accessibility permission is not granted\b/.test(message)) return undefined;
+  return `this host has not given the program that drives it the macOS Accessibility permission, and cannot be asked to; Yam said: ${message.slice(0, 400)}`;
+}
+
+/**
+ * Whether the inner connect is stopped on the browser this copy of Yam drives
+ * not being installed (CA-X05): the connect form's alert offers "Install the
+ * browser". Pressing it is what a person does, and is done only on CI
+ * (`CI=true`), where the runner is throwaway: on a person's Mac the suite does
+ * not download a browser for them, and the check fails saying so.
+ */
+const INSTALL_BROWSER = { role: "button", name: "Install the browser" };
+const INSTALLS_THE_BROWSER = process.env["CI"] === "true";
+
+export async function primaryJourney({ driver, connect, sampleUrl, record, label, hostRefusal }) {
   const made = new Set();
   const check = (name, ok, detail) => {
     made.add(name);
@@ -169,6 +237,18 @@ export async function primaryJourney({ driver, connect, sampleUrl, record, label
     /* 1 — a session on the packaged application, through the public contract. */
     const opened = await driver.call("connect", connect);
     session = opened.envelope?.result?.sessionId;
+    /*
+     * A refusal by the host, not by Yam: every check of the pass is blocked
+     * with its words, one row each so the denominator does not move (SF-21).
+     */
+    const blockedBy = session === undefined ? hostRefusal?.(opened.envelope) : undefined;
+    if (blockedBy !== undefined) {
+      for (const name of JOURNEY_CHECKS) {
+        made.add(name);
+        record({ pass: label, name, blocked: blockedBy });
+      }
+      return { reached: false, session, blocked: blockedBy };
+    }
     check(
       "a session opens on the packaged application",
       succeeded(opened) && typeof session === "string",
@@ -188,8 +268,15 @@ export async function primaryJourney({ driver, connect, sampleUrl, record, label
      * Draft 2.27 merged Surfaces into Session, and this went on asking for a
      * button called "Surfaces" — one of three suites that did.
      */
+    /*
+     * The rail names its sections "Session section", "Automations section, needs
+     * a project" and so on since the rail took section headings (run
+     * 48237113257 read `rail=undefined` beside a Session screen that was there).
+     */
     const rail = await driver.call("snapshot", { session, interactiveOnly: true, maxNodes: 200 });
-    const surfacesRail = findNode(rail.envelope, { role: "button", name: "Session" });
+    const surfacesRail =
+      findNode(rail.envelope, { role: "button", name: "Session section" }) ??
+      findNode(rail.envelope, { role: "button", name: "Session" });
     const { node: urlField, snapshot: full } = await waitFor(driver, session, {
       role: "textbox",
       contains: "Address",
@@ -247,19 +334,58 @@ export async function primaryJourney({ driver, connect, sampleUrl, record, label
      * has** — its Username field — which no snapshot of Yam's own window
      * contains. A tree of the wrong session cannot satisfy it.
      */
-    let connected;
-    let treeNode;
-    for (let tries = 0; tries < 60 && treeNode === undefined; tries += 1) {
-      await new Promise((done) => setTimeout(done, 1000));
-      connected = await driver.call("snapshot", { session, maxNodes: 900 });
-      treeNode = findNode(connected.envelope, { role: "button", contains: 'textbox "Username"' });
+    const awaitTree = async (seconds) => {
+      let snapshot;
+      let tree;
+      let install;
+      for (let tries = 0; tries < seconds && tree === undefined && install === undefined; tries += 1) {
+        await new Promise((done) => setTimeout(done, 1000));
+        snapshot = await driver.call("snapshot", { session, maxNodes: 900 });
+        tree = findNode(snapshot.envelope, { role: "button", contains: 'textbox "Username"' });
+        install = tree === undefined ? findNode(snapshot.envelope, INSTALL_BROWSER) : undefined;
+      }
+      return { snapshot, tree, install };
+    };
+    let { snapshot: connected, tree: treeNode, install } = await awaitTree(60);
+    /*
+     * The browser this copy of Yam drives is not installed (CA-X05): Connect
+     * failed at once with Playwright's "Executable doesn't exist at …", and
+     * the form offers "Install the browser" (48237113257, whose suite waited a
+     * minute for a tree that could not come and said only what the rail was).
+     * What the failure said is kept, from its Details, whatever happens next.
+     */
+    let browser = "";
+    if (treeNode === undefined && install !== undefined) {
+      browser = `Connect failed for want of the browser: ${await failureSaid(driver, session)}`;
+      if (!INSTALLS_THE_BROWSER) {
+        browser += '; "Install the browser" is not pressed off CI (CI=true), so nothing is downloaded on this computer';
+      } else {
+        const pressed = await actOn(driver, session, INSTALL_BROWSER, "click");
+        let offered = true;
+        for (let tries = 0; tries < 220 && offered; tries += 1) {
+          await new Promise((done) => setTimeout(done, 1000));
+          const now = await driver.call("snapshot", { session, maxNodes: 900 });
+          offered = findNode(now.envelope, INSTALL_BROWSER) !== undefined;
+        }
+        browser +=
+          `; "Install the browser" ${succeeded(pressed.answer) ? "pressed" : `not pressed: ${JSON.stringify(pressed.answer?.envelope?.error ?? {}).slice(0, 160)}`}` +
+          `, and its offer ${offered ? "was still there after 220 s" : "went"}`;
+        if (!offered) {
+          const again = await actOn(driver, session, { role: "button", name: "Connect" }, "click");
+          browser += `; Connect pressed again: ${succeeded(again.answer) ? "ok" : JSON.stringify(again.answer?.envelope?.error ?? {}).slice(0, 160)}`;
+          ({ snapshot: connected, tree: treeNode, install } = await awaitTree(60));
+          if (treeNode === undefined && install !== undefined) {
+            browser += `; it failed again: ${await failureSaid(driver, session)}`;
+          }
+        }
+      }
     }
     check(
       "the packaged application connects to the sample app and shows its tree",
       treeNode !== undefined,
       treeNode === undefined
-        ? `no tree line for the sample app's Username field; on screen: ${nodeSummary(connected?.envelope, 25)}`
-        : `ref=${treeNode.ref}`,
+        ? `no tree line for the sample app's Username field${browser === "" ? "" : ` (${browser})`}; on screen: ${namedSummary(connected?.envelope)}`
+        : `ref=${treeNode.ref}${browser === "" ? "" : ` (${browser})`}`,
     );
     if (treeNode === undefined) return { reached: false, session };
 
@@ -377,7 +503,7 @@ export async function primaryJourney({ driver, connect, sampleUrl, record, label
      * reported a defect that was its predecessor's leftovers.
      */
     const beforeClose = await driver.call("snapshot", { session, maxNodes: 900 });
-    const disconnect = findNode(beforeClose.envelope, { role: "button", name: "Disconnect" });
+    const disconnect = findNode(beforeClose.envelope, { role: "button", contains: "Disconnect" });
     check("Disconnect is offered while a surface is connected", disconnect !== undefined,
       disconnect === undefined ? nodeSummary(beforeClose.envelope, 20) : `ref=${disconnect.ref}`);
     if (disconnect !== undefined) {
@@ -416,7 +542,7 @@ export async function primaryJourney({ driver, connect, sampleUrl, record, label
        * the check below failed with SESSION_NOT_FOUND on the first GitHub run.
        */
       const state = await driver.call("snapshot", { session, maxNodes: 900 });
-      const disconnect = findNode(state.envelope, { role: "button", name: "Disconnect" });
+      const disconnect = findNode(state.envelope, { role: "button", contains: "Disconnect" });
       const connectForm = findNode(state.envelope, { role: "button", name: "Connect" });
       if (disconnect !== undefined && connectForm === undefined) {
         await driver.call("act", { session, action: "click", ref: disconnect.ref });

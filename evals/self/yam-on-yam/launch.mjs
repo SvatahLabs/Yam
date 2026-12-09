@@ -393,37 +393,56 @@ export async function launchPackagedYam({ port } = {}) {
  * host cannot be asked" from "Yam could not read Yam".
  */
 export function accessibilityHost() {
-  const doctor = spawnSync(process.execPath, [CLI, "surface", "doctor"], {
+  /*
+   * The doctor's `--json`, by check id (2026-12-09). Its text names a check
+   * in a person's words since W5-295 ("Accessibility", "Desktop session"),
+   * and this looked for the ids "ax/accessibility" and "ax/session" in it: it
+   * found neither, so every host was "readable". On GitHub's macOS runner
+   * (48237113257) the doctor said `warn Desktop session … none of them
+   * answers AXWindow`, and both AX passes went on to fail at their first step
+   * with Accessibility "not granted (prompt-pending) to Yam" instead of being
+   * blocked with the host's words.
+   *
+   * On macOS the doctor's rows are the serving broker's (W5-72), so asked
+   * here, with the suite's broker serving, they are the permissions of the
+   * program that will drive the AX passes.
+   */
+  const doctor = spawnSync(process.execPath, [CLI, "surface", "doctor", "--json"], {
     encoding: "utf8",
     cwd: ROOT,
   });
-  const lines = `${doctor.stdout ?? ""}${doctor.stderr ?? ""}`.split("\n");
-  const line = (id) => lines.find((one) => one.includes(id))?.trim() ?? "";
+  let checks = [];
+  try {
+    checks = JSON.parse(doctor.stdout ?? "").checks ?? [];
+  } catch {
+    // No answer to read: nothing is claimed about the host, and the passes find out for themselves.
+  }
+  const find = (adapter, name) => checks.find((one) => one.adapter === adapter && one.name === name);
+  const said = (check) =>
+    `\`yam surface doctor\` says: ${check.detail ?? ""}${check.fix === undefined ? "" : ` (${check.fix})`}`.trim();
 
-  const grant = line("ax/accessibility");
-  if (grant !== "" && !grant.includes("granted")) {
-    return { readable: false, reason: `\`yam surface doctor\` says: ${grant}` };
+  const grant = find("ax", "accessibility");
+  if (grant !== undefined && grant.skipped !== true && grant.ok !== true) {
+    return { readable: false, reason: said(grant) };
   }
 
-  const session = line("ax/session");
+  const session = find("ax", "session");
+  const sessionUnusable = session !== undefined && session.skipped !== true && session.ok !== true;
   const finder = spawnSync(
     "osascript",
     ["-e", 'tell application "System Events" to tell process "Finder" to count windows'],
     { encoding: "utf8" },
   );
   const finderWindows = Number((finder.stdout ?? "").trim());
-  if (Number.isFinite(finderWindows) && finderWindows === 0 && session.includes("locked")) {
+  if (sessionUnusable && Number.isFinite(finderWindows) && finderWindows === 0 && session.state === "locked") {
     return {
       readable: false,
       reason:
-        `${session.replace(/^warn\s+/, "`yam surface doctor` says: ")} — and the Finder, which ` +
-        "is always running, reports 0 windows to the same accessibility client, so this is the " +
-        "host and not the application under test",
+        `${said(session)} — and the Finder, which is always running, reports 0 windows to the same ` +
+        "accessibility client, so this is the host and not the application under test",
     };
   }
-  if (session !== "" && session.startsWith("warn")) {
-    return { readable: false, reason: `\`yam surface doctor\` says: ${session}` };
-  }
+  if (sessionUnusable) return { readable: false, reason: said(session) };
   return { readable: true };
 }
 

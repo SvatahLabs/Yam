@@ -64,7 +64,7 @@ import {
   PROCESS_NAME,
 } from "./launch.mjs";
 import { cliDriver, mcpDriver, namedForScripts } from "./drivers.mjs";
-import { primaryJourney, JOURNEY_CHECKS } from "./journey.mjs";
+import { primaryJourney, JOURNEY_CHECKS, osPermissionRefusal } from "./journey.mjs";
 import { negativeCases, negativeChecks } from "./negatives.mjs";
 import { terminalCases, TERMINAL_CHECKS } from "./terminal.mjs";
 import {
@@ -129,6 +129,14 @@ function runnerNamesYam(cdpUrl) {
     ["web.attach", cdpUrl, "unattributed"],
     ["web.attach", cdpUrl, "*"],
     ["program.start", process.execPath, "*"],
+    /*
+     * The terminal pass's other program (`terminal.mjs`: Control+C and the
+     * file root). An MCP agent with no handover is asked about every
+     * `program.start` (0.2.13 §2, the table's first row), and the server's
+     * `--allow-program '*'` asks until a person confirms it (D10): run
+     * 48237113257 waited 25 s for an answer nobody could give, twice.
+     */
+    ["program.start", "/bin/sh", "*"],
   ];
   for (const [permission, scope, agent] of grants) {
     const ran = spawnSync("python3", ["-I", pty, process.execPath, CLI, "access", "grant", permission, scope, "--agent", agent, "--until", "30m"], {
@@ -357,14 +365,24 @@ try {
           interface: "MCP",
           platform: "browser",
           make: async () => await mcpDriver({ transcript, name: "yam-on-yam-agent" }),
-          run: async (driver) =>
-            await negativeCases({
-              driver,
-              other: cliDriver({ transcript, holder: "somebody-else" }),
-              connect: browserConnect,
-              record,
-              label: "negative-mcp",
-            }),
+          /*
+           * The other client is a second agent: a command line this process
+           * starts is the connected agent's own (negatives.mjs says why).
+           */
+          run: async (driver) => {
+            const other = await mcpDriver({ transcript, name: "somebody-else" });
+            try {
+              await negativeCases({
+                driver,
+                other,
+                connect: browserConnect,
+                record,
+                label: "negative-mcp",
+              });
+            } finally {
+              await other.close();
+            }
+          },
         },
       ];
 
@@ -435,6 +453,14 @@ try {
               sampleUrl: `${sample.origin}/login`,
               record,
               label: pass.label,
+              /*
+               * The probe above reads the host before the pass; the AX adapter's
+               * own refusal at connect is the host's answer too, when it is the
+               * operating system's permission (48237113257: "not granted
+               * (prompt-pending) to Yam", the bundle LaunchServices started,
+               * which no step of a hosted runner can grant).
+               */
+              hostRefusal: osPermissionRefusal,
             }),
           );
         } catch (error) {

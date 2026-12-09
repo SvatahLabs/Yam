@@ -185,17 +185,33 @@ export async function negativeCases({ driver, other, connect, record, label }) {
      * MCP client can no longer name its holder — that is what let an agent act
      * as the desktop — so the other client is a real one: the terminal.
      */
-    const otherClient = await (other ?? driver).call("act", {
-      session,
-      action: "click",
-      ref: anyControl?.ref ?? "e1",
-      holder: "somebody-else",
-    });
+    /*
+     * Beside an MCP agent, the other client is a second agent, and it comes at
+     * the target by a session of its own (2026-12-09). A command line this
+     * suite starts while its MCP server is connected is that agent's (design
+     * §3.4: a process of the agent's host acts for the agent, W1A-03, PA-15):
+     * its `--holder somebody-else` is replaced by the agent's holder, so its
+     * click was the holder's own and went through (48237113257, "succeeded").
+     * A second server is an agent with a holder of its own, and the hold
+     * refuses it a second way onto the target (SF-13) — the session it would
+     * act on is the first agent's, which it is refused for another reason.
+     */
+    const byConnect = other?.kind === "mcp";
+    const otherClient = byConnect
+      ? await other.call("connect", connect)
+      : await (other ?? driver).call("act", {
+          session,
+          action: "click",
+          ref: anyControl?.ref ?? "e1",
+          holder: "somebody-else",
+        });
+    const strayed = byConnect ? otherClient.envelope?.result?.sessionId : undefined;
+    if (strayed !== undefined) await other.call("close", { session: strayed });
     check(
       "a held target refuses the other client, and names who holds it (SF-13)",
       failedWith(otherClient, "CONTROL_BUSY") &&
         `${otherClient.envelope?.error?.message ?? ""}`.includes("yam-on-yam-agent"),
-      `${otherClient.envelope?.status}/${otherClient.envelope?.error?.code}: ` +
+      `${byConnect ? "a second agent's connect: " : ""}${otherClient.envelope?.status}/${otherClient.envelope?.error?.code}: ` +
         `${(otherClient.envelope?.error?.message ?? "").slice(0, 140)}`,
     );
 
