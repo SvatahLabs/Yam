@@ -156,6 +156,21 @@ function readRecord(path: string): Omit<RegisteredBroker, "canonical"> {
 }
 
 /**
+ * Windows' own description of the machine and the account, which Windows sets
+ * for every process and which choose no program. The broker's PowerShell
+ * questions (its process table) ran without them and gave no answer on
+ * Windows runners, while the same questions answered in 5 s from a process
+ * that had them (CI runs 48336109862 and 48396742298). `PSModulePath` is not
+ * among them: it chooses which modules PowerShell loads.
+ */
+export const WINDOWS_SYSTEM_VARIABLES: readonly string[] = [
+  "SystemDrive", "ALLUSERSPROFILE", "PUBLIC", "HOMEDRIVE", "HOMEPATH", "USERNAME", "USERDOMAIN", "USERDOMAIN_ROAMINGPROFILE",
+  "COMPUTERNAME", "LOGONSERVER", "SESSIONNAME", "OS", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432",
+  "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL", "PROCESSOR_REVISION", "CommonProgramFiles", "CommonProgramFiles(x86)",
+  "CommonProgramW6432", "ProgramW6432",
+];
+
+/**
  * The environment a broker starts with (design §6): the names it needs, by
  * allowlist, and a `PATH` of fixed directories — the system's, and the one the
  * Node that runs the broker is in. What the first client had in `PATH`,
@@ -178,6 +193,7 @@ export function brokerEnvironment(
     // Windows' own.
     "SystemRoot", "SYSTEMROOT", "windir", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "ProgramData", "ProgramFiles",
     "ProgramFiles(x86)", "PATHEXT", "COMSPEC", "ComSpec",
+    ...WINDOWS_SYSTEM_VARIABLES,
   ]);
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(from)) {

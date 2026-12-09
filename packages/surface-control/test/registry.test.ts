@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import {
   accessBroker,
   brokerEnvironment,
+  WINDOWS_SYSTEM_VARIABLES,
   canonicalStateDir,
   createAdapterFactory,
   generateToken,
@@ -236,5 +237,42 @@ describe("the environment a broker starts with (design §6)", () => {
       // Joined by this host's delimiter (`;` on Windows): a broker only ever starts on the platform it runs on.
       PATH: [dirname(node), "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter),
     });
+  });
+
+  /*
+   * Without Windows' own variables the broker's PowerShell questions gave no
+   * answer on Windows runners, and every agent's introduction was refused
+   * (CI runs 48336109862 and 48396742298). They describe the machine and
+   * the account; PSModulePath, which chooses what PowerShell loads, stays out.
+   */
+  it("keeps Windows' own description of the machine on Windows, and not what chooses PowerShell's modules", () => {
+    const env = brokerEnvironment(
+      {
+        SystemRoot: "C:\\Windows",
+        SystemDrive: "C:",
+        ALLUSERSPROFILE: "C:\\ProgramData",
+        COMPUTERNAME: "RUNNER",
+        USERNAME: "runneradmin",
+        NUMBER_OF_PROCESSORS: "4",
+        PROCESSOR_ARCHITECTURE: "AMD64",
+        CommonProgramFiles: "C:\\Program Files\\Common Files",
+        PSModulePath: "C:\\evil\\Modules",
+        Path: "C:\\evil;C:\\Windows\\System32",
+      },
+      { platform: "win32", node: "C:\\node\\node.exe" },
+    );
+    expect(env).toMatchObject({
+      SystemRoot: "C:\\Windows",
+      SystemDrive: "C:",
+      ALLUSERSPROFILE: "C:\\ProgramData",
+      COMPUTERNAME: "RUNNER",
+      USERNAME: "runneradmin",
+      NUMBER_OF_PROCESSORS: "4",
+      PROCESSOR_ARCHITECTURE: "AMD64",
+      CommonProgramFiles: "C:\\Program Files\\Common Files",
+    });
+    expect(env["PSModulePath"]).toBeUndefined();
+    expect(env["Path"]).not.toContain("C:\\evil");
+    expect(WINDOWS_SYSTEM_VARIABLES).not.toContain("PSModulePath");
   });
 });

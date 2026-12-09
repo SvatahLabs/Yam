@@ -14,7 +14,10 @@
  */
 import { describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { parseWindowsProcesses, windowsProcessTable } from "../src/index.js";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { brokerEnvironment, parseWindowsProcesses, windowsProcessTable, WINDOWS_SYSTEM_VARIABLES } from "../src/index.js";
 import { WINDOWS_QUERY } from "../src/process-table.js";
 import { parseWindowsConsole, WINDOWS_CONSOLE_READER } from "../src/windows-console.js";
 
@@ -104,4 +107,57 @@ describe.runIf(process.platform === "win32")("the Windows process table, on Wind
         asked.map((one) => JSON.stringify(one)).join("\n"),
     );
   });
+
+  /*
+   * Run 48396742298: the test above read a chain of 8 in 5 s, while every
+   * broker's introduction was still refused after 20 s. The broker is a
+   * detached process (no console) with an environment of its own (design §6),
+   * and its PowerShell inherits both. So the table's question is asked here
+   * from a Node started the same way, as `run` asks it, with the broker's
+   * environment, and with the one it had before Windows' own variables.
+   */
+  it("answers in the broker's own place: a detached process with the broker's environment", { timeout: 240_000 }, async () => {
+    const broker = brokerEnvironment(process.env);
+    const before = Object.fromEntries(Object.entries(broker).filter(([name]) => !WINDOWS_SYSTEM_VARIABLES.includes(name)));
+    const places = [
+      { place: "attached, this process's environment", env: { ...process.env } as Record<string, string>, detached: false },
+      { place: "detached, this process's environment", env: { ...process.env } as Record<string, string>, detached: true },
+      { place: "detached, the broker's environment before Windows' own variables", env: before, detached: true },
+      { place: "detached, the broker's environment", env: broker, detached: true },
+    ];
+    const answers: Array<Record<string, unknown>> = [];
+    for (const one of places) answers.push({ place: one.place, ...(await askFrom(one.env, one.detached)) });
+    console.log(`windows process table from the broker's place:\n${answers.map((one) => JSON.stringify(one)).join("\n")}`);
+    const brokers = answers.at(-1)!;
+    expect(brokers["rows"], answers.map((one) => JSON.stringify(one)).join("\n")).toBeGreaterThan(0);
+  });
 });
+
+/*
+ * A Node that asks the table's question as `run` does (`execFile`, its input
+ * closed, hidden) and writes what happened to a file: a detached child has no
+ * output of its own to read.
+ */
+const ASKER = `
+const { execFile } = require("node:child_process");
+const { writeFileSync } = require("node:fs");
+const [powershell, query, out] = process.argv.slice(1);
+const started = Date.now();
+const child = execFile(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], { timeout: 30000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+  writeFileSync(out, JSON.stringify({ ms: Date.now() - started, error: error ? String(error.code ?? error.signal ?? error.message) : null, killed: error ? Boolean(error.killed) : false, stdout: String(stdout), stderr: String(stderr).slice(0, 800) }));
+});
+child.stdin && child.stdin.end();
+`;
+
+async function askFrom(env: Record<string, string>, detached: boolean): Promise<Record<string, unknown>> {
+  const out = join(mkdtempSync(join(tmpdir(), "yam-table-")), "answer.json");
+  const started = Date.now();
+  const child = spawn(process.execPath, ["-e", ASKER, POWERSHELL, WINDOWS_QUERY, out], { env, detached, stdio: "ignore", windowsHide: true });
+  child.unref();
+  while (!existsSync(out) && Date.now() - started < 60_000) await new Promise((done) => setTimeout(done, 250));
+  if (!existsSync(out)) return { ms: Date.now() - started, rows: 0, error: "the asker wrote nothing in 60 s" };
+  await new Promise((done) => setTimeout(done, 250));
+  const answer = JSON.parse(readFileSync(out, "utf8")) as { ms: number; error: string | null; killed: boolean; stdout: string; stderr: string };
+  const rows = parseWindowsProcesses(answer.stdout);
+  return { ms: answer.ms, error: answer.error, killed: answer.killed, rows: rows.length, stdoutHead: answer.stdout.slice(0, 200), stderrHead: answer.stderr };
+}

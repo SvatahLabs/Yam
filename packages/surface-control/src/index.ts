@@ -361,7 +361,7 @@ export {
   type Until,
 } from "./requests.js";
 /** One broker you can see (PA-21, CA-F11). */
-export { registerBroker, registeredBrokers, registryDir, testRegistryDir, canonicalStateDir, brokerEnvironment, type RegisteredBroker } from "./registry.js";
+export { registerBroker, registeredBrokers, registryDir, testRegistryDir, canonicalStateDir, brokerEnvironment, WINDOWS_SYSTEM_VARIABLES, type RegisteredBroker } from "./registry.js";
 /** The audit (PA-13, CA-F08). */
 export { AuditLog, auditArgs, hashOf, GENESIS, AUDIT_RETENTION_DAYS, AUDIT_MAX_BYTES, type AuditEntry, type AuditInput, type VerifyProblem } from "./audit.js";
 export { isPrintableKey } from "./redaction.js";

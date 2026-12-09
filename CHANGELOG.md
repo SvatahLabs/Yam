@@ -73,12 +73,14 @@ run from the command line.
 - CI runs green again on Ubuntu 26.04, macOS and Windows: tests that assumed macOS, X11 or POSIX paths, a stand-in
   program Ubuntu 26.04's coreutils refused, layout timeouts on loaded runners, the Yam-on-Yam eval making the grants a
   person makes since agents need one to drive Yam itself, and the Java build retrying Maven Central's rate limit.
-- **Windows: agents can introduce themselves to Yam's broker.** The broker's process table runs PowerShell with
-  its input left open, and Windows PowerShell waits for that input to end: every query ran out its time limit, the
-  table read as empty, and every MCP agent's introduction was refused "The process you named has gone" after 20
-  seconds. The input is now closed as each query starts. The query also asked every process for its start time, and
-  the System Idle Process has none; that error made PowerShell exit 1. A process with no start time now gives an
-  empty one, and the table PowerShell wrote is used (`@svatah/yam-surface-control`).
+- **Windows: agents can introduce themselves to Yam's broker.** The broker starts with an environment of its own,
+  and on Windows that left out Windows' own description of the machine and the account (`SystemDrive`,
+  `COMPUTERNAME`, `USERNAME`, `PROCESSOR_ARCHITECTURE` and the like). The PowerShell its process table runs
+  inherited that environment and gave no answer, so the table read as empty and every MCP agent's introduction,
+  and the app's own, was refused "The process you named has gone" after 20 seconds. Those variables are now kept;
+  `PSModulePath`, which chooses what PowerShell loads, is still not. The table's query also asked every process
+  for its start time, and the System Idle Process has none, which made PowerShell exit 1; a process with no start
+  time now gives an empty one. Each query's input is closed as it starts (`@svatah/yam-surface-control`).
 - **Linux: buttons are buttons on newer AT-SPI.** at-spi2-core as Ubuntu 26.04 ships it names the push-button role
   `button` (and `status bar`), which the role table did not know, so every button read as `generic` there and the
   healer could not tell a renamed button from a breadcrumb that still said its old name (`@svatah/yam-surface`).
