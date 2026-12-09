@@ -77,7 +77,8 @@ describe("Connect Claude Code (D3)", () => {
 
   it("finds `claude` where its installer puts it when a windowed app's PATH has none", () => {
     const home = "/Users/someone";
-    const at = join(home, ".claude", "local", "claude");
+    // Its installer writes claude.exe on Windows.
+    const at = join(home, ".claude", "local", process.platform === "win32" ? "claude.exe" : "claude");
     expect(findClaude({ PATH: "/usr/bin:/bin" }, (path) => path === at, home)).toBe(at);
     expect(findClaude({ PATH: "/usr/bin:/bin" }, () => false, home)).toBeUndefined();
   });

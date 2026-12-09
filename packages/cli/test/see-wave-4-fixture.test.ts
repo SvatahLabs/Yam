@@ -241,7 +241,8 @@ describe("the see passes' wave 4 states (W4-39)", () => {
    * pressed (`keyName`), so every view said "a key" where a person pressed
    * Shift. Read from the helper's names, so the state says what it says.
    */
-  it("hold a macOS key by the name the helper gives it", async () => {
+  // Built from macReadiness against a fake `osascript`, a script with a `#!` line that Windows cannot spawn: macOS's rows, read on macOS and Linux.
+  it.skipIf(process.platform === "win32")("hold a macOS key by the name the helper gives it", async () => {
     const mac = readFileSync(join(ROOT, "packages", "adapter-display", "src", "drivers", "macos-helper.ts"), "utf8");
     const names = /^var MODIFIER_NAMES = (\{[^}\n]*\});$/m.exec(mac)?.[1];
     expect(names).toBeDefined();
@@ -255,7 +256,8 @@ describe("the see passes' wave 4 states (W4-39)", () => {
     for (const key of held) expect(named, key).toContain(key);
   });
 
-  it("are what the code says now", async () => {
+  // Built from macReadiness against a fake `osascript`, a script with a `#!` line that Windows cannot spawn: macOS's rows, read on macOS and Linux.
+  it.skipIf(process.platform === "win32")("are what the code says now", async () => {
     const built = `${JSON.stringify(await build(), null, 2)}\n`;
     if (process.env["UPDATE_FIXTURE"] === "1" || !existsSync(FIXTURE)) writeFileSync(FIXTURE, built);
     expect(built).toBe(readFileSync(FIXTURE, "utf8"));

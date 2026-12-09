@@ -77,7 +77,8 @@ describe("a Linux row that is not ready says what to do (W3A-70)", () => {
     });
   }
 
-  it("says what to start or install, and a row not checked says which row it waits for", async () => {
+  // "no X display" takes /bin/sh for python3, and the helper is found only at an absolute POSIX path: Linux behaviour, read on macOS and Linux.
+  it.skipIf(process.platform === "win32")("says what to start or install, and a row not checked says which row it waits for", async () => {
     const fixOf = async (name: string, permission: string): Promise<string | undefined> => accessOsRows(await CASES[name]!()).find((one) => one.permission === permission)?.fix;
     expect(await fixOf("no X display", "The screen")).toMatch(/Run Yam inside your desktop session/);
     expect(await fixOf("no X display", "Mouse, keys")).toMatch(/once it can reach the screen/);

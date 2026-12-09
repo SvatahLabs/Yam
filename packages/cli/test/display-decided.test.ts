@@ -150,8 +150,8 @@ describe("the command line and the service, through the decision point (CA-K05)"
    * A grant that names scripts (design §3.5: an unattributed script reaches
    * the display only where one does), unattended for the display this broker
    * reaches and an hour, so no person view is needed: the connect is decided
-   * and reaches the adapter. Where the adapter has no driver — macOS and
-   * Windows, wave 4 — it says so in a person's words.
+   * and reaches the adapter. Linux, macOS and Windows each have a driver now,
+   * so what comes back is the adapter's own answer, never a refusal.
    */
   it("with a grant naming scripts, reaches the display adapter, which says in a person's words what this computer can do", () => {
     const display = process.env["DISPLAY"] ?? "";
@@ -174,19 +174,14 @@ describe("the command line and the service, through the decision point (CA-K05)"
     try {
       const { answer } = run(CONNECTS[0]!.map((one) => (one === "primary" ? id : one)), process.env);
       expect(answer.error?.message ?? "").not.toMatch(NOT_YET);
-      if (process.platform === "win32") {
-        expect(answer.status, JSON.stringify(answer)).toBe("refused");
-        expect(answer.error?.code).toBe("UNSUPPORTED_OPERATION");
-        expect(answer.error?.message).toMatch(/cannot control the whole screen on this kind of computer yet/);
-      } else {
-        // On Linux and macOS the decision point lets it through to the adapter; whether a screen answers is this computer's.
-        expect(answer.error?.code ?? "", JSON.stringify(answer)).not.toBe("PERMISSION_REQUIRED");
-      }
+      // On Linux, macOS and Windows (which has a driver now) the decision point lets it through to the adapter; whether a screen answers is this computer's.
+      expect(answer.error?.code ?? "", JSON.stringify(answer)).not.toBe("PERMISSION_REQUIRED");
     } finally {
       writePolicy(state, []);
     }
   });
 
+  // Each command line is a node start, about a second apiece on a Windows runner: more than the default 5 s in all.
   it("refuses the command line attributed to an agent, and the audit says it was the agent", async () => {
     const broker = discoverBroker(state)!;
     const { principal } = await helloBroker({
@@ -205,7 +200,7 @@ describe("the command line and the service, through the decision point (CA-K05)"
     }
     const byTheAgent = operations().filter((one) => one.principal.kind === "agent" && ["connect", "input"].includes(one.operation.name));
     expect(byTheAgent.map((one) => one.outcome)).toEqual(Array(CONNECTS.length).fill("refused PERMISSION_REQUIRED"));
-  });
+  }, 30_000);
 
   it("refuses the service's routes, POST /sessions with a display and POST /sessions/:session/input", async () => {
     const project = join(root, "project");

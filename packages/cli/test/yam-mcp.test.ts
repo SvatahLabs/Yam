@@ -9,8 +9,8 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { EXIT, parseArgs } from "@svatah/yam-bindings-cli";
 import { mcpCommand } from "../src/commands/mcp.js";
@@ -54,8 +54,9 @@ describe("`yam mcp` without @svatah/yam-mcp", () => {
 
 describe("where `yam mcp` finds the server", () => {
   it("is Resources/yam-mcp from Resources/yam/dist, as Yam.app lays them out", () => {
-    expect(besideThisCli("file:///Applications/Yam.app/Contents/Resources/yam/dist/chunk-ABC.js")).toBe(
-      "/Applications/Yam.app/Contents/Resources/yam-mcp",
+    // Paths as this platform writes them: on Windows, resolve puts a drive letter in front.
+    expect(besideThisCli(pathToFileURL(resolve("/Applications/Yam.app/Contents/Resources/yam/dist/chunk-ABC.js")).href)).toBe(
+      resolve("/Applications/Yam.app/Contents/Resources/yam-mcp"),
     );
   });
 

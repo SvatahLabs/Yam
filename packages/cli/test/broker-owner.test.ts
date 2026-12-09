@@ -14,7 +14,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { catalogueFingerprint } from "@svatah/yam-contract";
 import { isProcessAlive, readBrokerDescriptor, removeBrokerDescriptor, writeBrokerDescriptor, type AppOwner, type BrokerDescriptor } from "@svatah/yam-surface-control";
 import { adoptBroker, anotherBuildSentence, connectToBroker, forgetAdoptionLooked, openAppArgv, type BrokerOwnerSeams } from "../src/commands/surface-control.js";
@@ -436,6 +436,7 @@ describe("another build is named by path (D3, YB-07)", () => {
   it("names the other broker's path and this one's", () => {
     const sentence = anotherBuildSentence({ startedBy: "Yam.app 0.2.0", contract: "c1", where: "the Yam app at /Applications/Yam.app, /Applications/Yam.app/Contents/Resources/yam/dist/bin.js" }, false);
     expect(sentence).toContain("started by Yam.app 0.2.0 (the Yam app at /Applications/Yam.app, /Applications/Yam.app/Contents/Resources/yam/dist/bin.js)");
-    expect(sentence).toMatch(/this is .+ \(\/.+\) and speaks/);
+    // This CLI's own path, absolute as this platform writes one (a drive letter on Windows).
+    expect(isAbsolute(/this is .+ \((.+)\) and speaks/.exec(sentence)?.[1] ?? "")).toBe(true);
   });
 });

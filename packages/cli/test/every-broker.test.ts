@@ -221,8 +221,8 @@ describe("a followed copy whose record in the registry cannot be read (W3A-52)",
     const { registeredBrokers } = await import("@svatah/yam-surface-control");
     const registry = mkdtempSync(join(tmpdir(), "yam-unreadable-registry-"));
     const saved = process.env["YAM_STOP_REGISTRY"];
-    // A live process of this test's own, for the third record's name; killed below.
-    const holder = spawn("/bin/sleep", ["60"], { stdio: "ignore" });
+    // A live process of this test's own, for the third record's name; killed below. Node, not /bin/sleep, so it runs on Windows too.
+    const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
     try {
       // Cut short, as a full disk or a read during the write leaves it; named for a live pid (this process).
       writeFileSync(join(registry, `${String(process.pid)}.json`), `{"pid":${String(process.pid)},"url":"http://127.0.0.1:9","token":"t","stat`);
@@ -381,8 +381,8 @@ describe("a request id two other copies of Yam both give (W3A-53)", () => {
     const asked = (id: string, program: string) => ({ ...pending(id), asks: [{ permission: "program.start", scope: [program] }], preview: [`start ${program}`] });
     const registry = mkdtempSync(join(tmpdir(), "yam-two-others-"));
     const saved = process.env["YAM_STOP_REGISTRY"];
-    // Live pids for the two records (the registry drops a record whose pid is gone): processes of this test's own, killed below.
-    const holders = [spawn("/bin/sleep", ["60"], { stdio: "ignore" }), spawn("/bin/sleep", ["60"], { stdio: "ignore" })];
+    // Live pids for the two records (the registry drops a record whose pid is gone): processes of this test's own (node, so Windows has them too), killed below.
+    const holders = [spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" }), spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" })];
     const posts: string[] = [];
     try {
       registerBroker({ pid: holders[0]!.pid!, url: REAL.url, token: REAL.token, stateDir: join(registry, "an-agents-copy"), startedAt: new Date().toISOString() }, registry);

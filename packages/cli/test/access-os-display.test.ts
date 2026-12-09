@@ -22,7 +22,8 @@ const display = (checks: ReadonlyArray<Omit<SurfaceCheck, "adapter">>): SurfaceC
 const states = (checks: SurfaceCheck[]): Record<string, string> => Object.fromEntries(accessOsRows(checks).map((row) => [row.permission, row.state]));
 
 describe("the whole screen's rows say what this computer has, never that it refused (CA-K04)", () => {
-  it("with no X display, The screen is not known, not refused", async () => {
+  // Its python3 is /bin/sh, and the helper is found only at an absolute POSIX path: Linux behaviour, read on macOS and Linux.
+  it.skipIf(process.platform === "win32")("with no X display, The screen is not known, not refused", async () => {
     const answer = await x11Readiness({ display: "", python: ["/bin/sh"] });
     expect(states(display(answer.checks ?? []))).toEqual({ "The screen": "unknown", "Mouse, keys": "unknown", "App windows": "unknown", "Screen helper": "granted" });
   });

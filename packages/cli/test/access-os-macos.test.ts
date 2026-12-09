@@ -20,6 +20,9 @@ import { wordsFindings } from "@svatah/yam-screens";
 import { accessOsRows, brokerOsHooks, oneHolder, surfaceChecks, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 import { accessSentence } from "../src/commands/access.js";
 
+// The fake `osascript` is a script with a `#!` line, which Windows cannot spawn, and these rows are macOS's: every describe here is skipped there.
+const windows = process.platform === "win32";
+
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -47,7 +50,7 @@ async function rows(hello: Record<string, unknown>, more: SurfaceCheck[] = []): 
   return Object.fromEntries(accessOsRows([...more, ...display]).map((row) => [row.permission, row.state]));
 }
 
-describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
+describe.skipIf(windows)("macOS's rows, one check each (W2-01, W3B-01)", () => {
   it("says Accessibility granted and Automation refused as two rows, not one disagreeing with the other", async () => {
     const answer = await rows({ accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: false, responsible: YAM }, [
       ax("accessibility", true, "granted"),
@@ -172,7 +175,7 @@ describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
  * while the doctor said a password field held the keyboard. Here the broker's
  * own hook measures, with the doctor's checks standing in for this Mac's.
  */
-describe("the broker's rows on macOS are the doctor's (W4-142)", () => {
+describe.skipIf(windows)("the broker's rows on macOS are the doctor's (W4-142)", () => {
   it("has Computer control, Input Monitoring and Typing beside Accessibility and Screen Recording", async () => {
     const hello = { accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: true, responsible: YAM };
     const accessibility = [ax("accessibility", true, "granted"), ax("screen-recording", true, "granted")];
@@ -191,7 +194,7 @@ describe("the broker's rows on macOS are the doctor's (W4-142)", () => {
   });
 });
 
-describe("one holder, named one way on every row (W4-11, W4-104)", () => {
+describe.skipIf(windows)("one holder, named one way on every row (W4-11, W4-104)", () => {
   /*
    * Over SSH in the guest, `yam access os` named node — the accessibility
    * adapter asks macOS about the broker's own pid — while the doctor and
@@ -249,7 +252,7 @@ describe("one holder, named one way on every row (W4-11, W4-104)", () => {
   }, 60_000);
 });
 
-describe("the app's executable spawned directly (W4-12)", () => {
+describe.skipIf(windows)("the app's executable spawned directly (W4-12)", () => {
   /*
    * Design §13.3 said such an executable was its own holder; in the guest it
    * was its parent's. The naming follows macOS, which is what decides: the
@@ -272,7 +275,7 @@ describe("the app's executable spawned directly (W4-12)", () => {
  * not name (not Yam)". Every row carries that macOS named none, and each
  * view says Yam cannot tell.
  */
-describe("a holder macOS did not name (W5-76)", () => {
+describe.skipIf(windows)("a holder macOS did not name (W5-76)", () => {
   it("is carried as unnamed on every row, and `yam access os` says Yam cannot tell", async () => {
     const answer = await macReadiness({ osascript: helperSaying({ accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: false, responsible: null }) });
     const display: SurfaceCheck[] = (answer.checks ?? []).filter((one) => one.name !== "accessibility" && one.name !== "screen-recording").map((one) => ({ adapter: "display", name: one.name, ok: one.ok, detail: one.detail, ...(one.holder === undefined ? {} : { holder: one.holder }) }));
@@ -294,7 +297,7 @@ describe("a holder macOS did not name (W5-76)", () => {
  * which would let any osascript script drive the screen. Every view (the
  * doctor, `yam access os`, Access's "Given to") is given the same words.
  */
-describe("Yam's own screen helper held to the permissions (W5-1311)", () => {
+describe.skipIf(windows)("Yam's own screen helper held to the permissions (W5-1311)", () => {
   it("is named as Yam's helper on every row, with one sentence and the app's fix", async () => {
     const answer = await macReadiness({
       osascript: helperSaying({ accessibility: false, screenRecording: false, inputMonitoring: false, secureInput: false, responsible: { pid: 1, executable: "/usr/bin/osascript", name: "osascript" } }),

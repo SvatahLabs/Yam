@@ -56,7 +56,8 @@ afterEach(() => {
 });
 
 describe("the display's reachable row says a step, and points at the row that names what is missing (W5-182)", () => {
-  it("without libxtst6: one sentence about the library, and both arrows say to install it", async () => {
+  // The display adapter is for Linux and macOS: on Windows its reachable row is "skip", another platform's, with no FAIL and no arrow.
+  it.skipIf(process.platform === "win32")("without libxtst6: one sentence about the library, and both arrows say to install it", async () => {
     const { reachable, lines } = await doctor([SCREEN, { name: "xtest", ok: false, detail: NO_XTST, fix: XTST_STEP }, XRES, HELPER]);
     expect(reachable.ok).toBe(false);
     expect(reachable.detail).toBe('Not ready: "Mouse, keys" below says what is missing.');
@@ -68,7 +69,8 @@ describe("the display's reachable row says a step, and points at the row that na
     expect(wordsFindings(reachable.detail).map((one) => `${one.rule} "${one.match}"`)).toEqual([]);
   });
 
-  it("keeps the JSON's shape: the same keys, the row's words and its step changed", async () => {
+  // The display adapter is for Linux and macOS: on Windows its reachable row is "skip", another platform's, with no FAIL and no arrow.
+  it.skipIf(process.platform === "win32")("keeps the JSON's shape: the same keys, the row's words and its step changed", async () => {
     const { reachable } = await doctor([SCREEN, { name: "xtest", ok: false, detail: NO_XTST, fix: XTST_STEP }, XRES, HELPER]);
     expect(Object.keys(reachable).sort()).toEqual(["adapter", "detail", "fix", "name", "ok", "skipped"]);
     expect(reachable.skipped).toBe(false);
