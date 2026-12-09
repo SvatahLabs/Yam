@@ -666,7 +666,8 @@ describe("an action that cannot be confirmed is not a success (native-feedback D
     expect(await surface.read("text", ref!)).toBe("Accept");
   });
 
-  it("quits an application it attached to by name, addressed by its own bundle", async () => {
+  // The quit commands are macOS's (`osascript`, `pkill`); on Windows the adapter quits with PowerShell, and the AX adapter runs only on macOS.
+  it.skipIf(process.platform === "win32")("quits an application it attached to by name, addressed by its own bundle", async () => {
     /*
      * The refusal this replaces was unanswerable: a bundle could only be named
      * in `yam.config.yaml` before the session opened, so an application Yam was
@@ -947,7 +948,8 @@ describe("the title when no window is open", () => {
 describe("launching the application (YB-01)", () => {
   const bundle = "/Apps/TextEdit.app";
 
-  it("quits the instance it started when no window showed", async () => {
+  // The quit commands are macOS's (`osascript`, `pkill`); on Windows the adapter quits with PowerShell, and the AX adapter runs only on macOS.
+  it.skipIf(process.platform === "win32")("quits the instance it started when no window showed", async () => {
     const recorded = recordedBridge({ identity: null });
     const bridge: RecordedBridge = {
       ...recorded,

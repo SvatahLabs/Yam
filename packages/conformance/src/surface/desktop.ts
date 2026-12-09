@@ -437,6 +437,20 @@ async function chooseFlow(
   });
   if (row === undefined) return undefined;
   await context.surface.act("click", row.ref);
+  const after = await settled(context, "rail-flows");
+  /*
+   * Chosen, or clicked again where a person clicks (run 48237113257). The row
+   * says it is chosen (`aria-selected`, the "selected" state). On Windows a row
+   * offers `SelectionItem`, so the uia adapter selected it without a click and
+   * the app's handler never ran: nothing was chosen, Run opened nothing and
+   * Bind targets stayed disabled. The file name's text has no pattern, so a
+   * click on it is the mouse's, which the row's own click handler hears.
+   */
+  const again = after.find((node) => node.role === "row" && says(subtreeText(after, node), wanted));
+  if (again === undefined || again.states?.includes("selected") === true) return after;
+  const name = inside(after, again).find((node) => node.role === "text" && (node.name ?? "").trim() !== "");
+  if (name === undefined) return after;
+  await context.surface.act("click", name.ref);
   return await settled(context, "rail-flows");
 }
 

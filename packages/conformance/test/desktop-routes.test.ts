@@ -47,20 +47,20 @@ class FakeYam extends BrokenAdapter {
   readonly pressed: string[] = [];
   private nodes: FakeNode[] = [];
 
-  constructor(private readonly options: { waysInAtZero: boolean; variant: number }) {
+  constructor(private readonly options: { waysInAtZero: boolean; variant: number; rowSelectsWithoutClick?: boolean }) {
     super({});
   }
 
   private tree(): FakeNode[] {
     let next = 0;
     const out: FakeNode[] = [];
-    const add = (role: string, name: string | undefined, id?: string, parent?: string): string => {
+    const add = (role: string, name: string | undefined, id?: string, parent?: string, states: string[] = []): string => {
       const ref = `e${next++}`;
       out.push({
         ref,
         role,
         ...(name === undefined ? {} : { name }),
-        states: [],
+        states,
         ...(parent === undefined ? {} : { parent }),
         ...(id === undefined ? {} : { native: { automationId: id } }),
       });
@@ -94,7 +94,7 @@ class FakeYam extends BrokenAdapter {
       add("button", "Run", "action-run-flow", main);
       const list = add("table", "Flows", "flows-list", main);
       for (const file of ["booking-compensation.flow", "guards-and-compensation.flow"]) {
-        const row = add("row", "", undefined, list);
+        const row = add("row", "", undefined, list, this.chosen === file ? ["selected"] : []);
         const cell = add("cell", "", undefined, row);
         // What `<wbr>` after each separator makes of a name in the tree.
         for (const piece of file.split(/(?<=[-.])/u)) add("text", piece, undefined, cell);
@@ -148,7 +148,16 @@ class FakeYam extends BrokenAdapter {
       return { ok: true } as ActResult;
     }
     const id = this.nodes.find((one) => one.ref === ref)?.native?.["automationId"];
-    const row = this.nodes.find((one) => one.ref === ref && one.role === "row");
+    /*
+     * What uia did on Windows (run 48237113257): a row offers SelectionItem, so
+     * the click selected it in the tree and the app heard nothing. A click on
+     * its text is the mouse's, which the row's handler hears.
+     */
+    const clicked = this.nodes.find((one) => one.ref === ref);
+    const inRow = clicked?.role === "text" ? this.nodes.find((cell) => cell.ref === clicked.parent)?.parent : undefined;
+    const rowRef = clicked?.role === "row" ? (this.options.rowSelectsWithoutClick === true ? undefined : clicked.ref) : inRow;
+    const row = this.nodes.find((one) => one.ref === rowRef && one.role === "row");
+    if (clicked?.role === "row" && row === undefined) return { ok: true } as ActResult;
     if (row !== undefined) {
       this.chosen = this.nodes
         .filter((one) => one.parent !== undefined && one.role === "text")
@@ -241,6 +250,13 @@ describe("the desktop cases on the app as it is now (run 48127700207)", () => {
     expect(failures(report)).toEqual([]);
     expect(report.cases[0]!.status).toBe("passed");
     expect(app.pressed).toEqual([]);
+  });
+
+  it("app.result chooses the flow by clicking its name when a click on the row chose nothing, as uia did", async () => {
+    const app = new FakeYam({ waysInAtZero: false, variant: 0, rowSelectsWithoutClick: true });
+    const report = await runCases(app, ["app.result"]);
+    expect(failures(report)).toEqual([]);
+    expect(app.ran).toBe(true);
   });
 
   it("app.result finds a file name the tree carries split at its separators, runs it, and reads the run", async () => {
