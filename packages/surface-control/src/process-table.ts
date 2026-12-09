@@ -297,20 +297,30 @@ export function ownsFromLsof(answer: { readonly ended: "exited" | "other"; reado
 /** How a command ended, and what it printed: exited with a status, or killed (its time ran out) or never started. */
 export function runAnswer(command: string, args: readonly string[], timeout: number): Promise<{ readonly ended: "exited" | "other"; readonly code: number; readonly stdout: string }> {
   return new Promise((done) => {
-    execFile(command, [...args], { timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
+    const child = execFile(command, [...args], { timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
       const failed = error as (Error & { code?: unknown; killed?: boolean; signal?: string | null }) | null;
       if (failed === null) return done({ ended: "exited", code: 0, stdout: String(stdout) });
       const exited = typeof failed.code === "number" && failed.killed !== true && (failed.signal ?? null) === null;
       done({ ended: exited ? "exited" : "other", code: exited ? (failed.code as number) : -1, stdout: String(stdout ?? "") });
     });
+    child.stdin?.end();
   });
 }
 
+/*
+ * Each command's standard input is closed as it starts. `execFile` leaves it an
+ * open pipe, and Windows PowerShell waits on a redirected input that never
+ * ends: every query ran out its time limit, the table answered nothing, and
+ * the broker refused every agent's introduction (CI run 48305670342, where
+ * one introduction took 21 s — the console reader's 20 s limit). The uia
+ * bridge, which works there, starts PowerShell with its input ignored.
+ */
 function run(command: string, args: readonly string[], timeout = 2000): Promise<string | undefined> {
   return new Promise((done) => {
-    execFile(command, [...args], { timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) =>
+    const child = execFile(command, [...args], { timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) =>
       done(error ? undefined : stdout),
     );
+    child.stdin?.end();
   });
 }
 

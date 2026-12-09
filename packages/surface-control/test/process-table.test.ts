@@ -360,6 +360,13 @@ describe("what lsof's answer says of a connection (W3B-14)", () => {
     expect(await runAnswer(process.execPath, ["-e", "process.exit(1)"], 5_000)).toMatchObject({ ended: "exited", code: 1 });
   });
 
+  it("closes a command's input as it starts, so one that reads to its end still answers (CI run 48305670342)", async () => {
+    const { runAnswer } = await import("../src/process-table.js");
+    // What Windows PowerShell does with a redirected input: waits for it to end. Left open, this ran out its time.
+    const reader = "process.stdin.resume(); process.stdin.on('end', () => { process.stdout.write('ended'); process.exit(0); })";
+    expect(await runAnswer(process.execPath, ["-e", reader], 5_000)).toEqual({ ended: "exited", code: 0, stdout: "ended" });
+  });
+
   it.runIf(process.platform === "darwin")("answers a live connection of this process's as its own, and as not another's", async () => {
     const { createServer, connect } = await import("node:net");
     const server = createServer(() => undefined);
