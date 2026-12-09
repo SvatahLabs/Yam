@@ -976,9 +976,20 @@ export function windowsDescendants(processes: readonly WindowsRaw[], pid: number
 }
 
 const systemRoot = (): string => process.env["SystemRoot"] ?? "C:\\Windows";
-const WINDOWS_QUERY =
+/*
+ * The System Idle Process (and any process whose start Windows does not give)
+ * has no `CreationDate`; calling `ToFileTimeUtc()` on it was an error, which
+ * made `powershell -Command` exit 1, and `run` reads any non-zero exit as no
+ * answer. So the whole table was empty on Windows and the broker refused every
+ * agent's introduction, "The process you named has gone" (CI run 48275306992).
+ * A process with no start time gives an empty `Created`, and the query ends
+ * `exit 0`: a table PowerShell wrote is the answer, whatever else it said.
+ */
+export const WINDOWS_QUERY =
+  "$ErrorActionPreference = 'Continue'; " +
   "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine,SessionId," +
-  "@{n='Created';e={$_.CreationDate.ToFileTimeUtc().ToString()}} | ConvertTo-Json -Compress";
+  "@{n='Created';e={ if ($null -ne $_.CreationDate) { $_.CreationDate.ToFileTimeUtc().ToString() } else { '' } }} | " +
+  "ConvertTo-Json -Compress; exit 0";
 
 async function windowsProcesses(): Promise<WindowsRaw[]> {
   const out = await run(

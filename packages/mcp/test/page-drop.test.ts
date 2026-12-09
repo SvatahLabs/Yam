@@ -16,7 +16,6 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { startSampleApp, type SampleServer } from "sample-web";
 import { buildMcpServer } from "../src/server.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
-import { INTRODUCTION_REFUSED } from "./fixtures/windows-introduction.js";
 
 endWithThisProcess({});
 
@@ -56,8 +55,7 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-describe.skipIf(INTRODUCTION_REFUSED)("surface_input on a page session says what the display says of a drop (W5-780)", () => {
+describe("surface_input on a page session says what the display says of a drop (W5-780)", () => {
   it("a drag: succeeded, drop unknown, and the words, pointing at the screenshot it returns", async () => {
     expect(json(await agent.callTool({ name: "surface_screenshot", arguments: { session } }))["status"]).toBe("succeeded");
     const answer = await agent.callTool({ name: "surface_input", arguments: { session, events: [{ type: "drag", from: { x: 500, y: 400 }, to: { x: 700, y: 500 } }], screenshot: true } });

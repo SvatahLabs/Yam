@@ -32,7 +32,6 @@ import { connectToBroker } from "@svatah/yam";
 import { CONNECTION_HEADER, callBroker, goodbyeBroker, helloBroker, type LaunchPolicy } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
-import { INTRODUCTION_REFUSED } from "./fixtures/windows-introduction.js";
 
 // The run's own broker, which this file's commands start, ended with the run however it ends, and a test process the run left running (W4-80).
 endWithThisProcess({});
@@ -194,8 +193,7 @@ describe("D10: what the fixture allowed by --allow-program and --allow-app", () 
   });
 });
 
-// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-describe.skipIf(INTRODUCTION_REFUSED)("1. through MCP", () => {
+describe("1. through MCP", () => {
   it("gives every case its e5cd7c2 answer", async () => {
     for (const one of FIXTURE.cases) {
       const built = await buildMcpServer({ ...one.policy, sessionId: `fixture-${one.name}`, io });
@@ -217,8 +215,7 @@ describe.skipIf(INTRODUCTION_REFUSED)("1. through MCP", () => {
   }, 300_000);
 });
 
-// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-describe.skipIf(INTRODUCTION_REFUSED)("3. through a raw broker call with an agent's identity", () => {
+describe("3. through a raw broker call with an agent's identity", () => {
   it("gives every case its e5cd7c2 answer", async () => {
     const broker = await connectToBroker(io);
     for (const one of FIXTURE.cases) {
@@ -247,8 +244,7 @@ describe.skipIf(INTRODUCTION_REFUSED)("3. through a raw broker call with an agen
  * the fixture refuses is one envelope through MCP and through a raw call, but
  * for its request id, and MCP's attempt is in the audit as the raw call's is.
  */
-// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-describe.skipIf(INTRODUCTION_REFUSED)("an act the fixture refuses, whole and recorded, through MCP as through a raw call", () => {
+describe("an act the fixture refuses, whole and recorded, through MCP as through a raw call", () => {
   type Envelope = Record<string, unknown> & { error?: { next?: unknown; details?: { accessRequest?: Record<string, unknown> } } };
   /** The envelope but its ids: the call's, and the request each path made, which are each path's own. */
   const whole = (answer: Envelope): Envelope => {

@@ -41,7 +41,6 @@ import { AGENT_KEY_HEADER, forgetPaired, pairAgent } from "@svatah/yam-surface-c
 import { MCP_CORPUS, answer } from "./corpus.js";
 import { confirmClient } from "./fixtures/confirm.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
-import { INTRODUCTION_REFUSED } from "./fixtures/windows-introduction.js";
 
 // The run's own broker, which this file's commands start, ended with the run however it ends, and a test process the run left running (W4-80).
 endWithThisProcess({});
@@ -135,8 +134,7 @@ describe("the protocol revision is pinned (SF-08)", () => {
   });
 });
 
-// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-describe.skipIf(INTRODUCTION_REFUSED)("the corpus stdio passes, over Streamable HTTP (SF-08)", () => {
+describe("the corpus stdio passes, over Streamable HTTP (SF-08)", () => {
   for (const one of MCP_CORPUS) {
     it(one.name, async () => {
       const { client } = await openClient("corpus-http");
@@ -257,8 +255,7 @@ describe("two clients do not see each other's sessions (SF-08, SF-13)", () => {
     }
   });
 
-  // Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-  it.skipIf(INTRODUCTION_REFUSED)("attributes a surface operation to the client that made it, not to the other", async () => {
+  it("attributes a surface operation to the client that made it, not to the other", async () => {
     /*
      * The broker is shared on purpose, and each client is its own agent. So a
      * session one client opened is one the other is refused — which is the
@@ -354,8 +351,7 @@ describe("disconnect and cancellation, of the revision pinned (SF-08)", () => {
     expect(afterwards.status).toBe(404);
   });
 
-  // Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-  it.skipIf(INTRODUCTION_REFUSED)("leaves the broker's sessions alone when a client disconnects (SF-05)", async () => {
+  it("leaves the broker's sessions alone when a client disconnects (SF-05)", async () => {
     /*
      * The rule stdio keeps, kept here: "an agent that disconnects leaves what
      * it opened for the person to see and close". A transport that tidied up
@@ -583,8 +579,7 @@ describe("an HTTP client stays listed while it is connected (PA-20, CA-F10)", ()
   });
 });
 
-// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-describe.skipIf(INTRODUCTION_REFUSED)("each HTTP MCP session is its own agent (computer-control design §3.5, CA-F03)", () => {
+describe("each HTTP MCP session is its own agent (computer-control design §3.5, CA-F03)", () => {
   /*
    * One HTTP server holds several MCP sessions, and two of them can give the
    * same name. Before CA-F03 they were one holder — the name — so either could
@@ -647,8 +642,7 @@ describe("a client is listed under its own name, as an agent (CA-F03)", () => {
   });
 });
 
-// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-describe.skipIf(INTRODUCTION_REFUSED)("each HTTP MCP session presents its own pairing (PA-16, W1B-16, CA-U07)", () => {
+describe("each HTTP MCP session presents its own pairing (PA-16, W1B-16, CA-U07)", () => {
   /*
    * Over HTTP the server is a person's program and its MCP sessions are the
    * agents, so the credential is each session's: the header on the request

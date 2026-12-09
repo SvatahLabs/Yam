@@ -25,6 +25,7 @@ import {
   windowsOwns,
   type DarwinRaw,
 } from "../src/index.js";
+import { WINDOWS_QUERY } from "../src/process-table.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const recorded = JSON.parse(readFileSync(join(HERE, "fixtures", "darwin-facts.json"), "utf8")) as {
@@ -319,6 +320,21 @@ describe("Windows: Win32_Process says who started whom (W1A-04)", () => {
     // Its console, read by windows-console.ts, is what lets a terminal prove itself there (CA-D03).
     expect(only?.cannot?.terminal).toContain("did not say what its console is");
     expect(parseWindowsProcesses("not json")).toEqual([]);
+  });
+
+  /*
+   * CI run 48275306992: the System Idle Process has no CreationDate, the query
+   * called a method on it, PowerShell exited 1 and the table read as empty, so
+   * every agent's introduction was refused on Windows.
+   */
+  it("asks for a start time only where Windows gives one, and answers with whatever table it wrote", () => {
+    expect(WINDOWS_QUERY).toContain("if ($null -ne $_.CreationDate)");
+    expect(WINDOWS_QUERY.trimEnd().endsWith("exit 0")).toBe(true);
+    const withIdle = JSON.stringify([
+      { ProcessId: 0, ParentProcessId: 0, ExecutablePath: null, CommandLine: null, Created: "" },
+      ...(JSON.parse(CIM) as unknown[]),
+    ]);
+    expect(windowsChain(parseWindowsProcesses(withIdle), 5120).map((one) => one.pid)).toEqual([5120, 6000]);
   });
 });
 

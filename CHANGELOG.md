@@ -73,6 +73,13 @@ run from the command line.
 - CI runs green again on Ubuntu 26.04, macOS and Windows: tests that assumed macOS, X11 or POSIX paths, a stand-in
   program Ubuntu 26.04's coreutils refused, layout timeouts on loaded runners, the Yam-on-Yam eval making the grants a
   person makes since agents need one to drive Yam itself, and the Java build retrying Maven Central's rate limit.
+- **Windows: agents can introduce themselves to Yam's broker.** The broker's process table asked PowerShell for
+  every process's start time, and the System Idle Process has none; the error made PowerShell exit 1, the table read
+  as empty, and every MCP agent's introduction was refused "The process you named has gone". A process with no start
+  time now gives an empty one, and the table PowerShell wrote is used (`@svatah/yam-surface-control`).
+- **Linux: buttons are buttons on newer AT-SPI.** at-spi2-core as Ubuntu 26.04 ships it names the push-button role
+  `button` (and `status bar`), which the role table did not know, so every button read as `generic` there and the
+  healer could not tell a renamed button from a breadcrumb that still said its old name (`@svatah/yam-surface`).
 
 ## [0.2.13] — 2026-12-08 (not published)
 

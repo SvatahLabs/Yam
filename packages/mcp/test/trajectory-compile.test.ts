@@ -31,7 +31,6 @@ import {
 } from "@svatah/yam-trajectory";
 import { proposalSchema } from "@svatah/yam-schema";
 import { buildMcpServer } from "../src/index.js";
-import { INTRODUCTION_REFUSED } from "./fixtures/windows-introduction.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const FIXTURES = join(ROOT, "evals", "fixtures");
@@ -178,8 +177,7 @@ afterAll(async () => {
   for (const dir of projects) rmSync(dir, { recursive: true, force: true });
 });
 
-// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-describe.skipIf(INTRODUCTION_REFUSED)("the T4.6 exploration compiles to a proposal (T5.5's Validate)", () => {
+describe("the T4.6 exploration compiles to a proposal (T5.5's Validate)", () => {
   it("compiles at least 80 percent of its steps at Tier 1", async () => {
     const project = scaffold();
     const lines = await explore(project, join(project, "runs", "t", "trajectory.jsonl"), app.origin);
@@ -271,8 +269,7 @@ describe.skipIf(INTRODUCTION_REFUSED)("the T4.6 exploration compiles to a propos
   }, 240_000);
 });
 
-// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-describe.skipIf(INTRODUCTION_REFUSED)("what the compiler will not phrase, it says out loud", () => {
+describe("what the compiler will not phrase, it says out loud", () => {
   it("emits a `// review:` comment carrying the agent's words and the reason", async () => {
     /*
      * A call that fails is a step nobody should replay, and it is the most
@@ -338,8 +335,7 @@ const BANNER_WITHIN_MS = 30_000;
  * an agent and a person must get the same artifact.
  */
 describe("yam trajectory compile (T5.5, REQ-AGT-1)", () => {
-  // Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-  it.skipIf(INTRODUCTION_REFUSED)("writes the proposal and reports the rate", async () => {
+  it("writes the proposal and reports the rate", async () => {
     const project = scaffold();
     const path = join(project, "runs", "t", "trajectory.jsonl");
     await explore(project, path, app.origin);
@@ -360,8 +356,7 @@ describe("yam trajectory compile (T5.5, REQ-AGT-1)", () => {
     expect(added.every((one) => one.startsWith("proposals/"))).toBe(true);
   }, 240_000);
 
-  // Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
-  it.skipIf(INTRODUCTION_REFUSED)("takes a story name, so a proposal can be called what it is", async () => {
+  it("takes a story name, so a proposal can be called what it is", async () => {
     const project = scaffold();
     const path = join(project, "runs", "t", "trajectory.jsonl");
     await explore(project, path, app.origin);
