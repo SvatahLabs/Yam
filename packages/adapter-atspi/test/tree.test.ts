@@ -97,6 +97,11 @@ describe("the role table lands on the same vocabulary as the other platforms (SF
     expect(roleOf(node({ role: "frame" }))).toBe("window");
   });
 
+  it("knows the names newer at-spi2-core gives (Ubuntu 26.04): a button is \"button\", not \"push button\"", () => {
+    expect(roleOf(node({ role: "button" }))).toBe("button");
+    expect(roleOf(node({ role: "status bar" }))).toBe("status");
+  });
+
   it("accepts the enumeration spelling a toolkit may pass through", () => {
     expect(roleOf(node({ role: "PUSH_BUTTON" })), "`PUSH_BUTTON` is `push button`").toBe("button");
     expect(roleOf(node({ role: "page-tab-list" }))).toBe("tablist");

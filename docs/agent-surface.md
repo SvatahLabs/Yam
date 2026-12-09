@@ -322,6 +322,7 @@ phrase `Accessible.getRoleName()` returns.
 | AT-SPI role name | Surface role |
 |---|---|
 | `application` | `application` |
+| `button` | `button` |
 | `check box` | `checkbox` |
 | `check menu item` | `menuitemcheckbox` |
 | `column header` | `columnheader` |
@@ -360,6 +361,7 @@ phrase `Accessible.getRoleName()` returns.
 | `slider` | `slider` |
 | `spin button` | `spinbutton` |
 | `split pane` | `group` |
+| `status bar` | `status` |
 | `statusbar` | `status` |
 | `table` | `table` |
 | `table cell` | `cell` |

@@ -162,6 +162,14 @@ export const APPIUM_ANDROID_ROLE_MAP: Readonly<Record<string, string>> = {
  */
 export const ATSPI_ROLE_MAP: Readonly<Record<string, string>> = {
   application: "application",
+  /*
+   * Newer at-spi2-core (Ubuntu 26.04's) names `ATSPI_ROLE_PUSH_BUTTON`
+   * "button", and `getRoleName()` gives "status bar" for the status bar. With
+   * only the older spellings here every button on that system read as
+   * `generic`, and the healer could not tell a renamed button from a section
+   * that said its old name (CI run 48237113257, `app.heal.renamed-control`).
+   */
+  button: "button",
   "check box": "checkbox",
   "check menu item": "menuitemcheckbox",
   "column header": "columnheader",
@@ -200,6 +208,7 @@ export const ATSPI_ROLE_MAP: Readonly<Record<string, string>> = {
   slider: "slider",
   "spin button": "spinbutton",
   "split pane": "group",
+  "status bar": "status",
   statusbar: "status",
   table: "table",
   "table cell": "cell",
