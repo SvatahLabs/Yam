@@ -12,7 +12,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
 import {
   AccessRequests,
@@ -134,19 +134,21 @@ describe("what the record says of an answer, in a broker", () => {
    * back a permission".
    */
   it("names whose permission, what and where, on the take-back's line and its live event, for a grant an answer made", async () => {
+    // The program as the grant keeps it: its path as this host writes it (`\usr\bin\…` on Windows).
+    const taken = normalize("/usr/bin/tool-taken-back");
     const request = await asked("/usr/bin/tool-taken-back");
     const approved = await accessBroker(person(), "POST", `/access/requests/${request}/approve`, { until: "disconnect" });
     expect(approved.status).toBe(200);
     const given = (approved.body as { grants: Array<{ id: string; principal: string; permission: string; scope: string[] }> }).grants[0]!;
     expect((await accessBroker(person(), "DELETE", `/access/grants/${given.id}`)).status).toBe(200);
     const line = (await entries()).map((one) => one.detail ?? {}).find((one) => one["event"] === "access.revoked" && one["grant"] === given.id);
-    expect(line).toMatchObject({ grant: given.id, principal: given.principal, permission: "program.start", scope: ["/usr/bin/tool-taken-back"] });
+    expect(line).toMatchObject({ grant: given.id, principal: given.principal, permission: "program.start", scope: [taken] });
     await vi.waitFor(() => expect(rows.find((one) => one["kind"] === "access.revoked" && one["grant"] === given.id)).toBeDefined());
     expect(rows.find((one) => one["kind"] === "access.revoked" && one["grant"] === given.id)).toMatchObject({
       grant: given.id,
       principal: given.principal,
       permission: "program.start",
-      scope: ["/usr/bin/tool-taken-back"],
+      scope: [taken],
     });
   });
 });

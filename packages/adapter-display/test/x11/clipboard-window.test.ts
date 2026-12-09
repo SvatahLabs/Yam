@@ -335,7 +335,8 @@ describe("reading AT-SPI's answers (CA-D06)", () => {
     expect(await atspiElementAt({ x: 1, y: 1 }, window, ["/nonexistent/gdbus"])).toEqual({ unavailable: NO_ATSPI.tool });
   });
 
-  it("finds the application by the pid gdbus prints as a typed uint32, not by the digits of the type's name", async () => {
+  // The stand-in gdbus is a shell script, which Windows does not run.
+  it.skipIf(process.platform === "win32")("finds the application by the pid gdbus prints as a typed uint32, not by the digits of the type's name", async () => {
     // Real gdbus answers GetConnectionUnixProcessID with "(uint32 4242,)": the first digits in it are the 32 of uint32.
     const dir = mkdtempSync(join(tmpdir(), "yam-atspi-"));
     try {
@@ -373,7 +374,8 @@ describe("reading AT-SPI's answers (CA-D06)", () => {
    * that can be acted on, by the path the descent took; a label with no such
    * ancestor answers the label alone.
    */
-  it("answers the label inside a button and the button, and a label with no actionable ancestor alone (W4-71)", async () => {
+  // The stand-in gdbus is a shell script, which Windows does not run.
+  it.skipIf(process.platform === "win32")("answers the label inside a button and the button, and a label with no actionable ancestor alone (W4-71)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "yam-atspi-"));
     try {
       const fake = join(dir, "gdbus");
@@ -422,7 +424,8 @@ describe("reading AT-SPI's answers (CA-D06)", () => {
    * the probe is bounded, in children and in depth, so a large tree cannot
    * stall a point.
    */
-  it("walks past a container that answers null into the child the point is in, and bounds the probe (W5-493)", async () => {
+  // The stand-in gdbus is a shell script, which Windows does not run.
+  it.skipIf(process.platform === "win32")("walks past a container that answers null into the child the point is in, and bounds the probe (W5-493)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "yam-atspi-"));
     try {
       const fake = join(dir, "gdbus");

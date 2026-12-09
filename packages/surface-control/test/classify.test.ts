@@ -63,24 +63,28 @@ const awkish = file(join(root, "report"), "#!/usr/bin/true\n");
 const linux = (): IdentityClassifier => new IdentityClassifier({ desktopDirs: [desktop], pathDirs: [bin], appDirs: [] });
 
 describe("the sensitive set by identity on Linux (W3B-112)", () => {
-  it("puts a terminal its desktop entry calls one in the sensitive set, though no list names it", () => {
+  // Linux's identity reads desktop entries and executables at POSIX paths on this host's disk: a Windows host has neither (classify-windows.test.ts covers its own).
+  it.skipIf(process.platform === "win32")("puts a terminal its desktop entry calls one in the sensitive set, though no list names it", () => {
     expect(linuxApplication({ executable: myterm }).category).toBeUndefined();
     expect(linux().categoryOf({ executable: myterm }, "linux")).toBe("terminals");
   });
 
-  it("reads Categories for browsers, editors and the rest, by Exec or TryExec", () => {
+  // Linux's identity reads desktop entries and executables at POSIX paths on this host's disk: a Windows host has neither (classify-windows.test.ts covers its own).
+  it.skipIf(process.platform === "win32")("reads Categories for browsers, editors and the rest, by Exec or TryExec", () => {
     const classifier = linux();
     expect(classifier.categoryOf({ executable: surfer }, "linux")).toBe("browsers");
     expect(classifier.categoryOf({ executable: editor }, "linux")).toBe("runs code");
     expect(classifier.categoryOf({ executable: plain }, "linux")).toBeUndefined();
   });
 
-  it("knows a copy of the floor's terminal by its contents, whatever it is called", () => {
+  // Linux's identity reads desktop entries and executables at POSIX paths on this host's disk: a Windows host has neither (classify-windows.test.ts covers its own).
+  it.skipIf(process.platform === "win32")("knows a copy of the floor's terminal by its contents, whatever it is called", () => {
     expect(linuxApplication({ executable: calculator }).category).toBeUndefined();
     expect(linux().categoryOf({ executable: calculator }, "linux")).toBe("terminals");
   });
 
-  it("calls a script that names an interpreter, an interpreter, and the loader run as a program, programs that run code", () => {
+  // Linux's identity reads desktop entries and executables at POSIX paths on this host's disk: a Windows host has neither (classify-windows.test.ts covers its own).
+  it.skipIf(process.platform === "win32")("calls a script that names an interpreter, an interpreter, and the loader run as a program, programs that run code", () => {
     const classifier = linux();
     expect(classifier.categoryOf({ executable: script }, "linux")).toBe("runs code");
     expect(classifier.categoryOf({ executable: awkish }, "linux")).toBeUndefined();
@@ -117,13 +121,15 @@ describe("the sensitive set by identity on macOS (W3B-112)", () => {
   const tools = bundle("Tools", "<key>CFBundleIdentifier</key><string>com.example.tools</string><key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>");
   const notes = bundle("Notes Plus", "<key>CFBundleIdentifier</key><string>com.example.notes</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>notesplus</string></array></dict></array><key>Flag</key><true/><key>When</key><date>2026-10-22T00:00:00Z</date>");
 
-  it("calls a handler for web addresses a browser, and a bundle that opens executables a terminal", () => {
+  // macOS's identity finds a bundle by the POSIX path its executable lies at on this host's disk: a Windows host writes none (classify-windows.test.ts covers its own).
+  it.skipIf(process.platform === "win32")("calls a handler for web addresses a browser, and a bundle that opens executables a terminal", () => {
     expect(macApplication({ executable: browser, bundle: "com.example.surf" }).category).toBeUndefined();
     expect(mac().categoryOf({ executable: browser }, "darwin")).toBe("browsers");
     expect(mac().categoryOf({ executable: shell }, "darwin")).toBe("terminals");
   });
 
-  it("knows a renamed bundle by its identifier, and developer tools as programs that run code", () => {
+  // macOS's identity finds a bundle by the POSIX path its executable lies at on this host's disk: a Windows host writes none (classify-windows.test.ts covers its own).
+  it.skipIf(process.platform === "win32")("knows a renamed bundle by its identifier, and developer tools as programs that run code", () => {
     expect(mac().categoryOf({ executable: iterm }, "darwin")).toBe("terminals");
     expect(mac().categoryOf({ executable: tools }, "darwin")).toBe("runs code");
   });
@@ -137,7 +143,8 @@ describe("the sensitive set by identity on macOS (W3B-112)", () => {
   const BINARY =
     "YnBsaXN0MDDYAQIDBAUGBwgJCgsMERITFFNCaWdfEBJDRkJ1bmRsZUlkZW50aWZpZXJcQ0ZCdW5kbGVOYW1lVERvY3NfEBlMU0FwcGxpY2F0aW9uQ2F0ZWdvcnlUeXBlU05lZ1NPZmZST24TAAABAAAAAABfEBBjb20uZXhhbXBsZS50ZXJtagBUAOkAcgBtAGkAbgBhAGwAICcTog0Q0Q4PXxAQQ0ZCdW5kbGVUeXBlUm9sZVVTaGVsbF8QFHh4eHh4eHh4eHh4eHh4eHh4eHh4XxAjcHVibGljLmFwcC1jYXRlZ29yeS5kZXZlbG9wZXItdG9vbHMT//////////0ICQAIABkAHQAyAD8ARABgAGQAaABrAHQAhwCcAJ8AogC1ALsA0gD4AQEBAgAAAAAAAAIBAAAAAAAAABUAAAAAAAAAAAAAAAAAAAED";
 
-  it("reads a binary Info.plist itself, with no child to wait on (PA-08)", () => {
+  // macOS's identity finds a bundle by the POSIX path its executable lies at on this host's disk: a Windows host writes none (classify-windows.test.ts covers its own).
+  it.skipIf(process.platform === "win32")("reads a binary Info.plist itself, with no child to wait on (PA-08)", () => {
     expect(parseBinaryPlist(Buffer.from(BINARY, "base64"))).toEqual({
       Big: 2 ** 40,
       CFBundleIdentifier: "com.example.term",
@@ -188,7 +195,8 @@ describe("the decision point and the guard set judge by identity, over the floor
   const classify = (owner: { readonly executable?: string }, platform: NodeJS.Platform) => classifier.categoryOf(owner, platform);
   const none = () => undefined;
 
-  it("asks about a renamed terminal by name, and says what it allows", () => {
+  // Linux's identity reads desktop entries and executables at POSIX paths on this host's disk: a Windows host has neither (classify-windows.test.ts covers its own).
+  it.skipIf(process.platform === "win32")("asks about a renamed terminal by name, and says what it allows", () => {
     const apps = judgeApplications(plan(myterm, plain), new YamIdentity(join(root, "state"), () => []), [], "linux", classify);
     expect(apps[0]).toMatchObject({ name: "myterm", sensitive: "terminals" });
     expect(apps[1]?.sensitive).toBeUndefined();
@@ -211,7 +219,8 @@ describe("the decision point and the guard set judge by identity, over the floor
     expect(guardFor({ ...context(() => []), classify: none }).sensitive?.names).not.toContain("xterm");
   });
 
-  it("keeps `*` off a running renamed settings panel or password manager in the driver's guard set, by its real path", () => {
+  // Linux's identity reads desktop entries and executables at POSIX paths on this host's disk: a Windows host has neither (classify-windows.test.ts covers its own).
+  it.skipIf(process.platform === "win32")("keeps `*` off a running renamed settings panel or password manager in the driver's guard set, by its real path", () => {
     expect(classifier.categoryOf({ executable: panel }, "linux")).toBe("system settings");
     expect(classifier.categoryOf({ executable: vault }, "linux")).toBe("credentials");
     const set = guardFor({ ...context(() => [panel, plain, vault]), classify });

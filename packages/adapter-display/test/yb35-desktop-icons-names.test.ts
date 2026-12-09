@@ -116,7 +116,8 @@ print(json.dumps(${body}))
   return JSON.parse(out.stdout) as unknown;
 }
 
-describe("the owner's names, in the X11 helper (YB-35)", () => {
+// The X11 helper is a Linux program, run here by a python3 at a POSIX path: there is none on Windows.
+describe.skipIf(process.platform === "win32")("the owner's names, in the X11 helper (YB-35)", () => {
   it("reads the script gjs runs from its command line: past options and their values, made absolute against its folder, and none for a command", () => {
     const proc = {
       // As Ubuntu 24.04 starts the extension.

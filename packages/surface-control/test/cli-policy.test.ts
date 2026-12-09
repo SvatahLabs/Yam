@@ -72,6 +72,14 @@ const TREE = [
   proc(710, 700, { command: ["node", "/usr/local/lib/yam-mcp/index.js"] }),
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
+
+/**
+ * The desktop adapter this host's broker accepts: the fake surface stands in
+ * for it, but the broker refuses an adapter another platform owns (`ax` is
+ * macOS's), and the policy judges the application by the name it is asked for
+ * on every platform.
+ */
+const DESKTOP = process.platform === "darwin" ? "ax" : process.platform === "win32" ? "uia" : "atspi";
 const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
 
 let broker: RunningBroker;
@@ -84,8 +92,8 @@ beforeEach(async () => {
     token,
     stateDir: state,
     processTable: table,
-    registeredAdapters: ["http", "ax", "playwright"],
-    factory: createAdapterFactory(async (adapter) => fakeSurface(adapter === "http" ? "http" : adapter === "ax" ? "app" : "web"), () => ["http", "ax", "playwright"]),
+    registeredAdapters: ["http", DESKTOP, "playwright"],
+    factory: createAdapterFactory(async (adapter) => fakeSurface(adapter === "http" ? "http" : adapter === DESKTOP ? "app" : "web"), () => ["http", DESKTOP, "playwright"]),
   });
 });
 afterEach(async () => {
@@ -153,7 +161,7 @@ describe("a command-line program is named by the program it runs under (§4.1)",
 describe("System Settings and password managers are asked about, from the command line (§3.1)", () => {
   it("asks for System Settings in Yam, named as Codex (command line), and connects once the person allows it once", async () => {
     await watching(async () => {
-      const waiting = op(codex(), "connect", { adapter: "ax", app: "System Settings" });
+      const waiting = op(codex(), "connect", { adapter: DESKTOP, app: "System Settings" });
       const request = await firstRequest();
       const run = ((await helloBroker(codex(531))).principal as { id: string }).id;
       expect(request["principal"]).toBe(run);
@@ -169,7 +177,7 @@ describe("System Settings and password managers are asked about, from the comman
 
   it("refuses it, do-not-retry, when the person denies it", async () => {
     await watching(async () => {
-      const waiting = op(codex(), "connect", { adapter: "ax", app: "System Settings" });
+      const waiting = op(codex(), "connect", { adapter: DESKTOP, app: "System Settings" });
       const request = await firstRequest();
       expect((await accessBroker(person(), "POST", `/access/requests/${request.id}/deny`, {})).status).toBe(200);
       const answer = await waiting;
@@ -180,7 +188,7 @@ describe("System Settings and password managers are asked about, from the comman
 
   it("refuses it, do-not-retry, when nobody answers in the wait, and leaves the request waiting in Yam", async () => {
     await watching(async () => {
-      const answer = await op(codex(530, 200), "connect", { adapter: "ax", app: "System Settings" });
+      const answer = await op(codex(530, 200), "connect", { adapter: DESKTOP, app: "System Settings" });
       expect(answer.status).not.toBe("succeeded");
       expect(answer.error?.next?.kind).toBe("do-not-retry");
       expect(answer.error?.message).toMatch(/nobody answered in Yam/);
@@ -191,7 +199,7 @@ describe("System Settings and password managers are asked about, from the comman
 
   it("refuses it at once when nobody is watching, and says to tell the person", async () => {
     const started = Date.now();
-    const answer = await op(codex(), "connect", { adapter: "ax", app: "System Settings" });
+    const answer = await op(codex(), "connect", { adapter: DESKTOP, app: "System Settings" });
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(answer.status).not.toBe("succeeded");
     expect(answer.error?.next?.kind).toBe("tell-person");
@@ -199,7 +207,7 @@ describe("System Settings and password managers are asked about, from the comman
 
   for (const app of ["1Password", "Keychain Access"]) {
     it(`asks for ${app} as for System Settings`, async () => {
-      const answer = await op(codex(530, 100), "connect", { adapter: "ax", app });
+      const answer = await op(codex(530, 100), "connect", { adapter: DESKTOP, app });
       expect(answer.status, `${app}: ${JSON.stringify(answer)}`).not.toBe("succeeded");
       expect(["tell-person", "do-not-retry"]).toContain(answer.error?.next?.kind);
     });
@@ -209,20 +217,20 @@ describe("System Settings and password managers are asked about, from the comman
 describe("everything else is allowed for a command-line program, recorded and shown (§2, §5.1)", () => {
   for (const app of ["TextEdit", "Terminal", "Finder", "Visual Studio Code", "Safari"]) {
     it(`connects to ${app} unasked`, async () => {
-      const answer = await op(codex(), "connect", { adapter: "ax", app });
+      const answer = await op(codex(), "connect", { adapter: DESKTOP, app });
       expect(answer.status, `${app}: ${JSON.stringify(answer)}`).toBe("succeeded");
       expect(await pending()).toEqual([]);
     });
   }
 
   it("shows Codex (command line) used TextEdit once for two connects of one run, and again for another run", async () => {
-    expect((await op(codex(530), "connect", { adapter: "ax", app: "TextEdit" })).status).toBe("succeeded");
-    expect((await op(codex(531), "connect", { adapter: "ax", app: "TextEdit" })).status).toBe("succeeded");
+    expect((await op(codex(530), "connect", { adapter: DESKTOP, app: "TextEdit" })).status).toBe("succeeded");
+    expect((await op(codex(531), "connect", { adapter: DESKTOP, app: "TextEdit" })).status).toBe("succeeded");
     const once = await recent("access.app-used");
     expect(once).toHaveLength(1);
     expect(once[0]!.detail).toEqual(expect.objectContaining({ name: "TextEdit", via: "command-line" }));
     expect(once[0]!.who ?? JSON.stringify(once[0])).toMatch(/Codex \(command line\)/);
-    expect((await op(codex(630), "connect", { adapter: "ax", app: "TextEdit" })).status).toBe("succeeded");
+    expect((await op(codex(630), "connect", { adapter: DESKTOP, app: "TextEdit" })).status).toBe("succeeded");
     expect(await recent("access.app-used")).toHaveLength(2);
   });
 
@@ -251,15 +259,15 @@ describe("the never-allowed list (§6)", () => {
   it("refuses an application the person never allows, for a command-line program and an MCP agent alike, until they take it off", async () => {
     const added = (await accessBroker(person(), "POST", "/access/controls/never", { app: "Calculator" })).body as { ok: boolean; id: string };
     expect(added.ok).toBe(true);
-    const cli = await op(codex(), "connect", { adapter: "ax", app: "Calculator" });
+    const cli = await op(codex(), "connect", { adapter: DESKTOP, app: "Calculator" });
     expect(cli.status).not.toBe("succeeded");
     const agent: BrokerAddress = { url: broker.url, token, instance: `agent-${(n += 1)}`, hello: { kind: "agent", transport: "stdio", client: { name: "claude-code" }, pid: 710 } };
-    const mcp = await op(agent, "connect", { adapter: "ax", app: "Calculator" });
+    const mcp = await op(agent, "connect", { adapter: DESKTOP, app: "Calculator" });
     expect(mcp.status).not.toBe("succeeded");
     const controls = (await accessBroker(person(), "GET", "/access/controls")).body as { never?: { mine?: Array<{ id: string; what: string }> } };
     expect(controls.never?.mine).toEqual([expect.objectContaining({ id: added.id, what: "Calculator" })]);
     expect((await accessBroker(person(), "POST", "/access/controls/never", { remove: added.id })).status).toBe(200);
-    expect((await op(codex(), "connect", { adapter: "ax", app: "Calculator" })).status).toBe("succeeded");
+    expect((await op(codex(), "connect", { adapter: DESKTOP, app: "Calculator" })).status).toBe("succeeded");
   });
 
   it("is the person's alone to change", async () => {
@@ -272,8 +280,8 @@ describe("a command-line program's run can be stopped and denied (§5.2)", () =>
   it("refuses a stopped run's next command, and leaves another run alone", async () => {
     const id = ((await helloBroker(codex(530))).principal as { id: string }).id;
     expect((await accessBroker(person(), "POST", "/access/stop", { agent: id })).status).toBe(200);
-    expect((await op(codex(531), "connect", { adapter: "ax", app: "TextEdit" })).error?.code).toBe("ACCESS_STOPPED");
-    expect((await op(codex(630), "connect", { adapter: "ax", app: "TextEdit" })).status).toBe("succeeded");
+    expect((await op(codex(531), "connect", { adapter: DESKTOP, app: "TextEdit" })).error?.code).toBe("ACCESS_STOPPED");
+    expect((await op(codex(630), "connect", { adapter: DESKTOP, app: "TextEdit" })).status).toBe("succeeded");
   });
 
   it("refuses every command of a program the person set to Deny", async () => {
@@ -284,13 +292,13 @@ describe("a command-line program's run can be stopped and denied (§5.2)", () =>
     try {
       byPid.set(810, proc(810, 1, { executable: path, command: [path] }));
       byPid.set(820, proc(820, 810, { command: ["node", "/usr/local/bin/yam"] }));
-      expect((await op(codex(820), "connect", { adapter: "ax", app: "TextEdit" })).status).toBe("succeeded");
+      expect((await op(codex(820), "connect", { adapter: DESKTOP, app: "TextEdit" })).status).toBe("succeeded");
       const set = await accessBroker(person(), "POST", "/access/controls/known", { effect: "deny", program: path });
       expect(set.status, JSON.stringify(set.body)).toBe(200);
-      const answer = await op(codex(820), "connect", { adapter: "ax", app: "TextEdit" });
+      const answer = await op(codex(820), "connect", { adapter: DESKTOP, app: "TextEdit" });
       expect(answer.status, JSON.stringify(answer)).not.toBe("succeeded");
       // Another program is not touched.
-      expect((await op(codex(630), "connect", { adapter: "ax", app: "TextEdit" })).status).toBe("succeeded");
+      expect((await op(codex(630), "connect", { adapter: DESKTOP, app: "TextEdit" })).status).toBe("succeeded");
     } finally {
       byPid.delete(810);
       byPid.delete(820);

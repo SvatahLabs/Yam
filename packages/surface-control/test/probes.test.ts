@@ -133,6 +133,9 @@ describe("the screen's driven range is this platform's (W4-13)", () => {
     if (process.platform === "darwin") {
       expect(range).not.toMatch(X11);
       expect(range).toMatch(/macOS/);
+    } else if (process.platform === "win32") {
+      // The screen has no driver on Windows, so it is told of no range (the case below).
+      expect(range).toBe("");
     } else {
       expect(range).toMatch(/X11 server with the XTEST/);
     }

@@ -148,8 +148,9 @@ describe("the order LLD §13.6 states", () => {
 
 describe("the Node packaged inside Yam (the owner's answer, 2026-11-10: \"Bundle a Node\")", () => {
   it("is beside the CLI's package, where stage-app-cli.mjs puts it", () => {
+    // The path is joined with the host's separator, so on a Windows runner it is the same path with backslashes.
     expect(packagedNodePath("/Applications/Yam.app/Contents/Resources/yam/dist/bin.js", "darwin")).toBe(
-      "/Applications/Yam.app/Contents/Resources/yam/node",
+      join("/Applications/Yam.app/Contents/Resources/yam", "node"),
     );
     expect(packagedNodePath(join("C:", "Yam", "resources", "yam", "dist", "bin.js"), "win32")).toBe(
       join("C:", "Yam", "resources", "yam", "node.exe"),

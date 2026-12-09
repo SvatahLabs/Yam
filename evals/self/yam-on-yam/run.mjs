@@ -60,6 +60,7 @@ import {
   stagedContract,
   stopSuiteBroker,
   suiteBroker,
+  CLI,
   PROCESS_NAME,
 } from "./launch.mjs";
 import { cliDriver, mcpDriver, namedForScripts } from "./drivers.mjs";
@@ -104,6 +105,41 @@ const timed = async (what, run) => {
 };
 
 console.log("Yam controls the packaged Yam (T18)\n");
+
+/*
+ * On a CI runner, its setup stands in for the person (design §5.3, as the
+ * display scenarios' runner grants do), opted into with
+ * `YAM_ON_YAM_RUNNER_GRANTS=1`. Since CA-F04 (2026-10-05) an agent or a script
+ * reaches Yam itself only once a person names Yam for it (design §10.2,
+ * W1B-17): its renderer's debugging port (`web.attach`), Yam by name
+ * (`app.drive`), and for the MCP terminal pass the program it starts
+ * (`program.start`). CI had not run since before CA-F04, and its first run
+ * after (48127700207) refused every pass that needs them. The grants are
+ * time-boxed, on the suite's own broker (W2-18), and made through a
+ * pseudo-terminal, which is what makes a command a person's (design §3.3).
+ * Run by hand, the suite still reports these passes as a person left them.
+ */
+function runnerNamesYam(cdpUrl) {
+  // On the suite's broker, chosen here if it was not (W2U-40): never the person's.
+  suiteBroker();
+  const pty = join(ROOT, "packages", "surface-control", "test", "fixtures", "run-in-pty.py");
+  const grants = [
+    ["app.drive", "Yam", "unattributed"],
+    ["app.drive", "Yam", "*"],
+    ["web.attach", cdpUrl, "unattributed"],
+    ["web.attach", cdpUrl, "*"],
+    ["program.start", process.execPath, "*"],
+  ];
+  for (const [permission, scope, agent] of grants) {
+    const ran = spawnSync("python3", ["-I", pty, process.execPath, CLI, "access", "grant", permission, scope, "--agent", agent, "--until", "30m"], {
+      encoding: "utf8",
+      cwd: ROOT,
+      timeout: 60_000,
+    });
+    const said = `${ran.stdout ?? ""}${ran.stderr ?? ""}`.trim().split("\n").at(-1) ?? "";
+    console.log(`runner, as the person: ${permission} ${scope} for ${agent} — ${ran.status === 0 ? "granted" : `not granted (exit ${String(ran.status)})`}: ${said}`);
+  }
+}
 
 /*
  * A broker from *this* build, of the suite's own (W2-18).
@@ -225,6 +261,7 @@ try {
         ok: true,
         detail: `${app.bundle} on ${launched.cdpUrl}`,
       });
+      if (process.env["YAM_ON_YAM_RUNNER_GRANTS"] === "1") runnerNamesYam(launched.cdpUrl);
 
       /*
        * The application and the suite are the same Yam (T00, SF-03).

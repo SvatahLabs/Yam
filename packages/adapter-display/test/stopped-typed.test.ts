@@ -138,7 +138,8 @@ except Abandon as gone:
   return JSON.parse(out.stdout) as Ended & { sent: number };
 }
 
-describe("a stop mid-typing on X11 says how many characters went (YB-34)", () => {
+// The X11 helper is a Linux program, run here by a python3 at a POSIX path: there is none on Windows.
+describe.skipIf(process.platform === "win32")("a stop mid-typing on X11 says how many characters went (YB-34)", () => {
   it("answers the stop read between characters with how many were typed", () => {
     expect(x11Typing(51)).toEqual({ refused: "ACCESS_STOPPED", extra: { typed: 51 }, sent: 51 });
   });

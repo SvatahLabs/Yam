@@ -321,7 +321,8 @@ function fakeOsascript(): string {
   return path;
 }
 
-describe("MacDriver.watchPhysical (CA-D04)", () => {
+// The stand-in osascript is a script run by its #! line, which Windows does not run.
+describe.skipIf(process.platform === "win32")("MacDriver.watchPhysical (CA-D04)", () => {
   it("answers the helper's watching, hears each physical event of a known kind, and keeps none of them", async () => {
     const driver = new MacDriver({ osascript: fakeOsascript(), script: "watch" });
     try {

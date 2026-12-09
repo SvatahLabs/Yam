@@ -74,7 +74,8 @@ function fake(answers: Record<string, Record<string, unknown>>): {
 
 const GUARD: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded: {}, windows: { names: ["notes"] } };
 
-describe("the macOS driver's clipboard (CA-D06)", () => {
+// The stand-in osascript is a script run by its #! line, which Windows does not run.
+describe.skipIf(process.platform === "win32")("the macOS driver's clipboard (CA-D06)", () => {
   it("reads the pasteboard's text", async () => {
     const { driver, log } = fake({ clipboard: { text: "hello" } });
     try {
@@ -127,7 +128,8 @@ describe("the macOS driver's clipboard (CA-D06)", () => {
   });
 });
 
-describe("the macOS driver's windows (CA-D06)", () => {
+// The stand-in osascript is a script run by its #! line, which Windows does not run.
+describe.skipIf(process.platform === "win32")("the macOS driver's windows (CA-D06)", () => {
   it("reads a window's box and state", async () => {
     const window = { id: "42", owner: { pid: 7, name: "Notes" }, bounds: { x: 10, y: 20, width: 300, height: 200 }, overrideRedirect: false, opaque: true, visible: true };
     const { driver, log } = fake({ windowStatus: { window, state: "maximized", focused: true } });
@@ -364,7 +366,8 @@ describe("the macOS driver's windows (CA-D06)", () => {
   });
 });
 
-describe("the macOS driver's element at a point (CA-D06)", () => {
+// The stand-in osascript is a script run by its #! line, which Windows does not run.
+describe.skipIf(process.platform === "win32")("the macOS driver's element at a point (CA-D06)", () => {
   const window = { id: "42", owner: { pid: 7, name: "Notes" }, bounds: { x: 0, y: 0, width: 300, height: 200 }, overrideRedirect: false, opaque: true, visible: true };
 
   it("names the element, asking only about the window's own application", async () => {

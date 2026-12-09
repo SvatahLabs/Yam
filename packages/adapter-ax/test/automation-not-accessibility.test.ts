@@ -123,7 +123,8 @@ describe("a refused Apple event names Automation (YB-28)", () => {
     expect(failure.message).not.toMatch(/^The accessibility action failed/);
   });
 
-  it("when the graceful quit's `tell application … to quit` is refused", async () => {
+  // The graceful route is an Apple event on macOS only: AxSurface quits by the platform it runs on, where elsewhere a signal is the first step.
+  it.runIf(process.platform === "darwin")("when the graceful quit's `tell application … to quit` is refused", async () => {
     const bundle = "/System/Applications/TextEdit.app";
     let alive = true;
     const runner = {

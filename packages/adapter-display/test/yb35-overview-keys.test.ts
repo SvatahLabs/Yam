@@ -98,7 +98,8 @@ function gdbus(name: string, overviewSays: string, ownerSays: string, options: {
 }
 
 describe("the Shell's own word on the session bus (YB-35)", () => {
-  it("gives the process that owns org.gnome.Shell while the overview is open", async () => {
+  // The stand-in gdbus is a shell script, which Windows does not run.
+  it.skipIf(process.platform === "win32")("gives the process that owns org.gnome.Shell while the overview is open", async () => {
     expect(await gnomeOverviewOwner([gdbus("open", "(<true>,)", "(uint32 600,)")])).toBe(600);
   });
 
@@ -222,7 +223,8 @@ print(json.dumps(out))
 const SHELL_NAMED = { pid: 600, start: "t600" };
 const HANDED = { all: true, names: ["gnome-shell"] };
 
-describe("the helper's judgement while the overview holds the keyboard (YB-35)", () => {
+// The X11 helper is a Linux program, run here by a python3 at a POSIX path: there is none on Windows.
+describe.skipIf(process.platform === "win32")("the helper's judgement while the overview holds the keyboard (YB-35)", () => {
   it("judges typing by GNOME Shell's process, sends super, and reads no claim, while the Shell the batch named holds it", () => {
     expect(heldKeyboard(SHELL_NAMED, GNOME_SHELL, HANDED)).toEqual({ keys: "sent", system: "sent", claims: "skipped" });
   });

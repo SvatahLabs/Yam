@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   accessBroker,
@@ -70,9 +70,10 @@ describe("a test's own registry (W3A-05)", () => {
   });
 
   it("is honoured inside that state, so a suite's brokers stay out of the account's registry", () => {
-    expect(registryDir("linux", { YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: `${state}/registry` })).toBe(`${state}/registry`);
+    // As this host resolves the state's path (`D:\tmp\…` on Windows).
+    expect(registryDir("linux", { YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: `${state}/registry` })).toBe(resolve(state, "registry"));
     // `1` is the state's own registry, wherever a test file moved the state.
-    expect(registryDir("linux", { YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: "1" })).toBe(`${state}/registry`);
+    expect(registryDir("linux", { YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: "1" })).toBe(resolve(state, "registry"));
   });
 
   it("is not honoured outside it: a registry elsewhere, the state itself, or one that climbs out of it", () => {
@@ -232,7 +233,8 @@ describe("the environment a broker starts with (design §6)", () => {
       LC_ALL: "C",
       DISPLAY: ":0",
       YAM_BROKER_STATE_DIR: "/tmp/state",
-      PATH: [dirname(node), "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":"),
+      // Joined by this host's delimiter (`;` on Windows): a broker only ever starts on the platform it runs on.
+      PATH: [dirname(node), "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter),
     });
   });
 });

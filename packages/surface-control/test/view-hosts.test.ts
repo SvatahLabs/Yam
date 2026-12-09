@@ -88,6 +88,8 @@ function hostsOf(rows: readonly ProcessFacts[], tmux: ReturnType<typeof stubTmux
   let failedSafe = 0;
   const hosts = new ViewHosts({
     table: tableOf(rows),
+    // The tree is a Mac's: its chains reparent to launchd, as they do on Linux and not on Windows.
+    platform: "darwin",
     tmux,
     tmuxSockets: () => sockets,
     terminals: () => {
@@ -122,6 +124,7 @@ describe("the terminals that show a person's view (W3B-101)", () => {
     let failedSafe = 0;
     const hosts = new ViewHosts({
       table: { ...tableOf(rows.filter((one) => one.pid !== 640)), parentOf: async (pid) => parents.get(pid) },
+      platform: "darwin",
       tmux: stubTmux({}).tmux,
       tmuxSockets: () => [],
       terminals: () => {
@@ -143,9 +146,9 @@ describe("the terminals that show a person's view (W3B-101)", () => {
   it("says one view's own chain, over the login the table cannot read, and no terminal it cannot tell (W5-1126)", async () => {
     const rows = [...TREE, proc(900, 650, "/usr/local/bin/node")];
     const parents = new Map(rows.map((one) => [one.pid, one.parent]));
-    const hosts = new ViewHosts({ table: { ...tableOf(rows.filter((one) => one.pid !== 640)), parentOf: async (pid) => parents.get(pid) }, terminals: () => EVERY_TERMINAL, now: () => 0 });
+    const hosts = new ViewHosts({ table: { ...tableOf(rows.filter((one) => one.pid !== 640)), parentOf: async (pid) => parents.get(pid) }, platform: "darwin", terminals: () => EVERY_TERMINAL, now: () => 0 });
     expect((await hosts.chainOf(900)).sort((a, b) => a - b)).toEqual([600, 640, 650, 900]);
-    const blind = new ViewHosts({ table: tableOf(rows.filter((one) => one.pid !== 640)), terminals: () => EVERY_TERMINAL, now: () => 0 });
+    const blind = new ViewHosts({ table: tableOf(rows.filter((one) => one.pid !== 640)), platform: "darwin", terminals: () => EVERY_TERMINAL, now: () => 0 });
     expect((await blind.chainOf(900)).sort((a, b) => a - b)).toEqual([650, 900]);
   });
 
@@ -154,6 +157,7 @@ describe("the terminals that show a person's view (W3B-101)", () => {
     let failedSafe = 0;
     const hosts = new ViewHosts({
       table: { ...tableOf(rows.filter((one) => one.pid !== 640)), parentOf: async () => undefined },
+      platform: "darwin",
       tmux: stubTmux({}).tmux,
       tmuxSockets: () => [],
       terminals: () => {
@@ -298,7 +302,8 @@ describe("what is a multiplexer, and which of its sockets may be asked (W3B-101)
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("trusts a socket this user owns in a directory nobody else may write to, and no other", async () => {
+  // tmux's socket is a Unix domain socket judged by its owner and mode: Windows has neither, and listens on no such path.
+  it.skipIf(process.platform === "win32")("trusts a socket this user owns in a directory nobody else may write to, and no other", async () => {
     const dir = join(root, "tmux-me");
     mkdirSync(dir, { mode: 0o700 });
     const socket = join(dir, "s");

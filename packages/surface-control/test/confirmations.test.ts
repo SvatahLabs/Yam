@@ -163,7 +163,8 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
     }
   });
 
-  it("holds a confirmation for the same configuration across a reconnect, and not for a changed one", async () => {
+  // The process adapter (a pty) is macOS's and Linux's: on Windows the broker refuses it before the policy answers.
+  it.skipIf(process.platform === "win32")("holds a confirmation for the same configuration across a reconnect, and not for a changed one", async () => {
     const first = agent(FLAGS);
     const hello = (await callBroker(first, "sessions", {})) as unknown;
     expect(hello).toBeDefined();
@@ -453,7 +454,8 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
 describe("a person's answer to what a held flag allows (D10)", () => {
   // Once first: an hour's approval holds for the next connection of the same configuration.
   for (const until of ["once", "1h"] as const) {
-    it(`lets the program start once a person allows it (${until}), the configuration still unconfirmed`, async () => {
+    // The process adapter (a pty) is macOS's and Linux's: on Windows the broker refuses it before the policy answers.
+    it.skipIf(process.platform === "win32")(`lets the program start once a person allows it (${until}), the configuration still unconfirmed`, async () => {
       const watch = new AbortController();
       holdView(await openAccessEvents(person(), watch.signal, "watch"));
       try {
@@ -484,7 +486,8 @@ describe("a person's answer to what a held flag allows (D10)", () => {
    * the held flag names bash, so it was narrower than the person's `*`, and
    * ranked first.
    */
-  it("lets the program start that a person allowed every agent, though a held flag names it", async () => {
+  // The process adapter (a pty) is macOS's and Linux's: on Windows the broker refuses it before the policy answers.
+  it.skipIf(process.platform === "win32")("lets the program start that a person allowed every agent, though a held flag names it", async () => {
     const watch = new AbortController();
     holdView(await openAccessEvents(person(), watch.signal, "watch"));
     const given = await accessBroker(person(), "POST", "/access/grants", { permission: "program.start", scope: ["*"], agent: "*", until: "1h" });

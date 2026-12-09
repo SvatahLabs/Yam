@@ -256,6 +256,7 @@ describe.runIf(posix)("with no app's record, a client still opens the installed 
 });
 
 describe.runIf(posix)("where the installed app is (YB-14)", () => {
+  // The macOS order, of bundles, on any host: Linux has its own (yb50-linux-opens-app).
   /** A bundle laid out as the packaged app is, with the CLI staged inside it. */
   function aBundle(name: string): { bundle: string; bin: string } {
     const bundle = join(mkdtempSync(join(tmpdir(), "yam-find-app-")), name);
@@ -271,28 +272,28 @@ describe.runIf(posix)("where the installed app is (YB-14)", () => {
     const link = join(mkdtempSync(join(tmpdir(), "yam-find-link-")), "bin.js");
     symlinkSync(bin, link);
     const other = aBundle("Recorded.app").bundle;
-    expect(findYamApp({ bins: [link], owner: { pid: 1, startedAt: "", appPath: other }, stateDirStated: false })).toBe(realpathSync(bundle));
+    expect(findYamApp({ platform: "darwin", bins: [link], owner: { pid: 1, startedAt: "", appPath: other }, stateDirStated: false })).toBe(realpathSync(bundle));
   });
 
   it("then the record's path, when that bundle is there", () => {
     const recorded = aBundle("Recorded.app").bundle;
-    expect(findYamApp({ bins: [join(root, "dist", "bin.js")], owner: { pid: 1, startedAt: "", appPath: recorded }, stateDirStated: false })).toBe(recorded);
-    expect(findYamApp({ bins: [], owner: { pid: 1, startedAt: "", appPath: join(root, "Gone.app") }, stateDirStated: false, exists: none })).toBeUndefined();
+    expect(findYamApp({ platform: "darwin", bins: [join(root, "dist", "bin.js")], owner: { pid: 1, startedAt: "", appPath: recorded }, stateDirStated: false })).toBe(recorded);
+    expect(findYamApp({ platform: "darwin", bins: [], owner: { pid: 1, startedAt: "", appPath: join(root, "Gone.app") }, stateDirStated: false, exists: none })).toBeUndefined();
   });
 
   it("then /Applications/Yam.app, when it is installed, for a CLI installed as a package and never a workspace checkout's", () => {
-    expect(findYamApp({ bins: ["/usr/local/lib/node_modules/@svatah/yam/dist/bin.js"], stateDirStated: false, exists: (path) => path === INSTALLED_APP, realpath: (path) => path })).toBe(INSTALLED_APP);
-    expect(findYamApp({ bins: ["/repo/packages/cli/dist/bin.js"], stateDirStated: false, exists: (path) => path === INSTALLED_APP, realpath: (path) => path })).toBeUndefined();
-    expect(findYamApp({ bins: ["/repo/packages/cli/dist/bin.js"], stateDirStated: false, exists: none, realpath: (path) => path })).toBeUndefined();
+    expect(findYamApp({ platform: "darwin", bins: ["/usr/local/lib/node_modules/@svatah/yam/dist/bin.js"], stateDirStated: false, exists: (path) => path === INSTALLED_APP, realpath: (path) => path })).toBe(INSTALLED_APP);
+    expect(findYamApp({ platform: "darwin", bins: ["/repo/packages/cli/dist/bin.js"], stateDirStated: false, exists: (path) => path === INSTALLED_APP, realpath: (path) => path })).toBeUndefined();
+    expect(findYamApp({ platform: "darwin", bins: ["/repo/packages/cli/dist/bin.js"], stateDirStated: false, exists: none, realpath: (path) => path })).toBeUndefined();
   });
 
   it("with a state directory of its own (a test run), only that directory's record counts", () => {
     const { bin } = aBundle("Yam.app");
-    expect(findYamApp({ bins: [bin], stateDirStated: true, exists: () => true })).toBeUndefined();
+    expect(findYamApp({ platform: "darwin", bins: [bin], stateDirStated: true, exists: () => true })).toBeUndefined();
     const recorded = aBundle("Recorded.app").bundle;
-    expect(findYamApp({ bins: [bin], owner: { pid: 1, startedAt: "", appPath: recorded }, stateDirStated: true })).toBe(recorded);
+    expect(findYamApp({ platform: "darwin", bins: [bin], owner: { pid: 1, startedAt: "", appPath: recorded }, stateDirStated: true })).toBe(recorded);
     // And this suite has one, so nothing it runs ever finds the Mac's own Yam.
-    expect(findYamApp({ bins: [bin] })).toBeUndefined();
+    expect(findYamApp({ platform: "darwin", bins: [bin] })).toBeUndefined();
   });
 });
 

@@ -205,7 +205,8 @@ function giveKeyboard(scenario: Record<string, unknown>, guard: Record<string, u
   return JSON.parse(ran.stdout) as { result: Record<string, unknown>; calls: unknown[][] };
 }
 
-describe("the X11 helper's give-back (W5-1106)", () => {
+// The X11 helper is a Linux program, run here by a python3 at a POSIX path: there is none on Windows.
+describe.skipIf(process.platform === "win32")("the X11 helper's give-back (W5-1106)", () => {
   it("asks the window manager for _NET_ACTIVE_WINDOW from a tool acting for a person, with the server's time now", () => {
     const { result, calls } = giveKeyboard({ time: 81_234_567 });
     expect(result).toEqual({ ok: true, sent: true });
@@ -261,7 +262,8 @@ describe("the keyboard given back where X gives the keys to a window inside the 
     await surface.close();
   });
 
-  it("has the X11 helper name the application's window beside the focus window inside it, and nothing more for the application's own", () => {
+  // The X11 helper is a Linux program, run here by a python3 at a POSIX path: there is none on Windows.
+  it.skipIf(process.platform === "win32")("has the X11 helper name the application's window beside the focus window inside it, and nothing more for the application's own", () => {
     const python = findPython(["/usr/bin/python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"]);
     if (python === undefined) throw new Error("no python3 here");
     const stand = String.raw`

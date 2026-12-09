@@ -94,16 +94,43 @@ async function fresh<T>(run: (state: string, broker: Awaited<ReturnType<typeof c
     pid = broker.pid;
     return await run(state, broker);
   } finally {
-    if (pid !== undefined) {
-      try {
-        process.kill(pid, "SIGTERM");
-      } catch {
-        // Gone already.
-      }
-    }
+    const ended = pid === undefined || (await endBroker(pid));
     if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
     else process.env["YAM_BROKER_STATE_DIR"] = before;
+    /*
+     * The state removed once its broker has gone, so its watcher ends too: it
+     * asks `ps` three times a tick, twice a second, until its state is gone.
+     * Left for afterAll, the file's 54 brokers' watchers all ran to its end,
+     * some three hundred `ps` a second by the last cases, and on a CI runner
+     * the cases slowed until they timed out, or a broker under that load
+     * could not read the MCP server that introduced itself ("The process you
+     * named has gone"). A broker that has not gone is left to its watcher.
+     */
+    if (ended) rmSync(state, { recursive: true, force: true });
   }
+}
+
+/** Ends a case's broker and waits, up to ten seconds, until it has gone. */
+async function endBroker(pid: number): Promise<boolean> {
+  const alive = (): boolean => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "EPERM";
+    }
+  };
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch {
+    return true;
+  }
+  const until = Date.now() + 10_000;
+  while (alive()) {
+    if (Date.now() > until) return false;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  return true;
 }
 
 const childEnv = (state: string, extra: Record<string, string> = {}): Record<string, string> => ({

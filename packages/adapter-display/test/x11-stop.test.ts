@@ -15,7 +15,7 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { createDisplaySurface } from "../src/index.js";
 import { FakeDriver, FakeScreen } from "../src/drivers/fake.js";
@@ -418,8 +418,9 @@ describe("the display surface gives its driver the stop registry and the person,
   }
 
   it("on Linux, the registry yam stop reads: a suite's own, a test's own inside its state, or the account's (W3B-69)", async () => {
-    expect((await opened({ YAM_STOP_REGISTRY: "/suite/registry" })).given["registry"]).toBe("/suite/registry");
-    expect((await opened({ YAM_BROKER_STATE_DIR: "/suite/state", YAM_TEST_REGISTRY: "1" })).given["registry"]).toBe("/suite/state/registry");
+    // The paths are made absolute on this computer: on Windows `/suite/registry` is on the current drive.
+    expect((await opened({ YAM_STOP_REGISTRY: "/suite/registry" })).given["registry"]).toBe(resolve("/suite/registry"));
+    expect((await opened({ YAM_BROKER_STATE_DIR: "/suite/state", YAM_TEST_REGISTRY: "1" })).given["registry"]).toBe(join(resolve("/suite/state"), "registry"));
     expect((await opened({})).given["registry"]).toBe(join(userInfo().homedir, ".local", "state", "yam", "brokers"));
     // A test registry outside its state is not one: the account's.
     expect(stopRegistryDir({ YAM_BROKER_STATE_DIR: "/suite/state", YAM_TEST_REGISTRY: "/elsewhere" }, "linux")).toBe(join(userInfo().homedir, ".local", "state", "yam", "brokers"));

@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, normalize, resolve } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
 import { OPERATIONS } from "@svatah/yam-contract";
 import {
@@ -161,12 +161,14 @@ describe("a declared secret never hides what a person is asked to allow (W2-21)"
       expect(answer.error?.next).toMatchObject({ kind: "do-not-retry", sentence: expect.stringContaining("without declaring") });
     };
     await hidden("connect", { app: "osascript", adapter: "process", launch: { args: ["-e", "x"] }, secrets: ["osascript"] });
-    await hidden("connect", { app: "/usr/bin/osascript", adapter: "process", secrets: ["/usr/bin"] });
+    // The person reads the program as this platform writes its path (`\usr\bin\osascript` on Windows), so the secret is that part.
+    await hidden("connect", { app: "/usr/bin/osascript", adapter: "process", secrets: [normalize("/usr/bin")] });
     // Across the words the request puts beside it, and through what an earlier secret put in its place.
     await hidden("connect", { app: "osascript", adapter: "process", secrets: ["start", "] osa"] });
     const session = ((await callBroker(address, "connect", { url: "https://example.com/" })) as Refused).result!.sessionId!;
     await hidden("act", { session, action: "upload", args: { files: [`/tmp/${SECRET}/a.txt`] }, secrets: [SECRET] });
-    await hidden("act", { session, action: "upload", args: { files: ["/etc/hosts"] }, secrets: ["from /etc/hosts into"] });
+    // And a file as this platform resolves it (`D:\etc\hosts` on Windows).
+    await hidden("act", { session, action: "upload", args: { files: ["/etc/hosts"] }, secrets: [`from ${resolve("/etc/hosts")} into`] });
     expect(await previews(address), "a request was made that the person could not read").toEqual([]);
     // What W1B-22 keeps out of every record, it still keeps out.
     expect(audit()).not.toContain(SECRET);

@@ -235,7 +235,8 @@ except Refused as refused:
   return JSON.parse(out.stdout) as { sent: number[]; judged: number; refused?: string };
 }
 
-describe("a key the computer keeps for itself, on X11 (YB-29)", () => {
+// The X11 helper is a Linux program, run here by a python3 at a POSIX path: there is none on Windows.
+describe.skipIf(process.platform === "win32")("a key the computer keeps for itself, on X11 (YB-29)", () => {
   it("sends it through XTEST for the window manager that claimed it, judged by no window", () => {
     expect(x11Chord(true)).toEqual({ sent: [133, 65, -65, -133], judged: 0 });
   });

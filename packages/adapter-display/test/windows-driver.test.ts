@@ -58,7 +58,8 @@ describe("the Windows driver is chosen on Windows (CA-D03)", () => {
     expect(answer.present).toBe(true);
   });
 
-  it("opens a display session on win32 with the Windows driver, which says where Windows PowerShell is missing", async () => {
+  // On Windows there is a SystemRoot: the surface would start the real PowerShell helper on this desktop. test/windows/live.test.ts covers that, in a guest.
+  it.skipIf(process.platform === "win32")("opens a display session on win32 with the Windows driver, which says where Windows PowerShell is missing", async () => {
     const surface = new DisplaySurface({ platform: "win32" });
     const opened = await surface.openDisplay({ id: "primary", stateDir: stateDir() }).then(
       () => undefined,

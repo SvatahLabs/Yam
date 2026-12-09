@@ -78,6 +78,24 @@ async function watching(): Promise<{ output: () => string; press: (key: string) 
 }
 
 
+/**
+ * Ends the watches earlier tests left open, and waits until each has. One still
+ * open rescans the registry and finds a copy a later test registers, so the
+ * copy may hear from it first, a second or more before the test's own watch
+ * has started on a loaded machine: a timeline started then is half over.
+ */
+async function endEarlierWatches(): Promise<void> {
+  const ending = views.splice(0).map(
+    (one) =>
+      new Promise<void>((done) => {
+        if (one.exitCode !== null || one.signalCode !== null) return done();
+        one.once("exit", () => done());
+        one.kill("SIGKILL");
+      }),
+  );
+  await Promise.all(ending);
+}
+
 async function copyWithPerson(events: ReadonlyArray<Record<string, unknown>>, asked: string[] = []): Promise<{ port: number; close: () => Promise<void> }> {
   const copy = createServer((request, response) => {
     asked.push(`${request.method ?? ""} ${request.url ?? ""}`);
@@ -422,9 +440,13 @@ describe("yam access watch says a pause and its end as they happen, whatever an 
       if (request.url?.startsWith("/access/events") === true) {
         response.writeHead(200, { "content-type": "text/event-stream" });
         /*
-         * One timeline, to every stream on the copy: the other tests' watches,
-         * still open, find the copy in the registry too, and a timeline each
-         * would say pauses the status does not.
+         * One timeline, started by the first stream, to every stream on the
+         * copy. Each test ends the watches before its own first
+         * (endEarlierWatches), so the first stream is its watch's: one left
+         * open would find the copy in the registry and start the timeline
+         * before the test's watch could hear it. A second stream, should one
+         * come, hears the same timeline: one each would say pauses the
+         * status does not.
          */
         if (streams.length === 0) {
           for (const step of first) take(step);
@@ -461,6 +483,7 @@ describe("yam access watch says a pause and its end as they happen, whatever an 
     it.runIf(process.platform !== "win32")(`a session gone away paused holds back nothing: three cycles are said as they come, ${name}`, async () => {
       // An earlier session pauses and goes away paused; then three move-and-rest cycles on a session of its own.
       const cycles = [4_000, 6_000, 8_000].flatMap((at): Step[] => [{ after: at, session: "s_new", pause: 3_000 }, { after: at + 1_000, session: "s_new", ...(end === undefined ? {} : { pause: end }) }]);
+      await endEarlierWatches();
       const copy = await copyWithSessions([{ after: 1_000, session: "s_gone", pause: 1_500, gone: true }, ...cycles]);
       const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: `the-copy-w863-${String(end)}`, stateDir: join(root, `copy-w863-${String(end)}`), startedAt: new Date().toISOString() }, registry);
       try {
@@ -484,6 +507,7 @@ describe("yam access watch says a pause and its end as they happen, whatever an 
   }
 
   it.runIf(process.platform !== "win32")("a pause already on as the watch opens is said to end when it ends", async () => {
+    await endEarlierWatches();
     const copy = await copyWithSessions([], [{ after: 0, session: "s_before", pause: 2_000 }]);
     const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-w863-before", stateDir: join(root, "copy-w863-before"), startedAt: new Date().toISOString() }, registry);
     try {

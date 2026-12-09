@@ -428,7 +428,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          YAM_ON_YAM_EVIDENCE_DIR=reports/yam-on-yam node evals/self/yam-on-yam/run.mjs
+          YAM_ON_YAM_RUNNER_GRANTS=1 YAM_ON_YAM_EVIDENCE_DIR=reports/yam-on-yam node evals/self/yam-on-yam/run.mjs
           code=$?
           set -e
           if [ "$code" = "2" ]; then
@@ -1137,9 +1137,21 @@ jobs:
       - name: Install browsers
         run: pnpm --filter @svatah/yam-adapter-playwright exec playwright install --with-deps chromium
 
+      # Maven Central answered 429 Too Many Requests on main's first run
+      # (48127700207), before setup-java's Gradle cache held anything: the
+      # dependency fetch is tried three times, a minute apart, and a failure
+      # that is not the fetch fails all three the same way.
       - name: Build the Java runtime
         working-directory: runtimes/java
-        run: ./gradlew --no-daemon fatJar test
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon fatJar test && exit 0
+            code=$?
+            [ "$attempt" = "3" ] && exit "$code"
+            echo "::warning::Gradle failed (exit $code), attempt $attempt of 3; trying again in 60 s"
+            sleep 60
+          done
 
       - name: Conformance (zero mismatches, or fail)
         run: node scripts/runtime-conformance.mjs --runtime java --report reports/runtime-java.md

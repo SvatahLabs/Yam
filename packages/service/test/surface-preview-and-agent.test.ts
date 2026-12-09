@@ -225,9 +225,11 @@ describe("the MCP connection test (T16, SF-07, SF-15)", () => {
 
     it("is run by the Node packaged beside the CLI when Yam.app ships one, so the entry outlives a Node upgrade", () => {
       const { bin, resources } = app("Bundled.app");
-      writeFileSync(join(resources, "yam", "node"), "");
+      // stage-app-cli.mjs ships `node.exe` on Windows and `node` elsewhere.
+      const nodeFile = process.platform === "win32" ? "node.exe" : "node";
+      writeFileSync(join(resources, "yam", nodeFile), "");
       expect(mcpServerCommand({ env: {}, entry: bin, execPath: "/opt/node/bin/node" })).toEqual([
-        join(dirname(dirname(bin)), "node"),
+        join(dirname(dirname(bin)), nodeFile),
         bin,
         "mcp",
         "--profile",

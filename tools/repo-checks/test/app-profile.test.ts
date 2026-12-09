@@ -487,12 +487,15 @@ describe("every launch carries a profile and a broker of its own (W2-10, W2U-40)
      * A stand-in with a name of its own, so nothing else on the machine is
      * mistaken for it or by it: `sleep` run through a link, which the process
      * table names after the link (a copy of a system binary is not allowed to
-     * run on macOS).
+     * run on macOS). On Linux it is Node through the link: Ubuntu 26.04's
+     * coreutils is one binary that runs the tool its link is named after, so
+     * `sleep` under another name exits at once (CI run 48127700207).
      */
     const dir = mkdtempSync(join(tmpdir(), "yam-running-"));
     const name = "w2u40probe";
-    symlinkSync("/bin/sleep", join(dir, name));
-    const standIn = spawn(join(dir, name), ["120"], { stdio: "ignore" });
+    const linux = process.platform === "linux";
+    symlinkSync(linux ? process.execPath : "/bin/sleep", join(dir, name));
+    const standIn = spawn(join(dir, name), linux ? ["-e", "setTimeout(() => {}, 120_000)"] : ["120"], { stdio: "ignore" });
     try {
       let seen: Array<{ pid: number; command: string }> = [];
       for (let waited = 0; waited < 5_000 && seen.length === 0; waited += 100) {

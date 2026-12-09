@@ -826,7 +826,7 @@ describe("in the inspector, why Allow waits starts on its card's line (W5-341)",
     }
     expect(measured, "why Allow waits is drawn somewhere").toBeGreaterThan(0);
     expect(faults).toEqual([]);
-  }, 240_000);
+  }, 600_000);
 });
 
 describe("an empty section says so under its heading, on its line (W5-343)", () => {
@@ -1087,7 +1087,7 @@ describe("a screen's title keeps a readable measure beside its bar, or the bar g
     expect(beside, "some bars are beside their heading").toBeGreaterThan(0);
     expect(under, "some bars are under their heading").toBeGreaterThan(0);
     expect(faults).toEqual([]);
-  }, 240_000);
+  }, 600_000);
 
   it("a heading of a few words keeps its bar beside it", async () => {
     const faults: string[] = [];

@@ -274,8 +274,13 @@ export function bridgeScript(): string {
  * had drawn and saw a finding the other three did not — and a sleep long
  * enough for the most loaded machine is too long for every other. A condition
  * takes as long as the page does, and no longer.
+ *
+ * The limit is 60 s: on GitHub's macOS runner (3 CPUs, load 8.7) a page took
+ * ten times what it takes here, and Access with a request on it did not come
+ * still within 20 s (CI run 48127700207). A page that settles is not slowed
+ * by it; one that never does fails a little later.
  */
-export async function settle(page: Page, timeout = 20_000): Promise<void> {
+export async function settle(page: Page, timeout = 60_000): Promise<void> {
   const settled = await page.evaluate(async (limit) => {
     await document.fonts.ready;
     const drawn = (): string => {

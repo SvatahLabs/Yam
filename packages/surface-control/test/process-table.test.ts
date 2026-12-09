@@ -339,8 +339,9 @@ describe("what lsof's answer says of a connection (W3B-14)", () => {
 
   it("tells a command whose time ran out from one that exited 1", async () => {
     const { runAnswer } = await import("../src/process-table.js");
-    expect(await runAnswer("/bin/sh", ["-c", "sleep 5"], 200)).toMatchObject({ ended: "other" });
-    expect(await runAnswer("/bin/sh", ["-c", "exit 1"], 2_000)).toMatchObject({ ended: "exited", code: 1 });
+    // Node itself stands in for the command, as every host has it (Windows has no /bin/sh).
+    expect(await runAnswer(process.execPath, ["-e", "setTimeout(() => undefined, 5000)"], 200)).toMatchObject({ ended: "other" });
+    expect(await runAnswer(process.execPath, ["-e", "process.exit(1)"], 5_000)).toMatchObject({ ended: "exited", code: 1 });
   });
 
   it.runIf(process.platform === "darwin")("answers a live connection of this process's as its own, and as not another's", async () => {
