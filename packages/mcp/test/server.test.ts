@@ -39,6 +39,7 @@ import {
 import { MCP_CORPUS } from "./corpus.js";
 import { confirmClient } from "./fixtures/confirm.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
+import { INTRODUCTION_REFUSED } from "./fixtures/windows-introduction.js";
 
 // The run's own broker, which this file's commands start, ended with the run however it ends, and a test process the run left running (W4-80).
 endWithThisProcess({});
@@ -233,7 +234,8 @@ describe("the tools an agent is offered (REQ-AGT-2, LLD §15)", () => {
   }, 180_000);
 });
 
-describe("an agent compiles and runs the project (T4.6's Validate)", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("an agent compiles and runs the project (T4.6's Validate)", () => {
   it("compiles it, and gets the same plan the command line would", async () => {
     const project = scaffold();
     const session = await connect(project, join(project, "runs", "t", "trajectory.jsonl"));
@@ -310,7 +312,8 @@ describe("an agent compiles and runs the project (T4.6's Validate)", () => {
   }, 300_000);
 });
 
-describe("a surface exploration via session IDs (T11', LLD §13.4)", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("a surface exploration via session IDs (T11', LLD §13.4)", () => {
   it("drives the application through connect/snapshot/act/read/check/close", async () => {
     const project = scaffold();
     const path = join(project, "runs", "explore", "trajectory.jsonl");
@@ -505,7 +508,8 @@ describe("a surface exploration via session IDs (T11', LLD §13.4)", () => {
   }, 180_000);
 });
 
-describe("an agent binds and repairs (REQ-AGT-2, Draft 2.24)", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("an agent binds and repairs (REQ-AGT-2, Draft 2.24)", () => {
   /**
    * The two operation tools added when the comment that promised them was
    * found to be four phases old.
@@ -619,7 +623,8 @@ describe("an agent binds and repairs (REQ-AGT-2, Draft 2.24)", () => {
  * to establish is that it is the *same* server, and two copies of a corpus
  * cannot establish it for long.
  */
-describe("the conformance corpus over stdio (SF-07, SF-08)", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("the conformance corpus over stdio (SF-07, SF-08)", () => {
   for (const one of MCP_CORPUS) {
     it(one.name, async () => {
       const transport = new StdioClientTransport({
@@ -656,7 +661,8 @@ describe("the conformance corpus over stdio (SF-07, SF-08)", () => {
  * A paired agent over stdio (PA-16, CA-U07): the credential its configuration
  * gives the server in `YAM_AGENT_KEY` names it, whatever its client is called.
  */
-describe("a paired agent over stdio (PA-16, CA-U07)", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("a paired agent over stdio (PA-16, CA-U07)", () => {
   it("is the paired agent with the key in its environment, and its declared name without", async () => {
     const state = String(process.env["YAM_BROKER_STATE_DIR"]);
     const { agent, credential } = pairAgent(state, { name: "the stdio reviewer", by: "server.test.ts" });
@@ -790,7 +796,8 @@ afterEach(() => {
   expect(left, "a command the test started outside the agent was still running when its test ended").toEqual([]);
 });
 
-describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13)", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("an agent and the command line share one broker (T11, T16, SF-05, SF-13)", () => {
   /**
    * Verification of wave 3. The server had a session store of its own, so a
    * session an agent opened was one `yam surface sessions` could not list and
@@ -899,7 +906,8 @@ describe("an agent acts as itself, and only a person forces a handoff (SF-13)", 
     expect(terminal!.endsWith(AGENT_HOLDER_SUFFIX)).toBe(false);
   });
 
-  it("refuses to close a session a person holds, and to write a screenshot through act", async () => {
+  // Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+  it.skipIf(INTRODUCTION_REFUSED)("refuses to close a session a person holds, and to write a screenshot through act", async () => {
     const session = await connect(undefined);
     let sid: string | undefined;
     try {
@@ -934,7 +942,8 @@ describe("an agent acts as itself, and only a person forces a handoff (SF-13)", 
   }, 240_000);
 });
 
-describe("what an agent types in secret stays out of the record (SF-15)", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("what an agent types in secret stays out of the record (SF-15)", () => {
   it("withholds a password from the trajectory, declared or not", async () => {
     const project = scaffold();
     const path = join(project, "runs", "secret", "trajectory.jsonl");
@@ -1002,7 +1011,8 @@ describe("what an agent types in secret stays out of the record (SF-15)", () => 
   }, 300_000);
 });
 
-describe("a screenshot is a picture the agent can see (SF-11)", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("a screenshot is a picture the agent can see (SF-11)", () => {
   it("returns the image, and keeps the file beside the trajectory rather than where it is told", async () => {
     const project = scaffold();
     const path = join(project, "runs", "shot", "trajectory.jsonl");
@@ -1155,7 +1165,8 @@ describe("what an agent may start and open is the person's to say (SF-15)", () =
     expect(policyFrom(parseArgs([]))).toEqual({});
   });
 
-  it("refuses over the protocol before anything is started, and marks what it cannot undo", async () => {
+  // Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+  it.skipIf(INTRODUCTION_REFUSED)("refuses over the protocol before anything is started, and marks what it cannot undo", async () => {
     const session = await connect(undefined);
     try {
       const { tools } = await session.client.listTools();

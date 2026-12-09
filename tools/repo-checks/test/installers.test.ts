@@ -29,6 +29,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import { fromRoot } from "../src/repo.js";
@@ -346,7 +347,7 @@ describe("Yam's icon on Linux (W5-1058)", () => {
   it("carries the app icon into a Linux package, as the file the window reads", async () => {
     const linux = await configWith({ YAM_APP_TEST_BUILD: "1" }, "linux");
     const extra = (linux.packagerConfig["extraResource"] ?? []) as string[];
-    const icon = extra.find((one) => one.endsWith("/app-icon.png"));
+    const icon = extra.find((one) => basename(one) === "app-icon.png");
     expect(icon, "no app-icon.png among the extra resources").toBeDefined();
     expect(existsSync(icon!)).toBe(true);
     const mac = await configWith({}, "darwin");

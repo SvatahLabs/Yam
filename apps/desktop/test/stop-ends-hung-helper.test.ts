@@ -20,7 +20,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { endHelpersStillHolding, macEndHelpersStillHolding } from "@svatah/yam-adapter-display";
 import { brokerStateDir, readStop, registryDir } from "@svatah/yam-surface-control";
@@ -30,6 +30,8 @@ import { endHelpersFor } from "../src/main/stop-direct.js";
 let root: string;
 let helper: ChildProcess;
 let gone: Promise<NodeJS.Signals | null>;
+/** How the helper's end is seen: Windows ends a process by TerminateProcess, and reports no signal for it. */
+const KILLED = process.platform === "win32" ? null : "SIGKILL";
 const saved = { state: process.env["YAM_BROKER_STATE_DIR"], registry: process.env["YAM_TEST_REGISTRY"] };
 
 beforeEach(async () => {
@@ -57,8 +59,8 @@ afterEach(async () => {
 
 describe("the app's stop ends a helper still holding a key (W5-1043)", () => {
   it("uses the test's own state and registry, never the account's", () => {
-    expect(brokerStateDir().startsWith(`${root}/`)).toBe(true);
-    expect(registryDir().startsWith(`${root}/`)).toBe(true);
+    expect(brokerStateDir().startsWith(`${root}${sep}`)).toBe(true);
+    expect(registryDir().startsWith(`${root}${sep}`)).toBe(true);
   });
 
   it("takes yam stop's ending for the platform, from adapter-display", () => {
@@ -80,7 +82,7 @@ describe("the app's stop ends a helper still holding a key (W5-1043)", () => {
     expect(readStop(join(root, "own")).global).toBe(true);
     expect(asked).toEqual([join(root, "own")]);
     expect(done.ended).toEqual([pid]);
-    expect(await gone).toBe("SIGKILL");
+    expect(await gone).toBe(KILLED);
   });
 
   it("with the service up, the stop is written before the ending, and the ending is still done", async () => {
@@ -94,6 +96,6 @@ describe("the app's stop ends a helper still holding a key (W5-1043)", () => {
     const done = await stopEveryAgent({ url: "http://127.0.0.1:9", token: "t", secret: "s" }, "tray", answering, { endHelpers });
     expect(order).toEqual(["ended after the stop was written"]);
     expect(done.ended).toEqual([helper.pid]);
-    expect(await gone).toBe("SIGKILL");
+    expect(await gone).toBe(KILLED);
   });
 });

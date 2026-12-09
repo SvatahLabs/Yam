@@ -18,6 +18,13 @@ import { writeBrokerDescriptor } from "@svatah/yam-surface-control";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "bin.js");
 
+/*
+ * How long the command is given to say it. The Windows runner starts the CLI in
+ * about three seconds, before its two health checks of two seconds each (CI run
+ * 48275306992: the minute's case took 67 s there), so it is given longer.
+ */
+const SAYS_WITHIN_MS = process.platform === "win32" ? 15_000 : 6_000;
+
 const held: Socket[] = [];
 let broker: Server;
 let root: string;
@@ -46,11 +53,11 @@ describe("a command, while Yam's broker does not answer (W5-1300)", () => {
     let said = "";
     command.stderr.on("data", (chunk: Buffer) => (said += chunk.toString()));
     command.stdout.on("data", (chunk: Buffer) => (said += chunk.toString()));
-    await new Promise((done) => setTimeout(done, 6_000));
+    await new Promise((done) => setTimeout(done, SAYS_WITHIN_MS));
     command.kill("SIGKILL");
     expect(said).toContain("Yam's background service is running and has not answered");
     expect(said.split("has not answered").length - 1).toBe(1);
-  }, 15_000);
+  }, SAYS_WITHIN_MS + 9_000);
 
   /*
    * W5-1414 (the wave 5 re-verify, rg lin/run/case-app-s1b.log): after the minute, the command ended in an uncaught

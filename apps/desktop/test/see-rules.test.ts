@@ -261,11 +261,14 @@ describe("the geometry pass", () => {
 
   /*
    * A sentence that fell into a narrow column of a wide box (W2U-19): Record's
-   * Decisions, an item of a list whose items are three-column grids.
+   * Decisions, an item of a list whose items are three-column grids. The
+   * column was 62 px; it is given in `ch` (7.5ch, 61 px in Menlo), so no two
+   * words fit in it in whatever mono face the system has: in Windows' Consolas
+   * "has been" fits in 62 px.
    */
   it("word-per-line: a sentence in the narrow first column of a wide grid (W2U-19)", async () => {
     expect(
-      await rulesOn(`<ol style="width:600px;padding:0;margin:0;list-style:none;font:13.5px/20px monospace"><li id="none" style="display:grid;grid-template-columns:62px 58px minmax(0,1fr)">Nothing has been decided yet.</li></ol>`),
+      await rulesOn(`<ol style="width:600px;padding:0;margin:0;list-style:none;font:13.5px/20px monospace"><li id="none" style="display:grid;grid-template-columns:7.5ch 58px minmax(0,1fr)">Nothing has been decided yet.</li></ol>`),
     ).toContain("word-per-line");
   });
 

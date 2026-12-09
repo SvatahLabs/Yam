@@ -57,7 +57,8 @@ describe("a window that cannot load says why after a bounded wait (W4-133)", () 
       await vi.advanceTimersByTimeAsync(9_000);
     });
     expect(workspace()).toMatch(WHY);
-    expect(inspector()).toMatch(WHY);
+    // Windows has no keychain or keyring prompt: the inspector's few words there say only that it still loads (long-wait.ts).
+    expect(inspector()).toMatch(process.platform === "win32" ? /Still loading…/ : WHY);
     expect(chip()).toMatch(WHY);
   });
 });

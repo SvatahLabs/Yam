@@ -8,7 +8,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { brokerStateDir, readStop, registryDir } from "@svatah/yam-surface-control";
 import {
   STOP_CHORD,
@@ -203,8 +203,8 @@ describe("the calls go to the service as the app (design §3.3)", () => {
         else process.env[name] = value;
       }
     });
-    expect(brokerStateDir().startsWith(`${root}/`)).toBe(true);
-    expect(registryDir().startsWith(`${root}/`)).toBe(true);
+    expect(brokerStateDir().startsWith(`${root}${sep}`)).toBe(true);
+    expect(registryDir().startsWith(`${root}${sep}`)).toBe(true);
     const seen: Array<{ url: string; init?: RequestInit }> = [];
     const fake = async (url: string, init?: RequestInit): Promise<Response> => {
       seen.push({ url, ...(init === undefined ? {} : { init }) });

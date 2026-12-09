@@ -23,7 +23,7 @@ import { createServer, type Server } from "node:http";
 import type { Socket } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { brokerStateDir, readStop, registerBroker, registryDir, writeStop } from "@svatah/yam-surface-control";
 import { STOPPED_BY } from "@svatah/yam-screens";
@@ -110,8 +110,8 @@ async function within(work: Promise<unknown>, ms: number): Promise<boolean> {
 
 describe("a service that is up but does not answer never delays the stop (W5-1044)", () => {
   it("uses the test's own state and registry, never the account's", () => {
-    expect(brokerStateDir().startsWith(`${root}/`)).toBe(true);
-    expect(registryDir().startsWith(`${root}/`)).toBe(true);
+    expect(brokerStateDir().startsWith(`${root}${sep}`)).toBe(true);
+    expect(registryDir().startsWith(`${root}${sep}`)).toBe(true);
   });
 
   for (const [from, by] of [["keys", /^The stop keys \(/], ["tray", /^You \(Yam's tray\)$/]] as const) {
@@ -124,7 +124,7 @@ describe("a service that is up but does not answer never delays the stop (W5-104
       // The service had its second; the call does not wait on it longer than that, and the brokers are told without it.
       expect(await within(call, SERVICE_WITHIN_MS + 500)).toBe(true);
       const done = await call;
-      expect(done.registry?.startsWith(`${root}/`)).toBe(true);
+      expect(done.registry?.startsWith(`${root}${sep}`)).toBe(true);
       expect(done.said).toBe("Stopped every agent, on 2 brokers.");
       expect(told.find((one) => one.path === "/access/stop")?.body).toMatchObject({ written: done.at });
     });

@@ -49,7 +49,8 @@ const noHome = (said: string): void => {
   expect(said).not.toMatch(/\/Users\/|\/home\//);
 };
 
-describe("Install the yam command (N7)", () => {
+// A macOS and Linux install: ~/.local/bin and a login shell's profile, at POSIX paths, joined by this system's separator.
+describe.skipIf(process.platform === "win32")("Install the yam command (N7)", () => {
   it("writes ~/.local/bin/yam, which runs the bundled CLI, when that folder is already on the PATH", () => {
     const { fx, files } = world({ path: [`${HOME}/.local/bin`, "/usr/bin"] });
     const done = installYamCommand(BUNDLED, fx);

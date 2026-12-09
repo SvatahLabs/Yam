@@ -34,7 +34,8 @@ function mac(executable: string, copies: readonly string[], ids: Record<string, 
   };
 }
 
-describe("whether this Yam is the installed copy (YB-07)", () => {
+// macOS bundles at POSIX paths (`/Applications/Yam.app`); there is no installed copy on Windows.
+describe.skipIf(process.platform === "win32")("whether this Yam is the installed copy (YB-07)", () => {
   it("says nothing for the one copy, in /Applications", async () => {
     expect(await notInstalledCopy(mac(exe(INSTALLED_YAM), [INSTALLED_YAM]))).toBeUndefined();
   });
@@ -89,7 +90,8 @@ function Shown(): React.JSX.Element | null {
   return said === undefined ? null : <CopyNote said={said} onDone={read} />;
 }
 
-describe("the window's note (YB-07)", () => {
+// The note is fed by the macOS-only check above.
+describe.skipIf(process.platform === "win32")("the window's note (YB-07)", () => {
   it("names both paths above the screen, once, and goes when read", async () => {
     const ask = onceOnly(notInstalledCopy(mac(exe(BUILT), [BUILT, INSTALLED_YAM])));
     (window as unknown as { yam: unknown }).yam = {

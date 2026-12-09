@@ -14,7 +14,7 @@
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { readStop, registerBroker, registryDir } from "@svatah/yam-surface-control";
@@ -60,7 +60,7 @@ const mainStop: StopWithoutService = async (body) => {
   asked.push(body);
   const from = body.from === "keys" || body.from === "small-window" ? body.from : "app";
   const done = await stopWithoutService({ from, ...(body.agent === undefined ? {} : { agent: body.agent }), tellWithin: 50 });
-  expect(done.registry.startsWith(`${root}/`)).toBe(true);
+  expect(done.registry.startsWith(`${root}${sep}`)).toBe(true);
   return { ok: done.ok, stopped: done.stopped, at: done.at, brokers: done.brokers, told: done.told, said: done.said };
 };
 

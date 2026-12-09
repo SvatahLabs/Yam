@@ -65,7 +65,9 @@ describe("the screen fixtures are a recording of the project, not of a directory
     expect(existsSync(CLI), "run `pnpm -r build` first").toBe(true);
   });
 
-  it("passes --check with three unrelated runs in evals/fixtures/runs", () => {
+  // The fixtures are recorded where reading a process chain is cheap: on Windows the broker reads none for an
+  // unnamed program (principals.ts, `costly`), so its label has no " · pid N" and the recording differs by design.
+  it.skipIf(process.platform === "win32")("passes --check with three unrelated runs in evals/fixtures/runs", () => {
     for (const runId of UNRELATED) {
       expect(existsSync(join(RUNS, runId, "summary.json")), `${runId} was not written`).toBe(true);
     }

@@ -22,7 +22,7 @@
 import { createServer, type Server } from "node:http";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { brokerStateDir, readStop, registerBroker, registryDir, writeStop } from "@svatah/yam-surface-control";
@@ -94,8 +94,8 @@ function filesUnder(dir: string): string[] {
 
 describe("with Yam's service gone, the tray's item is there to press (W5-1073)", () => {
   it("uses the test's own state and registry, never the account's", () => {
-    expect(brokerStateDir().startsWith(`${root}/`)).toBe(true);
-    expect(registryDir().startsWith(`${root}/`)).toBe(true);
+    expect(brokerStateDir().startsWith(`${root}${sep}`)).toBe(true);
+    expect(registryDir().startsWith(`${root}${sep}`)).toBe(true);
     expect(existsSync(join(root, "own", "access", "stop.json"))).toBe(true);
   });
 
@@ -151,8 +151,8 @@ describe("with Yam's service gone, the tray's resume lets agents act again (W5-1
 
   it("writes nothing outside the test's own directory", async () => {
     await resumeEveryAgent(undefined);
-    for (const file of filesUnder(root)) expect(file.startsWith(`${root}/`)).toBe(true);
-    expect(registryDir().startsWith(`${root}/`)).toBe(true);
+    for (const file of filesUnder(root)) expect(file.startsWith(`${root}${sep}`)).toBe(true);
+    expect(registryDir().startsWith(`${root}${sep}`)).toBe(true);
   });
 });
 

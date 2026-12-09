@@ -18,7 +18,7 @@
 import { createServer, type Server } from "node:http";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readStop, registerBroker, registryDir } from "@svatah/yam-surface-control";
@@ -106,7 +106,7 @@ describe("the stop with the service gone names who made it as every view does (W
 
 describe("with Yam's service gone, the chord and the tray still stop every agent (W5-1000)", () => {
   it("uses the test's own registry, never the account's", () => {
-    expect(registryDir().startsWith(`${root}/`)).toBe(true);
+    expect(registryDir().startsWith(`${root}${sep}`)).toBe(true);
   });
 
   it("the chord's handler, with no service open: the stop is written into the app's state and the registered broker's within 200 ms", async () => {
@@ -114,7 +114,7 @@ describe("with Yam's service gone, the chord and the tray still stop every agent
     const done = await stopEveryAgent(undefined, "keys");
     for (const dir of [join(root, "own"), broker]) expect(readStop(dir).global).toBe(true);
     expect(Date.parse(done.at ?? "") - started).toBeLessThanOrEqual(BUDGET_MS);
-    expect(done.registry?.startsWith(`${root}/`)).toBe(true);
+    expect(done.registry?.startsWith(`${root}${sep}`)).toBe(true);
     expect(byIn(broker)).toMatch(/^The stop keys \(/);
     expect(done.ok).toBe(true);
     expect(done.said).toBe("Stopped every agent, on 2 brokers.");

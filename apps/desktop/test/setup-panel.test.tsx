@@ -6,6 +6,7 @@
  * which makes a terminal or an agent wait for the app's broker, or open the
  * app by its path.
  */
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { actionsForScreen, fakeService, screenById, type AccessState } from "@svatah/yam-screens";
@@ -330,8 +331,11 @@ describe("the app's owner record (D3)", () => {
     const written: unknown[] = [];
     expect(recordAppOwner({ packaged: false, executable: "/x/Electron.app/Contents/MacOS/Electron", write: (one) => void written.push(one) })).toBeUndefined();
     expect(written).toEqual([]);
-    const owner = recordAppOwner({ packaged: true, executable: "/Applications/Yam.app/Contents/MacOS/Yam", write: (one) => void written.push(one) });
-    expect(owner).toMatchObject({ pid: process.pid, appPath: "/Applications/Yam.app", executable: "/Applications/Yam.app/Contents/MacOS/Yam" });
+    // Joined, so the bundle is found by this system's separator (bundlePathOf): the same strings on macOS.
+    const bundle = join("/Applications", "Yam.app");
+    const executable = join(bundle, "Contents", "MacOS", "Yam");
+    const owner = recordAppOwner({ packaged: true, executable, write: (one) => void written.push(one) });
+    expect(owner).toMatchObject({ pid: process.pid, appPath: bundle, executable });
     expect(written).toHaveLength(1);
   });
 

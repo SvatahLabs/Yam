@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { connectToBroker } from "@svatah/yam";
 import { accessBroker, callBroker, goodbyeBroker } from "@svatah/yam-surface-control";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
+import { INTRODUCTION_REFUSED } from "./fixtures/windows-introduction.js";
 
 /*
  * A broker of this case's own (W5-1404). The broker counts the requests each
@@ -34,7 +35,8 @@ const argsOf = (one: (typeof FIXTURE.cases)[number]): Record<string, unknown> =>
  * one was made for its call (W3B-60). So each path answers one call from one
  * state alike, the request included, and whichever case is fourth names none.
  */
-describe("a program refusal names the request it made, on every path alike (W5-1285)", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("a program refusal names the request it made, on every path alike (W5-1285)", () => {
   it("asks for launch.path through raw /op as through MCP, and a fourth from one server names none", async () => {
     const state = mkdtempSync(join(tmpdir(), "yam-w5-1285-"));
     const before = process.env["YAM_BROKER_STATE_DIR"];

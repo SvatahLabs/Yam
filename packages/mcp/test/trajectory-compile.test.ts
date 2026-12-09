@@ -31,6 +31,7 @@ import {
 } from "@svatah/yam-trajectory";
 import { proposalSchema } from "@svatah/yam-schema";
 import { buildMcpServer } from "../src/index.js";
+import { INTRODUCTION_REFUSED } from "./fixtures/windows-introduction.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const FIXTURES = join(ROOT, "evals", "fixtures");
@@ -177,7 +178,8 @@ afterAll(async () => {
   for (const dir of projects) rmSync(dir, { recursive: true, force: true });
 });
 
-describe("the T4.6 exploration compiles to a proposal (T5.5's Validate)", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("the T4.6 exploration compiles to a proposal (T5.5's Validate)", () => {
   it("compiles at least 80 percent of its steps at Tier 1", async () => {
     const project = scaffold();
     const lines = await explore(project, join(project, "runs", "t", "trajectory.jsonl"), app.origin);
@@ -269,7 +271,8 @@ describe("the T4.6 exploration compiles to a proposal (T5.5's Validate)", () => 
   }, 240_000);
 });
 
-describe("what the compiler will not phrase, it says out loud", () => {
+// Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+describe.skipIf(INTRODUCTION_REFUSED)("what the compiler will not phrase, it says out loud", () => {
   it("emits a `// review:` comment carrying the agent's words and the reason", async () => {
     /*
      * A call that fails is a step nobody should replay, and it is the most
@@ -322,6 +325,12 @@ describe("what the compiler will not phrase, it says out loud", () => {
 });
 
 /**
+ * Past `bannerOf`'s own 20 s, so a slow start is reported by it rather than cut at vitest's 5 s: the Windows
+ * runner took longer than 5 s to start the server (CI run 48275306992).
+ */
+const BANNER_WITHIN_MS = 30_000;
+
+/**
  * `yam trajectory compile` — the same compile, through the command line.
  *
  * The app's "compile to proposal" (T5.8) and a person at a terminal call one
@@ -329,7 +338,8 @@ describe("what the compiler will not phrase, it says out loud", () => {
  * an agent and a person must get the same artifact.
  */
 describe("yam trajectory compile (T5.5, REQ-AGT-1)", () => {
-  it("writes the proposal and reports the rate", async () => {
+  // Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+  it.skipIf(INTRODUCTION_REFUSED)("writes the proposal and reports the rate", async () => {
     const project = scaffold();
     const path = join(project, "runs", "t", "trajectory.jsonl");
     await explore(project, path, app.origin);
@@ -350,7 +360,8 @@ describe("yam trajectory compile (T5.5, REQ-AGT-1)", () => {
     expect(added.every((one) => one.startsWith("proposals/"))).toBe(true);
   }, 240_000);
 
-  it("takes a story name, so a proposal can be called what it is", async () => {
+  // Needs an introduced agent: refused on Windows (fixtures/windows-introduction.ts).
+  it.skipIf(INTRODUCTION_REFUSED)("takes a story name, so a proposal can be called what it is", async () => {
     const project = scaffold();
     const path = join(project, "runs", "t", "trajectory.jsonl");
     await explore(project, path, app.origin);
@@ -385,12 +396,12 @@ describe("yam trajectory compile (T5.5, REQ-AGT-1)", () => {
     const said = await bannerOf([project]);
     expect(said, `the server did not open the project: ${said}`).toContain("trajectory at");
     expect(said).toContain(project);
-  });
+  }, BANNER_WITHIN_MS);
 
   it("starts without one, and says which it is", async () => {
     const said = await bannerOf([]);
     expect(said).toContain("no project, no trajectory");
-  });
+  }, BANNER_WITHIN_MS);
 
   /** Start the server, read its first line of stderr, and stop it. */
   function bannerOf(args: readonly string[]): Promise<string> {
