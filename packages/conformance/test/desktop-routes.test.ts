@@ -15,7 +15,7 @@
  *   opens (224d3c00, 30770e4d) — from the palette when the bar has shed it.
  */
 import { describe, expect, it } from "vitest";
-import type { ActArgs, ActResult, ElementDescription, Ref, SurfaceAction } from "@svatah/yam-surface";
+import { UnsupportedError, type ActArgs, type ActResult, type ElementDescription, type Ref, type SurfaceAction } from "@svatah/yam-surface";
 import {
   DESKTOP_CASES,
   DESKTOP_HEALING_CASES,
@@ -48,7 +48,7 @@ class FakeYam extends BrokenAdapter {
   private nodes: FakeNode[] = [];
   private readonly rowFiles = new Map<string, string>();
 
-  constructor(private readonly options: { waysInAtZero: boolean; variant: number; rowSelectsWithoutClick?: boolean; cellsOnly?: boolean }) {
+  constructor(private readonly options: { waysInAtZero: boolean; variant: number; rowSelectsWithoutClick?: boolean; cellsOnly?: boolean; quietSelection?: boolean; cellsRefuseClick?: boolean }) {
     super({});
   }
 
@@ -95,7 +95,7 @@ class FakeYam extends BrokenAdapter {
       add("button", "Run", "action-run-flow", main);
       const list = add("table", "Flows", "flows-list", main);
       for (const file of ["booking-compensation.flow", "guards-and-compensation.flow"]) {
-        const row = add("row", "", undefined, list, this.chosen === file ? ["selected"] : []);
+        const row = add("row", "", undefined, list, this.chosen === file && this.options.quietSelection !== true ? ["selected"] : []);
         this.rowFiles.set(row, file);
         if (this.options.cellsOnly === true) {
           // What uia showed (run 48275306992): cells with names, no text inside, the break marks as spaces.
@@ -162,6 +162,10 @@ class FakeYam extends BrokenAdapter {
      * its text is the mouse's, which the row's handler hears.
      */
     const clicked = this.nodes.find((one) => one.ref === ref);
+    if (clicked?.role === "cell" && this.options.cellsRefuseClick === true) {
+      // What atspi said (run 48305670342): a cell offers clickAncestor and showContextMenu, no click.
+      throw new UnsupportedError(`"${clicked.name ?? ""}" declares no action for click. It offers: clickAncestor, showContextMenu.`, { adapter: "fake" });
+    }
     const inRow =
       clicked?.role === "text"
         ? this.nodes.find((cell) => cell.ref === clicked.parent)?.parent
@@ -270,6 +274,13 @@ describe("the desktop cases on the app as it is now (run 48127700207)", () => {
 
   it("app.result clicks the cell that says the name when the row has no text inside, as uia showed it (run 48275306992)", async () => {
     const app = new FakeYam({ waysInAtZero: false, variant: 0, rowSelectsWithoutClick: true, cellsOnly: true });
+    const report = await runCases(app, ["app.result"]);
+    expect(failures(report)).toEqual([]);
+    expect(app.ran).toBe(true);
+  });
+
+  it("app.result keeps the row its first click chose when the adapter cannot click a cell, as atspi and ax did (run 48305670342)", async () => {
+    const app = new FakeYam({ waysInAtZero: false, variant: 0, cellsOnly: true, quietSelection: true, cellsRefuseClick: true });
     const report = await runCases(app, ["app.result"]);
     expect(failures(report)).toEqual([]);
     expect(app.ran).toBe(true);

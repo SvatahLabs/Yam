@@ -456,9 +456,24 @@ async function chooseFlow(
     within.find((node) => node.role === "text" && (node.name ?? "").trim() !== "") ??
     within.find((node) => node.role === "cell" && says(subtreeText(after, node), wanted));
   if (name === undefined) return after;
-  await context.surface.act("click", name.ref);
+  /*
+   * Where the adapter cannot click a cell (run 48305670342: atspi's cells offer
+   * only clickAncestor and showContextMenu, and ax's AXPress on one is refused),
+   * the first click is the one that chose: those rows choose on a click and do
+   * not say "selected". A refused second click changed nothing, so the list as
+   * it was after the first one stands.
+   */
+  try {
+    await context.surface.act("click", name.ref);
+  } catch (error) {
+    if (REFUSED_CLICK.has((error as Error).name)) return after;
+    throw error;
+  }
   return await settled(context, "rail-flows");
 }
+
+/** The errors an adapter answers with when the element it was given takes no click: nothing was done. */
+const REFUSED_CLICK = new Set(["UnsupportedError", "AxBridgeError"]);
 
 /**
  * Press Run on the Flows screen and wait for the Run screen (T12.3, K6).
