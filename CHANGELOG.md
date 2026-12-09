@@ -7,11 +7,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
-## [0.2.13] — 2026-12-08
+## [0.2.14] — 2026-12-09
 
-Yam 0.2.13 is the first release on GitHub since 0.2.0, and Yam is now in **Beta**. This part sums up what changed from
-0.2.0 to 0.2.13; each version's own section below has the details. 0.2.13 itself makes one access policy for MCP agents
-and programs that run `yam` on the command line (docs/spec/computer-control/release-0.2.13.md).
+Yam 0.2.14 is the first release on GitHub since 0.2.0, and Yam is now in **Beta**. This part sums up what changed from
+0.2.0 to 0.2.14; each version's own section below has the details. 0.2.13 was not published: GitHub's CI, which had not
+run since September, failed on it. 0.2.14 is 0.2.13 with what that took.
 
 ### Since 0.2.0, in short
 
@@ -55,6 +55,29 @@ Xorg), through Yam's MCP server (`yam mcp --profile computer`). Yam decides ever
 
 **Not there yet.** Windows; a notarized Mac app (no Developer ID); in the app, flows whose stories need inputs, which
 run from the command line.
+
+### Changed
+
+- The desktop healing case `app.heal.moved-panel` measures Record's "Bind targets of …" button, and the app's
+  accessibility variant 2 (`YAM_A11Y_VARIANT=2`, used only by the desktop conformance gate) moves Record's ways in
+  ("Record a new flow", "Bind targets of …") into the session panel's head. It moved the gateway chooser, which Record
+  no longer draws while a session runs, so the case had nothing to record. A person never sees a variant.
+- `@svatah/yam-conformance`'s desktop cases follow the app: names are compared without the break marks long file
+  names carry, the record view is reached through Flows' Bind targets, and the command palette is closed by its own
+  row rather than with Escape.
+- Requirements scenario 4 is "Talked into the settings": under `*`, a terminal is taken without a question and the
+  settings are asked about (the 0.2.13 ask set).
+
+### Fixed
+
+- CI runs green again on Ubuntu 26.04, macOS and Windows: tests that assumed macOS, X11 or POSIX paths, a stand-in
+  program Ubuntu 26.04's coreutils refused, layout timeouts on loaded runners, the Yam-on-Yam eval making the grants a
+  person makes since agents need one to drive Yam itself, and the Java build retrying Maven Central's rate limit.
+
+## [0.2.13] — 2026-12-08 (not published)
+
+0.2.13 makes one access policy for MCP agents and programs that run `yam` on the command line
+(docs/spec/computer-control/release-0.2.13.md). The summary since 0.2.0 is under 0.2.14.
 
 ### Changed
 
@@ -5575,6 +5598,7 @@ hosted Windows runner in CI and is conformant, 10 cases across variants 0, 1
 and 2, and so is the macOS one on a hosted macOS runner. The reports attached to
 the release, and `reports/adapter-uia.md`, predate those runs.
 
+[0.2.14]: https://github.com/SvatahLabs/Yam/releases/tag/v0.2.14
 [0.2.1]: https://github.com/SvatahLabs/Yam/releases/tag/v0.2.1
 [0.2.0]: https://github.com/SvatahLabs/Yam/releases/tag/v0.2.0
 [0.1.0]: https://github.com/SvatahLabs/Yam/releases/tag/v0.1.0

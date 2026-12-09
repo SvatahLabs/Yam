@@ -464,3 +464,21 @@ the access lines say that the person is asked about System Settings and password
 command-line program alike; that everything else is decided by the agent's own harness (its prompt, or one handover),
 recorded and shown in Access's Recent; that a short deny list, which the person can change on Access, refuses the
 few truly dangerous things; and that a stop stops every agent and program.
+
+## 12. Published as 0.2.14 (added 2026-12-09)
+
+0.2.13 was not tagged. GitHub's CI, which had last run on 2026-09-26, failed on it, and making it pass changed one
+piece of app code, so the release is **0.2.14** (lockstep, the owner's rule for every delivered build) and the "Since
+0.2.0, in short" summary moves to 0.2.14's CHANGELOG section. Nothing in §§2–10 changes.
+
+- **App code:** the accessibility variant 2 (`YAM_A11Y_VARIANT=2`, used only by the desktop conformance gate) moves
+  Record's ways in ("Record a new flow", "Bind targets of …") into the session panel's head, in place of the gateway
+  chooser, which Record no longer draws while a session runs (LLD §16, changed the same day). The owner chose a
+  variant-only app change over parking the case or showing the gateway during a session, and first Bind targets'
+  Stop; on the gate's project a bind ends at once, so Stop is never on screen, and the ways in took its place. A
+  person never sees a variant.
+- **`@svatah/yam-conformance`:** the desktop cases follow the app as it is (names without break marks, the record
+  view through Bind targets, the palette closed by its own row) and `app.heal.moved-panel` measures "Bind targets of
+  …".
+- **Requirements scenario 4** follows the ask set (§7's last-but-one row).
+- Everything else is tests, harnesses and the workflow.
