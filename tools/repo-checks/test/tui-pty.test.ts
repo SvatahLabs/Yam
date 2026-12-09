@@ -330,8 +330,10 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
   }, 60_000);
 
   it("draws the Flows screen too", () => {
-    const captured = plain(
-      inPty(["--screen", "flows", "--flow", "flows/guards-and-compensation.flow"]),
+    // Until the list is drawn: a fixed capture found only "loading…" on a loaded macOS runner (CI run 48305670342), as W5-338 found for the titles.
+    const captured = inPtyUntil(
+      ["--screen", "flows", "--flow", "flows/guards-and-compensation.flow"],
+      (drawn) => drawn.includes("guards-and-compensation.flow") && drawn.includes("simple.flow"),
     );
     expect(captured).toContain("guards-and-compensation.flow");
     expect(captured).toContain("simple.flow");
