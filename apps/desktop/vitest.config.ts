@@ -19,5 +19,12 @@ export default defineConfig({
      */
     include: ["test/**/*.test.ts", "test/**/*.test.tsx"],
     testTimeout: 120_000,
+    /*
+     * The fit and in-view files launch Chromium in `beforeAll`. Hooks kept
+     * vitest's 10 s default while tests had two minutes, so a slow launch on a
+     * busy Windows runner failed nine whole files with "Hook timed out in
+     * 10000ms" (CI run 48336109862). A hook gets the time a test gets.
+     */
+    hookTimeout: 120_000,
   },
 });
