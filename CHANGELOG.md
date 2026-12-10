@@ -73,16 +73,17 @@ run from the command line.
 - CI runs green again on Ubuntu 26.04, macOS and Windows: tests that assumed macOS, X11 or POSIX paths, a stand-in
   program Ubuntu 26.04's coreutils refused, layout timeouts on loaded runners, the Yam-on-Yam eval making the grants a
   person makes since agents need one to drive Yam itself, and the Java build retrying Maven Central's rate limit.
-- **Windows: agents can introduce themselves to Yam's broker.** The broker starts with an environment of its own,
-  and on Windows it had no `PSModulePath`. The PowerShell its process table runs inherited that environment and
-  gave no answer, so the table read as empty and every MCP agent's introduction, and the app's own, was refused
-  "The process you named has gone" after 20 seconds. The broker now sets `PSModulePath` itself, as it sets `Path`,
-  to Windows PowerShell's own modules; the caller's value, which chooses what PowerShell loads, is still not passed
-  on. The broker also matches Windows' variable names whatever their case, so `WINDIR` and `PROGRAMFILES` are kept
-  as `windir` and `ProgramFiles` were, and it keeps the rest of Windows' own description of the machine and the
-  account (`SystemDrive`, `COMPUTERNAME`, `USERNAME` and the like). The table's query also asked every process
-  for its start time, and the System Idle Process has none, which made PowerShell exit 1; a process with no start
-  time now gives an empty one. Each query's input is closed as it starts (`@svatah/yam-surface-control`).
+- **Windows: agents can introduce themselves to Yam's broker.** The broker reads its process table with Windows
+  PowerShell, and from the broker PowerShell's search of its module folders for a command never ended, so the table
+  read as empty and every MCP agent's introduction, and the app's own, was refused "The process you named has gone"
+  after 20 seconds. Each of the table's questions now turns that search off and imports Windows PowerShell's own
+  modules from its own folder, so no module from any other folder is loaded. The broker also sets `PSModulePath`
+  itself, as it sets `Path`, to Windows PowerShell's own modules rather than passing the caller's on, matches Windows'
+  variable names whatever their case (`WINDIR` and `PROGRAMFILES` are kept as `windir` and `ProgramFiles` were), and
+  keeps the rest of Windows' own description of the machine and the account (`SystemDrive`, `COMPUTERNAME`,
+  `USERNAME` and the like). The table's query also asked every process for its start time, and the System Idle
+  Process has none, which made PowerShell exit 1; a process with no start time now gives an empty one. Each query's
+  input is closed as it starts (`@svatah/yam-surface-control`).
 - **A page's first screenshot is taken even before it has drawn.** Chromium answers "Unable to capture screenshot"
   when a page has drawn no frame yet, as just after it opens, and a screenshot then failed. It is now asked again,
   twice at most, a quarter of a second apart; any other error is reported as it was (`@svatah/yam-adapter-playwright`).

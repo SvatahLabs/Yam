@@ -188,52 +188,6 @@ describe.runIf(process.platform === "win32")("the Windows process table, on Wind
     expect(keep.length).toBeGreaterThan(0);
   });
 
-  /*
-   * Run 48511961394: with the broker's PSModulePath, Windows PowerShell's own
-   * modules alone, the question still gave no answer; with the runner's whole
-   * PSModulePath it answered in 0.35 s. So: does PowerShell start at all there,
-   * what does it make of the broker's PSModulePath, does the question answer
-   * when its modules are imported by path, and which of the runner's entries
-   * does it need, narrowed by halves.
-   */
-  it("names what in PSModulePath the broker's PowerShell needs", { timeout: 600_000 }, async () => {
-    const broker = brokerEnvironment(process.env);
-    const runner = (process.env["PSModulePath"] ?? "").split(";").filter((one) => one !== "");
-    const lines: string[] = [`the runner's PSModulePath: ${JSON.stringify(runner)}`, `the broker's PSModulePath: ${JSON.stringify(broker["PSModulePath"])}`];
-    const say = (line: string): void => {
-      lines.push(line);
-      console.log(`windows PSModulePath: ${line}`);
-    };
-    const imported = `Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.Utility'); Import-Module ($PSHOME + '\\Modules\\CimCmdlets'); ${WINDOWS_QUERY}`;
-    for (const [what, question] of [
-      ["PowerShell alone", "'ready'; exit 0"],
-      ["what it makes of the broker's PSModulePath", "[Console]::Out.Write($env:PSModulePath); exit 0"],
-      ["the table, its modules imported by path", imported],
-      ["the table, with module autoloading off", `$PSModuleAutoLoadingPreference = 'None'; ${imported}`],
-    ] as const) {
-      say(`${what}: ${JSON.stringify(await askFrom(broker, true, 15_000, question))}`);
-    }
-    const answers = async (entries: readonly string[]): Promise<boolean> => {
-      const answer = await askFrom({ ...broker, PSModulePath: entries.join(";") }, true, 8_000);
-      const ok = typeof answer["rows"] === "number" && answer["rows"] > 0;
-      say(`${ok ? "answers" : "no answer"} (${String(answer["ms"])} ms) with ${JSON.stringify(entries)}`);
-      return ok;
-    };
-    if (runner.length === 0 || !(await answers(runner))) {
-      console.log(lines.join("\n"));
-      return;
-    }
-    let keep = [...runner];
-    for (let size = Math.ceil(keep.length / 2); size >= 1; size = size === 1 ? 0 : Math.ceil(size / 2)) {
-      for (let at = 0; at < keep.length; ) {
-        const without = [...keep.slice(0, at), ...keep.slice(at + size)];
-        if (without.length < keep.length && (await answers(without))) keep = without;
-        else at += size;
-      }
-    }
-    say(`NEEDED ENTRIES: ${JSON.stringify(keep)}`);
-    console.log(lines.join("\n"));
-  });
 });
 
 /*

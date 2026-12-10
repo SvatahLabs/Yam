@@ -25,7 +25,7 @@ import {
   windowsOwns,
   type DarwinRaw,
 } from "../src/index.js";
-import { WINDOWS_QUERY } from "../src/process-table.js";
+import { WINDOWS_OWN_MODULES, WINDOWS_QUERY, WINDOWS_RUNNING_QUERY } from "../src/process-table.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const recorded = JSON.parse(readFileSync(join(HERE, "fixtures", "darwin-facts.json"), "utf8")) as {
@@ -320,6 +320,20 @@ describe("Windows: Win32_Process says who started whom (W1A-04)", () => {
     // Its console, read by windows-console.ts, is what lets a terminal prove itself there (CA-D03).
     expect(only?.cannot?.terminal).toContain("did not say what its console is");
     expect(parseWindowsProcesses("not json")).toEqual([]);
+  });
+
+  /*
+   * CI run 48531191978: from the broker, Windows PowerShell's search of its
+   * module folders for a command did not end, and the table gave no answer.
+   * Each question searches none and imports Windows PowerShell's own modules
+   * by path, and only those.
+   */
+  it("asks each Windows question with module search off and only Windows PowerShell's own modules, by path", () => {
+    for (const question of [WINDOWS_QUERY, WINDOWS_RUNNING_QUERY]) expect(question.startsWith(WINDOWS_OWN_MODULES)).toBe(true);
+    expect(WINDOWS_OWN_MODULES.startsWith("$PSModuleAutoLoadingPreference = 'None'; ")).toBe(true);
+    const imports = [...WINDOWS_OWN_MODULES.matchAll(/Import-Module \(([^)]*)\)/g)].map((one) => one[1]);
+    expect(imports).toEqual(["$PSHOME + '\\Modules\\Microsoft.PowerShell.Utility'", "$PSHOME + '\\Modules\\CimCmdlets'"]);
+    expect(WINDOWS_OWN_MODULES.match(/Import-Module/g)).toHaveLength(2);
   });
 
   /*

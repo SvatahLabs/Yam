@@ -160,9 +160,11 @@ function readRecord(path: string): Omit<RegisteredBroker, "canonical"> {
  * for every process and which choose no program. The broker's PowerShell
  * questions (its process table) ran without them and gave no answer on
  * Windows runners, while the same questions answered in 5 s from a process
- * that had them (CI runs 48336109862 and 48396742298). `PSModulePath` is not
- * among them: it chooses which modules PowerShell loads, so the broker sets it
- * itself, to Windows' own (see `brokerEnvironment`).
+ * that had them (CI runs 48336109862 and 48396742298); that was not the cause,
+ * which was PowerShell's search for modules (process-table.ts,
+ * `WINDOWS_OWN_MODULES`), but they describe the machine and are kept.
+ * `PSModulePath` is not among them: it chooses which modules PowerShell loads,
+ * so the broker sets it itself, to Windows' own (see `brokerEnvironment`).
  */
 export const WINDOWS_SYSTEM_VARIABLES: readonly string[] = [
   "SystemDrive", "ALLUSERSPROFILE", "PUBLIC", "HOMEDRIVE", "HOMEPATH", "USERNAME", "USERDOMAIN", "USERDOMAIN_ROAMINGPROFILE",
@@ -180,10 +182,10 @@ export const WINDOWS_SYSTEM_VARIABLES: readonly string[] = [
  *
  * On Windows a variable's name is matched whatever its case, as Windows does:
  * runners name them `WINDIR` and `PROGRAMFILES`. And `PSModulePath` is set,
- * like `Path`, to a fixed directory, Windows PowerShell's own modules: without
- * it the broker's PowerShell gave no answer within 30 s on Windows runners,
- * and with it alone it answered in 0.35 s (CI run 48499517264); the caller's
- * value, which chooses what PowerShell loads, is still not passed on.
+ * like `Path`, to a fixed directory, Windows PowerShell's own modules: the
+ * caller's value, which chooses what PowerShell loads, is not passed on. The
+ * broker's own PowerShell questions import their modules by path and search
+ * none (process-table.ts, `WINDOWS_OWN_MODULES`; CI run 48531191978).
  */
 export function brokerEnvironment(
   from: Readonly<Record<string, string | undefined>>,

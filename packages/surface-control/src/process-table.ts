@@ -987,6 +987,23 @@ export function windowsDescendants(processes: readonly WindowsRaw[], pid: number
 
 const systemRoot = (): string => process.env["SystemRoot"] ?? "C:\\Windows";
 /*
+ * Windows PowerShell finds a command it has not loaded by searching every
+ * folder in PSModulePath. From the broker (detached, its own environment) that
+ * search did not end: with `C:\Program Files\WindowsPowerShell\Modules` on the
+ * path, which Windows PowerShell adds whatever the path says, the table gave
+ * no answer within 30 s on Windows runners, so every agent's introduction was
+ * refused; with the modules imported by path it answered in 0.4 s (CI run
+ * 48531191978). So each question turns the search off and imports only
+ * Windows PowerShell's own modules, from its own folder: no module from any
+ * other folder is loaded, whatever PSModulePath holds. `ForEach-Object` is a
+ * core command and needs none.
+ */
+export const WINDOWS_OWN_MODULES =
+  "$PSModuleAutoLoadingPreference = 'None'; " +
+  "Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.Utility'); " +
+  "Import-Module ($PSHOME + '\\Modules\\CimCmdlets'); ";
+
+/*
  * The System Idle Process (and any process whose start Windows does not give)
  * has no `CreationDate`; calling `ToFileTimeUtc()` on it was an error, which
  * made `powershell -Command` exit 1, and `run` reads any non-zero exit as no
@@ -996,6 +1013,7 @@ const systemRoot = (): string => process.env["SystemRoot"] ?? "C:\\Windows";
  * `exit 0`: a table PowerShell wrote is the answer, whatever else it said.
  */
 export const WINDOWS_QUERY =
+  WINDOWS_OWN_MODULES +
   "$ErrorActionPreference = 'Continue'; " +
   "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine,SessionId," +
   "@{n='Created';e={ if ($null -ne $_.CreationDate) { $_.CreationDate.ToFileTimeUtc().ToString() } else { '' } }} | " +
@@ -1016,7 +1034,7 @@ async function windowsProcesses(): Promise<WindowsRaw[]> {
  * line, as macOS's come from `/bin/ps`. A process this account may not read
  * — another account's, an elevated one — gives none and is left out.
  */
-export const WINDOWS_RUNNING_QUERY = "Get-CimInstance -ClassName Win32_Process -Property ExecutablePath | ForEach-Object { $_.ExecutablePath }";
+export const WINDOWS_RUNNING_QUERY = WINDOWS_OWN_MODULES + "Get-CimInstance -ClassName Win32_Process -Property ExecutablePath | ForEach-Object { $_.ExecutablePath }";
 
 /** Each full path once, in the order given — a drive's (`C:\\…`) or a share's (`\\\\server\\…`) — and nothing else PowerShell may write. */
 export function parseWindowsExecutables(text: string): string[] {
@@ -1038,7 +1056,7 @@ export async function windowsRunningExecutables(): Promise<string[]> {
 /** A process's console, from the reader (windows-console.ts); undefined when it could not be read. */
 async function windowsConsoleOf(pid: number): Promise<WindowsConsole | undefined> {
   if (!Number.isInteger(pid) || pid <= 0) return undefined;
-  const script = `$YamPid = ${String(pid)}\n${WINDOWS_CONSOLE_READER}`;
+  const script = `${WINDOWS_OWN_MODULES}\n$YamPid = ${String(pid)}\n${WINDOWS_CONSOLE_READER}`;
   const out = await run(
     `${systemRoot()}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`,
     ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
