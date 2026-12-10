@@ -139,10 +139,17 @@ describe.runIf(process.platform === "win32")("the Windows process table, on Wind
    * of those. Which: every name this environment has and the broker's lacks or
    * holds otherwise, narrowed by halves to the fewest that, added to the
    * broker's environment, make the question answer. Each failing try costs
-   * 8 s; an answering one about 1.5 s.
+   * 8 s; an answering one about 1.5 s. Run 48499517264 named PSModulePath
+   * alone, which the broker now sets itself: so this narrows only when the
+   * broker's environment gives no answer again.
    */
   it("names the variables the broker's PowerShell needs, by halves", { timeout: 600_000 }, async () => {
     const broker = brokerEnvironment(process.env);
+    const own = await askFrom(broker, true, 8_000);
+    if (typeof own["rows"] === "number" && own["rows"] > 0) {
+      console.log(`windows broker environment: answers by itself (${String(own["ms"])} ms), nothing to narrow`);
+      return;
+    }
     const brokerNames = new Map(Object.entries(broker).map(([name, value]) => [name.toLowerCase(), value]));
     const candidates = Object.entries(process.env)
       .filter((entry): entry is [string, string] => entry[1] !== undefined && brokerNames.get(entry[0].toLowerCase()) !== entry[1])

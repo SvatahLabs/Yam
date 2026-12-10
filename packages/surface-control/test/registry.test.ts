@@ -243,9 +243,11 @@ describe("the environment a broker starts with (design §6)", () => {
    * Without Windows' own variables the broker's PowerShell questions gave no
    * answer on Windows runners, and every agent's introduction was refused
    * (CI runs 48336109862 and 48396742298). They describe the machine and
-   * the account; PSModulePath, which chooses what PowerShell loads, stays out.
+   * the account. PSModulePath, which chooses what PowerShell loads, is the
+   * broker's own: Windows PowerShell's modules, whatever the caller had; without
+   * one, PowerShell gave no answer at all (CI run 48499517264).
    */
-  it("keeps Windows' own description of the machine on Windows, and not what chooses PowerShell's modules", () => {
+  it("keeps Windows' own description of the machine on Windows, and sets PowerShell's modules to Windows' own", () => {
     const env = brokerEnvironment(
       {
         SystemRoot: "C:\\Windows",
@@ -271,8 +273,21 @@ describe("the environment a broker starts with (design §6)", () => {
       PROCESSOR_ARCHITECTURE: "AMD64",
       CommonProgramFiles: "C:\\Program Files\\Common Files",
     });
-    expect(env["PSModulePath"]).toBeUndefined();
+    expect(env["PSModulePath"]).toBe("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules");
     expect(env["Path"]).not.toContain("C:\\evil");
     expect(WINDOWS_SYSTEM_VARIABLES).not.toContain("PSModulePath");
+  });
+
+  /* Windows runners name them in capitals (CI run 48499517264), and Windows reads a name whatever its case. */
+  it("matches Windows' names whatever their case on Windows, and only there", () => {
+    const from = { SYSTEMROOT: "D:\\WIN", WINDIR: "D:\\WIN", PROGRAMFILES: "D:\\Program Files", SYSTEMDRIVE: "D:", PSMODULEPATH: "C:\\evil", PATH: "C:\\evil" };
+    const env = brokerEnvironment(from, { platform: "win32", node: "C:\\node\\node.exe" });
+    expect(env).toMatchObject({ SYSTEMROOT: "D:\\WIN", WINDIR: "D:\\WIN", PROGRAMFILES: "D:\\Program Files", SYSTEMDRIVE: "D:" });
+    expect(env["PSModulePath"]).toBe("D:\\WIN\\System32\\WindowsPowerShell\\v1.0\\Modules");
+    expect(env["PSMODULEPATH"]).toBeUndefined();
+    expect(env["PATH"]).toBeUndefined();
+    // The node's folder is read by this host's `dirname`: a broker only ever starts on the platform it runs on.
+    expect(env["Path"]).toBe(`${dirname("C:\\node\\node.exe")};D:\\WIN\\System32;D:\\WIN;D:\\WIN\\System32\\Wbem;D:\\WIN\\System32\\WindowsPowerShell\\v1.0`);
+    expect(brokerEnvironment({ WINDIR: "D:\\WIN" }, { platform: "linux", node: "/n/node" })["WINDIR"]).toBeUndefined();
   });
 });

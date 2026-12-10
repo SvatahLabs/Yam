@@ -161,7 +161,8 @@ function readRecord(path: string): Omit<RegisteredBroker, "canonical"> {
  * questions (its process table) ran without them and gave no answer on
  * Windows runners, while the same questions answered in 5 s from a process
  * that had them (CI runs 48336109862 and 48396742298). `PSModulePath` is not
- * among them: it chooses which modules PowerShell loads.
+ * among them: it chooses which modules PowerShell loads, so the broker sets it
+ * itself, to Windows' own (see `brokerEnvironment`).
  */
 export const WINDOWS_SYSTEM_VARIABLES: readonly string[] = [
   "SystemDrive", "ALLUSERSPROFILE", "PUBLIC", "HOMEDRIVE", "HOMEPATH", "USERNAME", "USERDOMAIN", "USERDOMAIN_ROAMINGPROFILE",
@@ -176,6 +177,13 @@ export const WINDOWS_SYSTEM_VARIABLES: readonly string[] = [
  * Node that runs the broker is in. What the first client had in `PATH`,
  * `PYTHONPATH`, `NODE_OPTIONS`, a loader variable or anything else is not
  * passed on.
+ *
+ * On Windows a variable's name is matched whatever its case, as Windows does:
+ * runners name them `WINDIR` and `PROGRAMFILES`. And `PSModulePath` is set,
+ * like `Path`, to a fixed directory, Windows PowerShell's own modules: without
+ * it the broker's PowerShell gave no answer within 30 s on Windows runners,
+ * and with it alone it answered in 0.35 s (CI run 48499517264); the caller's
+ * value, which chooses what PowerShell loads, is still not passed on.
  */
 export function brokerEnvironment(
   from: Readonly<Record<string, string | undefined>>,
@@ -195,26 +203,28 @@ export function brokerEnvironment(
     "ProgramFiles(x86)", "PATHEXT", "COMSPEC", "ComSpec",
     ...WINDOWS_SYSTEM_VARIABLES,
   ]);
+  const windows = platform === "win32";
+  const allowed = windows ? new Set([...named].map((name) => name.toLowerCase())) : named;
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(from)) {
     if (value === undefined) continue;
+    const key = windows ? name.toLowerCase() : name;
     /*
      * Yam's own variables, the locale, and the XDG locations by prefix: those
      * choose where things are — `XDG_STATE_HOME` is where a broker's state is
      * on Linux, and a broker without it would write its descriptor where its
      * client never looks — never which program runs.
      */
-    if (named.has(name) || name.startsWith("YAM_") || name.startsWith("XDG_") || name === "LANG" || name === "LANGUAGE" || name.startsWith("LC_")) out[name] = value;
+    if (allowed.has(key) || name.startsWith("YAM_") || name.startsWith("XDG_") || name === "LANG" || name === "LANGUAGE" || name.startsWith("LC_")) out[name] = value;
   }
+  const root = windows ? (Object.entries(from).find(([name]) => name.toLowerCase() === "systemroot")?.[1] ?? "C:\\Windows") : "";
   const system =
-    platform === "win32"
-      ? (() => {
-          const root = from["SystemRoot"] ?? from["SYSTEMROOT"] ?? "C:\\Windows";
-          return [`${root}\\System32`, root, `${root}\\System32\\Wbem`, `${root}\\System32\\WindowsPowerShell\\v1.0`];
-        })()
+    windows
+      ? [`${root}\\System32`, root, `${root}\\System32\\Wbem`, `${root}\\System32\\WindowsPowerShell\\v1.0`]
       : platform === "darwin"
         ? ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
         : ["/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
-  out[platform === "win32" ? "Path" : "PATH"] = [dirname(node), ...system].join(platform === "win32" ? ";" : delimiter);
+  out[windows ? "Path" : "PATH"] = [dirname(node), ...system].join(windows ? ";" : delimiter);
+  if (windows) out["PSModulePath"] = `${root}\\System32\\WindowsPowerShell\\v1.0\\Modules`;
   return out;
 }
