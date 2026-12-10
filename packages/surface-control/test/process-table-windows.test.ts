@@ -131,6 +131,55 @@ describe.runIf(process.platform === "win32")("the Windows process table, on Wind
     const brokers = answers.at(-1)!;
     expect(brokers["rows"], answers.map((one) => JSON.stringify(one)).join("\n")).toBeGreaterThan(0);
   });
+
+  /*
+   * Run 48486988076: detached with this process's environment the question
+   * answered in 1.2 s; with the broker's environment, before Windows' own
+   * variables and after, it ran out its 30 s. So it is a variable, and not one
+   * of those. Which: every name this environment has and the broker's lacks or
+   * holds otherwise, narrowed by halves to the fewest that, added to the
+   * broker's environment, make the question answer. Each failing try costs
+   * 8 s; an answering one about 1.5 s.
+   */
+  it("names the variables the broker's PowerShell needs, by halves", { timeout: 600_000 }, async () => {
+    const broker = brokerEnvironment(process.env);
+    const brokerNames = new Map(Object.entries(broker).map(([name, value]) => [name.toLowerCase(), value]));
+    const candidates = Object.entries(process.env)
+      .filter((entry): entry is [string, string] => entry[1] !== undefined && brokerNames.get(entry[0].toLowerCase()) !== entry[1])
+      .map(([name]) => name)
+      .sort();
+    const tries: string[] = [];
+    const answers = async (names: readonly string[]): Promise<boolean> => {
+      const env: Record<string, string> = { ...broker };
+      for (const name of names) {
+        for (const key of Object.keys(env)) if (key.toLowerCase() === name.toLowerCase()) delete env[key];
+        env[name] = process.env[name]!;
+      }
+      const answer = await askFrom(env, true, 8_000);
+      const ok = typeof answer["rows"] === "number" && answer["rows"] > 0;
+      const line = `${ok ? "answers" : "no answer"} (${String(answer["ms"])} ms) with ${names.length === candidates.length ? "every candidate" : `[${names.join(", ")}]`}`;
+      tries.push(line);
+      console.log(`windows broker environment, try ${String(tries.length)}: ${line}`);
+      return ok;
+    };
+    const report = (found: string): string =>
+      `the broker's environment: [${Object.keys(broker).sort().join(", ")}]\ncandidates: [${candidates.join(", ")}]\n${tries.join("\n")}\n${found}`;
+    if (!(await answers(candidates))) {
+      console.log(report("even every candidate gives no answer: it is not a variable alone"));
+      return;
+    }
+    let keep = [...candidates];
+    const deadline = Date.now() + 480_000;
+    for (let size = Math.ceil(keep.length / 2); size >= 1 && Date.now() < deadline; size = size === 1 ? 0 : Math.ceil(size / 2)) {
+      for (let at = 0; at < keep.length && Date.now() < deadline; ) {
+        const without = [...keep.slice(0, at), ...keep.slice(at + size)];
+        if (without.length < keep.length && (await answers(without))) keep = without;
+        else at += size;
+      }
+    }
+    console.log(report(`${Date.now() < deadline ? "NEEDED" : "NEEDED (narrowed this far in 8 min)"}: [${keep.join(", ")}]`));
+    expect(keep.length).toBeGreaterThan(0);
+  });
 });
 
 /*
@@ -141,18 +190,18 @@ describe.runIf(process.platform === "win32")("the Windows process table, on Wind
 const ASKER = `
 const { execFile } = require("node:child_process");
 const { writeFileSync } = require("node:fs");
-const [powershell, query, out] = process.argv.slice(1);
+const [powershell, query, out, limit] = process.argv.slice(1);
 const started = Date.now();
-const child = execFile(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], { timeout: 30000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+const child = execFile(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], { timeout: Number(limit), maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
   writeFileSync(out, JSON.stringify({ ms: Date.now() - started, error: error ? String(error.code ?? error.signal ?? error.message) : null, killed: error ? Boolean(error.killed) : false, stdout: String(stdout), stderr: String(stderr).slice(0, 800) }));
 });
 child.stdin && child.stdin.end();
 `;
 
-async function askFrom(env: Record<string, string>, detached: boolean): Promise<Record<string, unknown>> {
+async function askFrom(env: Record<string, string>, detached: boolean, limit = 30_000): Promise<Record<string, unknown>> {
   const out = join(mkdtempSync(join(tmpdir(), "yam-table-")), "answer.json");
   const started = Date.now();
-  const child = spawn(process.execPath, ["-e", ASKER, POWERSHELL, WINDOWS_QUERY, out], { env, detached, stdio: "ignore", windowsHide: true });
+  const child = spawn(process.execPath, ["-e", ASKER, POWERSHELL, WINDOWS_QUERY, out, String(limit)], { env, detached, stdio: "ignore", windowsHide: true });
   child.unref();
   while (!existsSync(out) && Date.now() - started < 60_000) await new Promise((done) => setTimeout(done, 250));
   if (!existsSync(out)) return { ms: Date.now() - started, rows: 0, error: "the asker wrote nothing in 60 s" };
