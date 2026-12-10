@@ -87,6 +87,9 @@ run from the command line.
 - **A page's first screenshot is taken even before it has drawn.** Chromium answers "Unable to capture screenshot"
   when a page has drawn no frame yet, as just after it opens, and a screenshot then failed. It is now asked again,
   twice at most, a quarter of a second apart; any other error is reported as it was (`@svatah/yam-adapter-playwright`).
+- **Session's list of what you can connect to has a name.** Windows reads it as a list box, and it had no accessible
+  name, so a screen reader announced an unnamed list and the desktop conformance suite failed it; its heading,
+  "What you can connect to here", now names it (`@svatah/yam-desktop`).
 - **Linux: buttons are buttons on newer AT-SPI.** at-spi2-core as Ubuntu 26.04 ships it names the push-button role
   `button` (and `status bar`), which the role table did not know, so every button read as `generic` there and the
   healer could not tell a renamed button from a breadcrumb that still said its old name (`@svatah/yam-surface`).

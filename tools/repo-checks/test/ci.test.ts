@@ -104,8 +104,9 @@ describe("the CI workflow (T0.2, T13.2)", () => {
       "pnpm -r typecheck",
       "pnpm lint",
       "pnpm check:licenses",
-      // `--no-bail`, so one run reports every failing package rather than the first.
-      "pnpm -r --no-bail test",
+      // The timed packages after the rest (W5-63); `--no-bail` in each part, so one
+      // run reports every failing package rather than the first.
+      "pnpm test:workspace",
       "node scripts/compatibility.mjs",
       "node scripts/privacy-check.mjs",
       "pnpm examples",

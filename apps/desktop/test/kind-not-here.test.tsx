@@ -101,3 +101,19 @@ describe("'A page' says why in its own order (W5-1006)", () => {
     expect(container.querySelector("#connect-kind-explain")?.textContent).toContain(own);
   });
 });
+
+/*
+ * Windows reads the list of kinds, a <ul>, as a listbox, and the uia suite
+ * refuses an unnamed one: "every interactive control has an accessible name"
+ * failed on `listbox r60` in CI run 48601060336, the first run in which the
+ * app's broker answered there. The section's heading is its name.
+ */
+describe("the list of kinds has a name (REQ-SURF-3)", () => {
+  it("is named by the section's heading", async () => {
+    const container = draw(await noPage());
+    const list = container.querySelector("#surfaces-ready");
+    const by = list?.getAttribute("aria-labelledby") ?? "";
+    expect(by, "the list of kinds has no name").not.toBe("");
+    expect(container.querySelector(`#${by}`)?.textContent).toBe("What you can connect to here");
+  });
+});

@@ -69,9 +69,13 @@ jobs:
       # still fails if any did. Without it pnpm stops at the first failing
       # package, so a run showed one package's failures and hid the rest — on
       # the Windows runner that turned six independent defects into six runs.
+      # The timed packages run after the rest, one at a time, as on Linux below
+      # (W5-63): on the 4-CPU Windows runner, with every suite at once, mcp's and
+      # apps/desktop's timed tests ran out of time while apps/desktop's suite took
+      # 30 min beside them (CI run 48601060336).
       - name: Test
         if: runner.os != 'Linux'
-        run: pnpm -r --no-bail test
+        run: pnpm test:workspace
 
       # The recorder's human gateway (REQ-REC-12) opens a headed browser for a
       # person to click in, and the Linux runner has no display: Chromium refused

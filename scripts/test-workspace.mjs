@@ -12,8 +12,10 @@
  *
  * Both parts run whatever the first did (`--no-bail` in each), so one run
  * reports every failing package, and the exit code is non-zero if either
- * part failed. The Linux leg runs it (`pnpm test:workspace`, under xvfb-run);
- * the Mac gate's `pnpm -r test` is unchanged.
+ * part failed. Every CI leg runs it (`pnpm test:workspace`; Linux's under
+ * xvfb-run, and Windows' since CI run 48601060336, where its timed tests ran
+ * out of time beside every other suite); the Mac gate's `pnpm -r test` is
+ * unchanged.
  *
  *   node scripts/test-workspace.mjs [--dry-run]
  */

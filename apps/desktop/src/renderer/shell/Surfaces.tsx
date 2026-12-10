@@ -641,8 +641,10 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
          * The four kinds, each ready or not, in words (CA-X03, AX-06): what a
          * person can connect to, not which adapters exist. "playwright, http,
          * ax, appium, process — enter a target above" was the old sentence.
+         * The heading names the list: Windows reads a <ul> as a listbox, and the
+         * uia suite refuses one with no name (CI run 48601060336, REQ-SURF-3).
          */
-        <ul className="sv-kind-list" id="surfaces-ready">
+        <ul className="sv-kind-list" id="surfaces-ready" aria-labelledby="surfaces-discovery-heading">
           {CONNECT_KINDS.map((one) => {
             const can = one.adapters.some((name) => ready.has(name));
             return (

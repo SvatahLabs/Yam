@@ -68,13 +68,14 @@ describe("the workspace's tests, the timed packages after the rest (W5-63)", () 
     expect(lines).toEqual(testSteps().map((args) => `pnpm ${args.join(" ")}`));
   });
 
-  it("is what the Linux leg's test step runs, under a virtual display; the other systems keep pnpm -r --no-bail test", () => {
+  it("is what every system's test step runs, Linux's under a virtual display", () => {
     const workflow = parse(readFileSync(fromRoot(".github", "workflows", "ci.yml"), "utf8")) as { jobs: Record<string, { steps: Array<{ name?: string; if?: string; run?: string }> }> };
     const steps = workflow.jobs["workspace"]!.steps;
     const linux = steps.find((one) => one.if === "runner.os == 'Linux'" && /\btest\b/.test(one.run ?? ""));
     const others = steps.find((one) => one.if === "runner.os != 'Linux'" && /\btest\b/.test(one.run ?? ""));
     expect(linux?.run?.trim()).toBe("xvfb-run --auto-servernum pnpm test:workspace");
-    expect(others?.run?.trim()).toBe("pnpm -r --no-bail test");
+    // Windows' too (CI run 48601060336): its timed tests ran out of time beside every other suite.
+    expect(others?.run?.trim()).toBe("pnpm test:workspace");
     const manifest = JSON.parse(readFileSync(fromRoot("package.json"), "utf8")) as { scripts: Record<string, string> };
     expect(manifest.scripts["test:workspace"]).toBe("node scripts/test-workspace.mjs");
     // The Mac gate's `pnpm -r test` is unchanged.
