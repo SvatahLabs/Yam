@@ -200,8 +200,10 @@ describe("an allowed act that did not run is said once, where Allowed was, and i
     expect(chipOf(ran, now).shorter).toEqual(["Allowed act did not run", "Did not run"]);
     const ended = applyAccessEvent(ran, row);
     expect(notRunSentence(ended, now), "the pause's end after it keeps it said").toBe(SAID);
-    expect(notRunSentence(ended, now + NOT_RUN_SHOWN_MS + 1)).toBeUndefined();
-    expect(chipOf(ended, now + NOT_RUN_SHOWN_MS + 1).words).not.toBe("The act you allowed did not run");
+    /* `heard` is stamped when the event is applied, after `now`: on a slow runner more than 1 ms after (CI run 48511961394). */
+    const after = Date.now() + NOT_RUN_SHOWN_MS + 1;
+    expect(notRunSentence(ended, after)).toBeUndefined();
+    expect(chipOf(ended, after).words).not.toBe("The act you allowed did not run");
     const again = applyAccessEvent(ended, { ...row, pausedUntil: iso(now + 3_000), allowed: { request: "r_2", by: "Claude Code (MCP)", agent: "a_claude" } });
     expect(notRunSentence(again, now), "a new allowed act replaces it").toBeUndefined();
   });

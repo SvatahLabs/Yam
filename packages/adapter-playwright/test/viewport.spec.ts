@@ -12,7 +12,8 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { frameSchema, inputResultSchema } from "@svatah/yam-schema";
-import { PAGE_KEY_NAMES, pageKeyOf } from "../src/viewport.js";
+import { PAGE_KEY_NAMES, pageKeyOf, ViewportInput } from "../src/viewport.js";
+import type { Page } from "playwright";
 import type { PlaywrightSurface } from "../src/index.js";
 import { expect, test } from "./fixtures.js";
 
@@ -68,6 +69,33 @@ function sentThrough(surface: PlaywrightSurface): () => string[] {
 }
 
 test.describe("a page's frame is its viewport (design §11.1)", () => {
+  /* Chromium has no frame yet just after a page opens, and says so (CI runs 48486988076 and 48511961394 on macOS). */
+  test("a screenshot is asked again when the page has drawn no frame yet, and other errors are not", async ({ page }) => {
+    await page.setContent("<body style='margin:0;background:#fff'>frame</body>");
+    let failures = 0;
+    const answer = (message: string, times: number): Page =>
+      new Proxy(page, {
+        get(target, name, receiver) {
+          if (name !== "screenshot") return Reflect.get(target, name, receiver) as unknown;
+          return async (...args: Parameters<Page["screenshot"]>) => {
+            if (failures < times) {
+              failures += 1;
+              throw new Error(`page.screenshot: Protocol error (Page.captureScreenshot): ${message}`);
+            }
+            return await target.screenshot(...args);
+          };
+        },
+      });
+    const frame = await new ViewportInput(() => answer("Unable to capture screenshot", 2)).screenshot(shot());
+    expect([failures, frame.origin]).toEqual([2, { x: 0, y: 0 }]);
+    failures = 0;
+    await expect(new ViewportInput(() => answer("Unable to capture screenshot", 3)).screenshot(shot())).rejects.toThrow("Unable to capture screenshot");
+    expect(failures).toBe(3);
+    failures = 0;
+    await expect(new ViewportInput(() => answer("Target closed", 1)).screenshot(shot())).rejects.toThrow("Target closed");
+    expect(failures).toBe(1);
+  });
+
   test("a screenshot answers a frame at the viewport's top-left, in CSS pixels, sized as the image is", async ({ openSurface }) => {
     const surface = await openSurface("own", "/oracle");
     const path = shot();

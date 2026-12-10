@@ -198,6 +198,26 @@ interface ViewportFrame {
 }
 
 /** The width and height a PNG says it has (its IHDR chunk). */
+/**
+ * Chromium answers "Unable to capture screenshot" when the page has drawn no
+ * frame yet, as just after it opens: it failed a page's first screenshot on
+ * macOS runners (CI runs 48486988076 and 48511961394). Nothing was captured
+ * and nothing was sent, so the capture is asked again, twice at most, after
+ * a pause for a frame. Any other error is the caller's.
+ */
+const NO_FRAME_TRIES = 3;
+const NO_FRAME_PAUSE_MS = 250;
+async function capturing<T>(capture: () => Promise<T>): Promise<T> {
+  for (let tried = 1; ; tried += 1) {
+    try {
+      return await capture();
+    } catch (error) {
+      if (tried >= NO_FRAME_TRIES || !String((error as Error | undefined)?.message ?? error).includes("Unable to capture screenshot")) throw error;
+      await new Promise((done) => setTimeout(done, NO_FRAME_PAUSE_MS));
+    }
+  }
+}
+
 function pngSize(png: Buffer): { width: number; height: number } {
   if (png.length < 24 || png.toString("latin1", 12, 16) !== "IHDR") throw new Error("The browser's screenshot is not a PNG.");
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
@@ -284,7 +304,7 @@ export class ViewportInput {
     const scale = scaleFor(width, height, request);
     let png: Buffer;
     if (scale === 1) {
-      png = await page.screenshot({ path, clip: { x, y, width, height }, scale: "css" });
+      png = await capturing(() => page.screenshot({ path, clip: { x, y, width, height }, scale: "css" }));
     } else if (page.context().browser()?.browserType().name() === "chromium") {
       png = await this.scaledChromium(page, path, { x, y, width, height }, scale);
     } else {
@@ -318,10 +338,12 @@ export class ViewportInput {
     const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
     const cdp = await page.context().newCDPSession(page);
     try {
-      const shot = (await cdp.send("Page.captureScreenshot", {
-        format: "png",
-        clip: { x: clip.x + scroll.x, y: clip.y + scroll.y, width: clip.width, height: clip.height, scale: 1 / scale },
-      })) as { data: string };
+      const shot = (await capturing(() =>
+        cdp.send("Page.captureScreenshot", {
+          format: "png",
+          clip: { x: clip.x + scroll.x, y: clip.y + scroll.y, width: clip.width, height: clip.height, scale: 1 / scale },
+        }),
+      )) as { data: string };
       const png = Buffer.from(shot.data, "base64");
       await writeFile(path, png);
       return png;

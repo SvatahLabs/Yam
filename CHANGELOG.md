@@ -83,6 +83,9 @@ run from the command line.
   account (`SystemDrive`, `COMPUTERNAME`, `USERNAME` and the like). The table's query also asked every process
   for its start time, and the System Idle Process has none, which made PowerShell exit 1; a process with no start
   time now gives an empty one. Each query's input is closed as it starts (`@svatah/yam-surface-control`).
+- **A page's first screenshot is taken even before it has drawn.** Chromium answers "Unable to capture screenshot"
+  when a page has drawn no frame yet, as just after it opens, and a screenshot then failed. It is now asked again,
+  twice at most, a quarter of a second apart; any other error is reported as it was (`@svatah/yam-adapter-playwright`).
 - **Linux: buttons are buttons on newer AT-SPI.** at-spi2-core as Ubuntu 26.04 ships it names the push-button role
   `button` (and `status bar`), which the role table did not know, so every button read as `generic` there and the
   healer could not tell a renamed button from a breadcrumb that still said its old name (`@svatah/yam-surface`).
