@@ -307,7 +307,13 @@ export async function runPowershell(
         "-EncodedCommand",
         encodePowershell(script, argument),
       ],
-      { stdio: ["ignore", "pipe", "pipe"] },
+      /*
+       * Hidden: started from a process with no console of its own (the broker
+       * is detached), Windows gave each question a console window of its own,
+       * and one drawn over the app took a click meant for it, "a window of
+       * process … is drawn at that point, not Yam" (CI run 48613775790).
+       */
+      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
     );
     let stdout = "";
     let stderr = "";

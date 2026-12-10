@@ -657,7 +657,8 @@ describe("the conformance corpus over stdio (SF-07, SF-08)", () => {
  * gives the server in `YAM_AGENT_KEY` names it, whatever its client is called.
  */
 describe("a paired agent over stdio (PA-16, CA-U07)", () => {
-  it("is the paired agent with the key in its environment, and its declared name without", async () => {
+  // The process adapter opens bash through a pty, which it has on POSIX only (no Windows terminal surface, pty.ts).
+  it.skipIf(process.platform === "win32")("is the paired agent with the key in its environment, and its declared name without", async () => {
     const state = String(process.env["YAM_BROKER_STATE_DIR"]);
     const { agent, credential } = pairAgent(state, { name: "the stdio reviewer", by: "server.test.ts" });
     const holderWith = async (key?: string): Promise<string> => {
@@ -800,7 +801,8 @@ describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13
    */
   const cli = cliOutsideAgent;
 
-  it("a session opened over MCP is one the command line lists, and control is arbitrated between them", async () => {
+  // bash through the process adapter's pty, and the person's terminal through python3's pty and /bin/sh: POSIX only.
+  it.skipIf(process.platform === "win32")("a session opened over MCP is one the command line lists, and control is arbitrated between them", async () => {
     const session = await connect(scaffold(), join(tmpdir(), `yam-mcp-shared-${process.pid}.jsonl`));
     let sid: string | undefined;
     try {

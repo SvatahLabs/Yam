@@ -87,6 +87,12 @@ run from the command line.
 - **A page's first screenshot is taken even before it has drawn.** Chromium answers "Unable to capture screenshot"
   when a page has drawn no frame yet, as just after it opens, and a screenshot then failed. It is now asked again,
   twice at most, a quarter of a second apart; any other error is reported as it was (`@svatah/yam-adapter-playwright`).
+- **Windows: a slow first answer no longer refuses an agent, and reading a window opens no console.** The process
+  table had 10 s while the console read asked beside it had 20 s; on a busy machine a cold PowerShell answered the
+  table late, and the broker refused an agent that was there. The table now has the same 20 s, which makes no
+  introduction longer (`@svatah/yam-surface-control`). The UI Automation bridge started PowerShell without hiding
+  its window, so from the broker each read opened a console window, and one drawn over the app took a click meant
+  for it (`@svatah/yam-adapter-uia`).
 - **Session's list of what you can connect to has a name.** Windows reads it as a list box, and it had no accessible
   name, so a screen reader announced an unnamed list and the desktop conformance suite failed it; its heading,
   "What you can connect to here", now names it (`@svatah/yam-desktop`).

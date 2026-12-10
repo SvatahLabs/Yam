@@ -222,6 +222,8 @@ describe("performing a command", () => {
     );
     expect(source).toContain('"-NoProfile"');
     expect(source).toContain('"-NonInteractive"');
+    // No console window of its own: one drawn over the app took its click (CI run 48613775790).
+    expect(source).toContain('{ stdio: ["ignore", "pipe", "pipe"], windowsHide: true }');
   });
 });
 

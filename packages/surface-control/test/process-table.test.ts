@@ -25,7 +25,7 @@ import {
   windowsOwns,
   type DarwinRaw,
 } from "../src/index.js";
-import { WINDOWS_OWN_MODULES, WINDOWS_QUERY, WINDOWS_RUNNING_QUERY } from "../src/process-table.js";
+import { WINDOWS_CONSOLE_MS, WINDOWS_OWN_MODULES, WINDOWS_QUERY, WINDOWS_RUNNING_QUERY, WINDOWS_TABLE_MS } from "../src/process-table.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const recorded = JSON.parse(readFileSync(join(HERE, "fixtures", "darwin-facts.json"), "utf8")) as {
@@ -334,6 +334,17 @@ describe("Windows: Win32_Process says who started whom (W1A-04)", () => {
     const imports = [...WINDOWS_OWN_MODULES.matchAll(/Import-Module \(([^)]*)\)/g)].map((one) => one[1]);
     expect(imports).toEqual(["$PSHOME + '\\Modules\\Microsoft.PowerShell.Utility'", "$PSHOME + '\\Modules\\CimCmdlets'"]);
     expect(WINDOWS_OWN_MODULES.match(/Import-Module/g)).toHaveLength(2);
+  });
+
+  /*
+   * CI run 48613775790: the table's 10 s ran out on a cold, busy runner while
+   * the console reader, asked beside it, answered at 14 s, and the broker
+   * refused an agent that was there. The two are asked together, so the table
+   * may take as long as the reader without making an introduction any longer.
+   */
+  it("gives the Windows table as long as the console reader asked beside it", () => {
+    expect(WINDOWS_TABLE_MS).toBe(WINDOWS_CONSOLE_MS);
+    expect(WINDOWS_CONSOLE_MS).toBe(20_000);
   });
 
   /*

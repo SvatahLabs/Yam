@@ -1019,11 +1019,22 @@ export const WINDOWS_QUERY =
   "@{n='Created';e={ if ($null -ne $_.CreationDate) { $_.CreationDate.ToFileTimeUtc().ToString() } else { '' } }} | " +
   "ConvertTo-Json -Compress; exit 0";
 
+/*
+ * How long the console reader may take, and the table as long: the two are
+ * asked together for an introduction, so the reader's limit already bounds it.
+ * The table had 10 s, and on a busy runner a cold PowerShell answered it later
+ * than that while the reader answered at 14 s; the table came back empty and
+ * the broker refused an agent that was there, "The process you named has gone"
+ * (CI run 48613775790). Asked again at once, the same question took 3.5 s.
+ */
+export const WINDOWS_CONSOLE_MS = 20_000;
+export const WINDOWS_TABLE_MS = WINDOWS_CONSOLE_MS;
+
 async function windowsProcesses(): Promise<WindowsRaw[]> {
   const out = await run(
     `${systemRoot()}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`,
     ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_QUERY],
-    10_000,
+    WINDOWS_TABLE_MS,
   );
   return out === undefined ? [] : parseWindowsProcesses(out);
 }
@@ -1060,7 +1071,7 @@ async function windowsConsoleOf(pid: number): Promise<WindowsConsole | undefined
   const out = await run(
     `${systemRoot()}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`,
     ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
-    20_000,
+    WINDOWS_CONSOLE_MS,
   );
   return out === undefined ? undefined : parseWindowsConsole(out.trim());
 }

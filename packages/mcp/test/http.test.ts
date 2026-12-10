@@ -586,7 +586,8 @@ describe("each HTTP MCP session is its own agent (computer-control design §3.5,
    * act through the other's hold. Each session now introduces itself to the
    * broker separately and gets a holder of its own.
    */
-  it("gives two sessions that call themselves the same two holders", async () => {
+  // The process adapter opens bash through a pty, which it has on POSIX only (no Windows terminal surface, pty.ts).
+  it.skipIf(process.platform === "win32")("gives two sessions that call themselves the same two holders", async () => {
     const twins = await startHttpMcp({ io, allowPrograms: ["bash"] });
     const open = async (): Promise<{ client: Client; holder: string }> => {
       const transport = new StreamableHTTPClientTransport(new URL(twins.url), {
@@ -649,7 +650,8 @@ describe("each HTTP MCP session presents its own pairing (PA-16, W1B-16, CA-U07)
    * that initializes it. Two sessions declaring one name are then the paired
    * agent and an unpaired client — told apart by the credential, not the name.
    */
-  it("gives the session that sent the paired agent's key that agent, and the other its declared name", async () => {
+  // The process adapter opens bash through a pty, which it has on POSIX only (no Windows terminal surface, pty.ts).
+  it.skipIf(process.platform === "win32")("gives the session that sent the paired agent's key that agent, and the other its declared name", async () => {
     const state = String(process.env["YAM_BROKER_STATE_DIR"]);
     const { agent, credential } = pairAgent(state, { name: "the reviewer", by: "http.test.ts" });
     const twins = await startHttpMcp({ io, allowPrograms: ["bash"] });
