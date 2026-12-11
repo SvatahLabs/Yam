@@ -97,7 +97,10 @@ describe("the workspace's tests, the timed packages after the rest (W5-63)", () 
   });
 
   it("says what it would run with --dry-run, and runs nothing", () => {
-    const dry = spawnSync(process.execPath, [SCRIPT, "--dry-run"], { cwd: fromRoot(), encoding: "utf8" });
+    // Without calm mode, which CI's Windows step sets for every test it runs, this one included (run 48837360112).
+    const env = { ...process.env };
+    delete env["YAM_TEST_CALM"];
+    const dry = spawnSync(process.execPath, [SCRIPT, "--dry-run"], { cwd: fromRoot(), encoding: "utf8", env });
     expect(dry.status, dry.stderr).toBe(0);
     const lines = dry.stdout.trim().split("\n");
     expect(lines).toEqual(testSteps().map((args) => `pnpm ${args.join(" ")}`));
