@@ -12,7 +12,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { NOT_THE_ROOT, runSteps, TIMED_PACKAGES, testSteps } from "../../../scripts/test-workspace.mjs";
+import { endsInVitest, NOT_THE_ROOT, RETRY_ARGS, runSteps, TIMED_PACKAGES, testSteps, workspacePackages } from "../../../scripts/test-workspace.mjs";
+import RetriedReporter from "../../../scripts/lib/retried-reporter.mjs";
 import { fromRoot } from "../src/repo.js";
 
 const SCRIPT = fromRoot("scripts", "test-workspace.mjs");
@@ -61,6 +62,40 @@ describe("the workspace's tests, the timed packages after the rest (W5-63)", () 
     expect(runSteps(testSteps(), exits([0, 0]))).toBe(0);
   });
 
+  it("in calm mode, runs every package once, one at a time, with retries only where the test ends in Vitest", () => {
+    const root = (JSON.parse(readFileSync(fromRoot("package.json"), "utf8")) as { name: string }).name;
+    const all = selected(["-r"]).filter((name) => name !== root);
+    const packages = workspacePackages();
+    const steps = testSteps({ calm: true, packages });
+    const picked = steps.map((args) => selected(args.slice(0, args.indexOf("test") + 1)));
+    expect(picked.flat().sort()).toEqual(all);
+    for (const args of steps) expect(args.slice(0, 3)).toEqual(["-r", "--no-bail", "--workspace-concurrency=1"]);
+    steps.forEach((args, index) => {
+      const retried = args.includes("--retry=2");
+      if (retried) expect(args.slice(args.indexOf("test") + 1)).toEqual(RETRY_ARGS);
+      // Arguments after `--` reach only a script whose last command is Vitest.
+      for (const name of picked[index]!) {
+        const test = packages.find((one) => one.name === name)?.test;
+        if (retried) expect(endsInVitest(test), name).toBe(true);
+      }
+    });
+    // The timed packages still come last.
+    expect(picked.slice(-2).flat().sort()).toEqual([...TIMED_PACKAGES].sort());
+  }, 60_000);
+
+  it("names each test that passed only on a retry, and no other", () => {
+    const said: string[] = [];
+    const log = console.log;
+    console.log = (line: string) => said.push(line);
+    try {
+      const test = (name: string, retryCount: number, state: string) => ({ type: "test", name, file: { name: "test/a.test.ts" }, result: { retryCount, state } });
+      new RetriedReporter().onFinished([{ tasks: [{ type: "suite", name: "a part", tasks: [test("flaky", 1, "pass"), test("steady", 0, "pass"), test("broken", 2, "fail")] }] }] as never);
+    } finally {
+      console.log = log;
+    }
+    expect(said).toEqual(["::warning title=Passed after a retry::test/a.test.ts > a part > flaky passed on try 2"]);
+  });
+
   it("says what it would run with --dry-run, and runs nothing", () => {
     const dry = spawnSync(process.execPath, [SCRIPT, "--dry-run"], { cwd: fromRoot(), encoding: "utf8" });
     expect(dry.status, dry.stderr).toBe(0);
@@ -76,6 +111,8 @@ describe("the workspace's tests, the timed packages after the rest (W5-63)", () 
     expect(linux?.run?.trim()).toBe("xvfb-run --auto-servernum pnpm test:workspace");
     // Windows' too (CI run 48601060336): its timed tests ran out of time beside every other suite.
     expect(others?.run?.trim()).toBe("pnpm test:workspace");
+    // Calm mode on Windows only (runs 48717517199, 48771789770).
+    expect((others as { env?: Record<string, string> } | undefined)?.env?.["YAM_TEST_CALM"]).toBe("${{ runner.os == 'Windows' && '1' || '' }}");
     const manifest = JSON.parse(readFileSync(fromRoot("package.json"), "utf8")) as { scripts: Record<string, string> };
     expect(manifest.scripts["test:workspace"]).toBe("node scripts/test-workspace.mjs");
     // The Mac gate's `pnpm -r test` is unchanged.

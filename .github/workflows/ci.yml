@@ -73,8 +73,14 @@ jobs:
       # (W5-63): on the 4-CPU Windows runner, with every suite at once, mcp's and
       # apps/desktop's timed tests ran out of time while apps/desktop's suite took
       # 30 min beside them (CI run 48601060336).
+      # Calm mode on Windows only (runs 48717517199, 48771789770): each run of main
+      # made a different timed test miss its deadline there, so every package runs
+      # one at a time and Vitest retries a failed test up to twice, naming each test
+      # that passed only on a retry as a warning on the run.
       - name: Test
         if: runner.os != 'Linux'
+        env:
+          YAM_TEST_CALM: ${{ runner.os == 'Windows' && '1' || '' }}
         run: pnpm test:workspace
 
       # The recorder's human gateway (REQ-REC-12) opens a headed browser for a

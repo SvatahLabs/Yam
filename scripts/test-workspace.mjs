@@ -17,10 +17,58 @@
  * out of time beside every other suite); the Mac gate's `pnpm -r test` is
  * unchanged.
  *
+ * Calm mode (`YAM_TEST_CALM=1`, set by CI on the Windows runner only): every
+ * package runs one at a time, and Vitest retries a failed test up to twice,
+ * naming each test that passed only on a retry (`scripts/lib/retried-reporter.mjs`).
+ * On that 4-CPU runner each run of main made a different timed test miss its
+ * deadline (runs 48717517199 and 48771789770), though each passed on the others.
+ * The retry arguments go only to packages whose `test` ends in `vitest run`;
+ * apps/desktop's ends in Playwright, so its Vitest config reads them from
+ * `YAM_TEST_RETRY` and `YAM_TEST_RETRY_REPORTER` instead.
+ *
  *   node scripts/test-workspace.mjs [--dry-run]
  */
-import { pathToFileURL } from "node:url";
+import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnPnpmSync } from "./lib/pnpm.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** How many times calm mode retries a failed test. */
+export const RETRIES = 2;
+
+/** The reporter that names a retried test, from a package's own folder (every package is two folders down). */
+export const RETRY_REPORTER = "../../scripts/lib/retried-reporter.mjs";
+
+/** What calm mode adds after `--` for a package whose `test` ends in `vitest run`. */
+export const RETRY_ARGS = ["--", `--retry=${RETRIES}`, "--reporter=default", `--reporter=${RETRY_REPORTER}`];
+
+/** What calm mode sets for every package, for configs that read it (apps/desktop's). */
+export const RETRY_ENV = { YAM_TEST_RETRY: String(RETRIES), YAM_TEST_RETRY_REPORTER: RETRY_REPORTER };
+
+/** Whether a `test` script's last command is Vitest, so arguments after `--` reach it. */
+export function endsInVitest(script) {
+  return (script ?? "").split("&&").pop().trim().startsWith("vitest run");
+}
+
+/** The workspace's packages (not its root), by name, with their `test` scripts. */
+export function workspacePackages(root = ROOT) {
+  const found = [];
+  const add = (folder) => {
+    const manifest = join(folder, "package.json");
+    if (!existsSync(manifest)) return;
+    const parsed = JSON.parse(readFileSync(manifest, "utf8"));
+    found.push({ name: parsed.name, test: parsed.scripts?.test });
+  };
+  for (const parent of ["packages", "apps", "tools", "examples"]) {
+    const dir = join(root, parent);
+    if (!existsSync(dir)) continue;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) if (entry.isDirectory()) add(join(dir, entry.name));
+  }
+  add(join(root, "evals", "fixtures"));
+  return found;
+}
 
 /** The packages whose tests time what they start, run after the rest and one at a time. */
 export const TIMED_PACKAGES = ["@svatah/yam-mcp", "@svatah/yam-desktop", "@svatah/yam-repo-checks"];
@@ -32,12 +80,31 @@ export const TIMED_PACKAGES = ["@svatah/yam-mcp", "@svatah/yam-desktop", "@svata
  */
 export const NOT_THE_ROOT = "!{.}";
 
-/** pnpm's arguments for each part, in order. */
-export function testSteps() {
+/** pnpm's arguments for each part, in order; in calm mode, one package at a time with retries. */
+export function testSteps({ calm = false, packages = calm ? workspacePackages() : [] } = {}) {
+  if (calm) return calmSteps(packages);
   return [
     ["-r", "--no-bail", ...TIMED_PACKAGES.flatMap((name) => ["--filter", `!${name}`]), "--filter", NOT_THE_ROOT, "test"],
     ["-r", "--no-bail", "--workspace-concurrency=1", ...TIMED_PACKAGES.flatMap((name) => ["--filter", name]), "test"],
   ];
+}
+
+function calmSteps(packages) {
+  const timed = new Set(TIMED_PACKAGES);
+  const plain = packages.filter((one) => one.test !== undefined && !endsInVitest(one.test)).map((one) => one.name);
+  const notThese = (names) => names.flatMap((name) => ["--filter", `!${name}`]);
+  const these = (names) => names.flatMap((name) => ["--filter", name]);
+  const one = ["-r", "--no-bail", "--workspace-concurrency=1"];
+  const steps = [
+    [...one, ...notThese([...new Set([...TIMED_PACKAGES, ...plain])]), "--filter", NOT_THE_ROOT, "test", ...RETRY_ARGS],
+  ];
+  const plainRest = plain.filter((name) => !timed.has(name));
+  if (plainRest.length > 0) steps.push([...one, ...these(plainRest), "test"]);
+  const timedVitest = TIMED_PACKAGES.filter((name) => !plain.includes(name));
+  const timedPlain = TIMED_PACKAGES.filter((name) => plain.includes(name));
+  if (timedVitest.length > 0) steps.push([...one, ...these(timedVitest), "test", ...RETRY_ARGS]);
+  if (timedPlain.length > 0) steps.push([...one, ...these(timedPlain), "test"]);
+  return steps;
 }
 
 /** Runs every part, the next though one failed, and answers 1 if any did. */
@@ -48,14 +115,15 @@ export function runSteps(steps, run) {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const steps = testSteps();
+  const calm = process.env["YAM_TEST_CALM"] === "1";
+  const steps = testSteps({ calm });
   if (process.argv.includes("--dry-run")) {
     for (const args of steps) console.log(`pnpm ${args.join(" ")}`);
     process.exit(0);
   }
   process.exit(runSteps(steps, (args) => {
     console.log(`\n> pnpm ${args.join(" ")}\n`);
-    const ran = spawnPnpmSync(args, { stdio: "inherit" });
+    const ran = spawnPnpmSync(args, { stdio: "inherit", ...(calm ? { env: { ...process.env, ...RETRY_ENV } } : {}) });
     return ran.status ?? 1;
   }));
 }

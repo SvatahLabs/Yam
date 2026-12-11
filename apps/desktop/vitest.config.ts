@@ -26,5 +26,16 @@ export default defineConfig({
      * 10000ms" (CI run 48336109862). A hook gets the time a test gets.
      */
     hookTimeout: 120_000,
+    /*
+     * CI's calm mode on the Windows runner (scripts/test-workspace.mjs): this
+     * package's `test` ends in Playwright, so the retry count and the reporter
+     * that names a retried test arrive here, not as Vitest's arguments.
+     */
+    ...(process.env["YAM_TEST_RETRY"] === undefined
+      ? {}
+      : {
+          retry: Number(process.env["YAM_TEST_RETRY"]),
+          reporters: ["default", ...(process.env["YAM_TEST_RETRY_REPORTER"] === undefined ? [] : [process.env["YAM_TEST_RETRY_REPORTER"]])],
+        }),
   },
 });
