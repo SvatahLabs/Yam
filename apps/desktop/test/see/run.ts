@@ -43,7 +43,18 @@ export async function open(page: Page, host: SeeHost, state: SeeState, theme: st
     ...(state.unanswered === undefined ? {} : { unanswered: state.unanswered }),
     ...(state.noMark === undefined ? {} : { noMark: state.noMark }),
   });
-  await page.goto(`${host.origin}/?state=${encodeURIComponent(key)}${state.small === true ? "&small=1" : ""}#${hash.toString()}`);
+  const address = `${host.origin}/?state=${encodeURIComponent(key)}${state.small === true ? "&small=1" : ""}#${hash.toString()}`;
+  // Windows can run out of socket buffers for a moment on a busy runner (ERR_NO_BUFFER_SPACE, CI run
+  // 48717517199): that is the machine, not the page, so it is asked again, a few times, before failing.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await page.goto(address);
+      break;
+    } catch (error) {
+      if (attempt >= 4 || !String(error).includes("ERR_NO_BUFFER_SPACE")) throw error;
+      await new Promise<void>((done) => setTimeout(done, 1_000 * attempt));
+    }
+  }
   if (state.small === true) {
     await page.locator("#small-window").waitFor({ timeout: 30_000 });
   } else if (state.failedToOpen === undefined) {

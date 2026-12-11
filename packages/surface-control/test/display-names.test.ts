@@ -501,7 +501,9 @@ describe("one screen is one hold, under any of its names (W5-178; design §10.1,
         const listed = (await callBroker(person, "sessions", {})) as { result?: { sessions: Array<{ sessionId: string; targetId?: string }> } };
         const target = (id?: string) => listed.result?.sessions.find((one) => one.sessionId === id)?.targetId;
         expect([target(mine.sessionId), target(same.sessionId), target(other.sessionId)]).toEqual(["display::0", "display::0", "display::99"]);
-        slowInput = 400;
+        // Long enough that :99's whole call lands inside :0's batch on a busy runner: at 400 ms, CI's macOS
+        // runner finished :0 first (run 48717517199), and the order below is what shows the two run apart.
+        slowInput = 3_000;
         const first = callBroker(a, "input", { session: mine.sessionId, events: click(1) }) as Promise<Answer>;
         await pause(100);
         const inside = (await callBroker(b, "input", { session: same.sessionId, events: click(2) })) as Answer;
