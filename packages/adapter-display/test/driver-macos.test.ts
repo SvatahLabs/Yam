@@ -244,9 +244,11 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
     expect(answer.checks![0]).toMatchObject({ name: "helper", ok: false });
   });
 
+  // These helpers go silent on purpose; the watchdog is 2 s, not 300 ms, because a busy CI runner took over 300 ms
+  // just to start the fake helper (run 48717517199, attempt 2), which ended it before it had done anything.
   it("lets go of a silent helper's key in the process it went down in (design §8)", async () => {
     const helper = fake();
-    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-press", stateDir: helper.state, watchdogMs: 300 });
+    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-press", stateDir: helper.state, watchdogMs: 2_000 });
     try {
       await driver.start();
       const outcomes = await driver.run({ events: [{ type: "keyDown", keysym: "Shift_L" }, { type: "wait", durationMs: 10_000 }], guard: { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } });
@@ -269,7 +271,7 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
    */
   it("tells the next helper which buttons a replacement let go of for the helper before it, once (W4-115)", async () => {
     const helper = fake();
-    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-button", stateDir: helper.state, watchdogMs: 300 });
+    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-button", stateDir: helper.state, watchdogMs: 2_000 });
     try {
       await driver.start();
       const outcomes = await driver.run({ events: [{ type: "down", button: "left" }, { type: "wait", durationMs: 10_000 }], guard: { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } });
@@ -293,11 +295,11 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
    */
   it("says what became of what a helper held when it goes silent at a look after the batch (W4-105)", async () => {
     const helper = fake();
-    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-hold", stateDir: helper.state, watchdogMs: 300 });
+    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-hold", stateDir: helper.state, watchdogMs: 2_000 });
     try {
       await driver.start();
       await driver.run({ events: [{ type: "keyDown", keysym: "Shift_L" }], guard: { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } });
-      await expect(driver.monitors()).rejects.toThrow(/said nothing for 300 ms and was ended\. What it held was let go of\.$/);
+      await expect(driver.monitors()).rejects.toThrow(/said nothing for 2000 ms and was ended\. What it held was let go of\.$/);
       expect(helper.log().find((one) => one["releaseOnly"] !== undefined)).toBeDefined();
     } finally {
       await driver.close();
