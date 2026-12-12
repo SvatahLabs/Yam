@@ -53,7 +53,8 @@ story: every interactive control on the Flows screen is named and id'd
 
 story: the Data screen names every secret and shows none of them
   Click the Data rail item
-  The Save data button should be visible
+  # Not Save data, which W5-194 took off Data's bar (01-app-screens says why).
+  The run data table should be visible
   The run data table should contain "YAM_SAMPLE_PASSWORD"
   No text on this screen should contain {data.injected.password}
 

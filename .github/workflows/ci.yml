@@ -517,6 +517,14 @@ jobs:
       - name: Package the app
         run: pnpm --filter @svatah/yam-desktop package
 
+      # The same host the `yam-on-yam` job gives the suite, which `eval self`
+      # runs again as one of its sources: the browser the packaged app launches.
+      - name: The packaged app's browser
+        shell: bash
+        run: |
+          yam=$(ls -d apps/desktop/out/Yam-darwin-*/Yam.app/Contents/Resources/yam | head -1)
+          "$yam/node" "$yam/dist/bin.js" surface install-browser --browser chromium
+
       - name: What this host can be asked
         run: node packages/cli/dist/bin.js surface doctor || true
 
@@ -534,12 +542,19 @@ jobs:
       # pass either — "100 percent agreement over 0 checks" is a gate that
       # compared nothing, which is what a runner that can reach neither side
       # would print — so that fails the leg too, saying so.
+      #
+      # `YAM_ON_YAM_RUNNER_GRANTS=1` for the Yam-on-Yam source, as the
+      # `yam-on-yam` job sets it: since CA-F04 the suite reaches Yam itself only
+      # once a person names Yam for it, and on a runner its setup stands in for
+      # the person. Without it every nightly since 2026-12-10 reported six
+      # disagreements whose Yam side was a PERMISSION_REQUIRED refusal at the
+      # suite's first step (runs 48608205142, 48854130186).
       - name: Self parity
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/self-parity"
           set +e
-          node packages/cli/dist/bin.js eval self \
+          YAM_ON_YAM_RUNNER_GRANTS=1 node packages/cli/dist/bin.js eval self \
             --report "$RUNNER_TEMP/self-parity/self-parity.md" \
             | tee "$RUNNER_TEMP/self-parity/summary.txt"
           code=${PIPESTATUS[0]}
