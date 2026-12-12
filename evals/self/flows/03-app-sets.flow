@@ -61,7 +61,10 @@ story: the Data screen names every secret and shows none of them
 story: the Settings screen shows the project and never a credential
   Click the Settings rail item
   The project settings table should contain "yam-fixtures"
-  The run settings table should contain "playwright"
+  # The way it connects, in words (CA-X06): "Browser", never the adapter's name.
+  # This said "playwright" until the dispatched run 49008878155 reached it.
+  The run settings table should contain "Connect using"
+  The run settings table should contain "Browser"
   The diagnostics panel should be visible
   No text on this screen should contain {data.injected.modelKey}
 
