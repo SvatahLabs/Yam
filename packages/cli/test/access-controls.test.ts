@@ -16,7 +16,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +24,7 @@ import { NAME_NOT_ALLOWED, RUNS_CODE_NOT_ALLOWED } from "@svatah/yam-contract";
 import { discoverBroker, readPolicy } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
+import { endBroker, removeTree } from "./fixtures/end-broker.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -51,16 +52,10 @@ beforeAll(async () => {
 afterAll(() => {
   if (!posix) return;
   const broker = discoverBroker(state);
-  if (broker !== undefined) {
-    try {
-      process.kill(broker.pid, "SIGTERM");
-    } catch {
-      // Gone already.
-    }
-  }
+  endBroker(broker?.pid);
   if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
   else process.env["YAM_BROKER_STATE_DIR"] = before;
-  rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 /** The command line as the person types it, in a terminal of its own; standard error to a file, so the terminal carries standard output alone. */

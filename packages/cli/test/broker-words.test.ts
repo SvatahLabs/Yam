@@ -12,13 +12,14 @@
  * Run against a broker and a registry of this file's own.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverBroker } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
+import { endBroker, removeTree } from "./fixtures/end-broker.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = join(HERE, "..", "src", "commands", "surface-control.ts");
@@ -40,16 +41,10 @@ beforeAll(async () => {
 afterAll(() => {
   if (!posix) return;
   const broker = discoverBroker(join(root, "state"));
-  if (broker !== undefined) {
-    try {
-      process.kill(broker.pid, "SIGTERM");
-    } catch {
-      // Gone already.
-    }
-  }
+  endBroker(broker?.pid);
   if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
   else process.env["YAM_BROKER_STATE_DIR"] = before;
-  rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 /**

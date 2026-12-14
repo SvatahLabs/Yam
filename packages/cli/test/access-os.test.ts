@@ -14,7 +14,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,7 @@ import { connectToBroker } from "../src/commands/surface-control.js";
 import { accessOsRows, type AccessOsRow, type SurfaceCheck } from "../src/commands/surface-doctor.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
 import { steadyComparison } from "./fixtures/steady-rows.js";
+import { endBroker, removeTree } from "./fixtures/end-broker.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -49,16 +50,10 @@ beforeAll(async () => {
 afterAll(() => {
   if (!posix) return;
   const broker = discoverBroker(join(root, "state"));
-  if (broker !== undefined) {
-    try {
-      process.kill(broker.pid, "SIGTERM");
-    } catch {
-      // Gone already.
-    }
-  }
+  endBroker(broker?.pid);
   if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
   else process.env["YAM_BROKER_STATE_DIR"] = before;
-  rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 /** The command line as a person: in a terminal of its own, standard error kept apart. */

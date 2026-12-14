@@ -17,13 +17,14 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverBroker, helloBroker, writePolicy } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
+import { endBroker, removeTree } from "./fixtures/end-broker.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "bin.js");
 const io = { out: () => undefined, err: () => undefined };
@@ -47,16 +48,10 @@ beforeAll(async () => {
 
 afterAll(() => {
   const broker = discoverBroker(state);
-  if (broker !== undefined) {
-    try {
-      process.kill(broker.pid, "SIGTERM");
-    } catch {
-      // Gone already.
-    }
-  }
+  endBroker(broker?.pid);
   if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
   else process.env["YAM_BROKER_STATE_DIR"] = before;
-  rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 /** Every operation entry the audit holds, as written. */
