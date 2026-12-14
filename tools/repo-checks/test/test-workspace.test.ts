@@ -97,7 +97,7 @@ describe("the workspace's tests, the timed packages after the rest (W5-63)", () 
   });
 
   it("says what it would run with --dry-run, and runs nothing", () => {
-    // Without calm mode, which CI's Windows step sets for every test it runs, this one included (run 48837360112).
+    // Without calm mode, which CI's Windows and macOS step sets for every test it runs, this one included (run 48837360112).
     const env = { ...process.env };
     delete env["YAM_TEST_CALM"];
     const dry = spawnSync(process.execPath, [SCRIPT, "--dry-run"], { cwd: fromRoot(), encoding: "utf8", env });
@@ -114,8 +114,8 @@ describe("the workspace's tests, the timed packages after the rest (W5-63)", () 
     expect(linux?.run?.trim()).toBe("xvfb-run --auto-servernum pnpm test:workspace");
     // Windows' too (CI run 48601060336): its timed tests ran out of time beside every other suite.
     expect(others?.run?.trim()).toBe("pnpm test:workspace");
-    // Calm mode on Windows only (runs 48717517199, 48771789770).
-    expect((others as { env?: Record<string, string> } | undefined)?.env?.["YAM_TEST_CALM"]).toBe("${{ runner.os == 'Windows' && '1' || '' }}");
+    // Calm mode on Windows (runs 48717517199, 48771789770) and macOS (2026-12-14: 4 of 9 runs, a different timed test each).
+    expect((others as { env?: Record<string, string> } | undefined)?.env?.["YAM_TEST_CALM"]).toBe("1");
     const manifest = JSON.parse(readFileSync(fromRoot("package.json"), "utf8")) as { scripts: Record<string, string> };
     expect(manifest.scripts["test:workspace"]).toBe("node scripts/test-workspace.mjs");
     // The Mac gate's `pnpm -r test` is unchanged.

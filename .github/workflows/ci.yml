@@ -99,14 +99,17 @@ jobs:
       # (W5-63): on the 4-CPU Windows runner, with every suite at once, mcp's and
       # apps/desktop's timed tests ran out of time while apps/desktop's suite took
       # 30 min beside them (CI run 48601060336).
-      # Calm mode on Windows only (runs 48717517199, 48771789770): each run of main
-      # made a different timed test miss its deadline there, so every package runs
-      # one at a time and Vitest retries a failed test up to twice, naming each test
-      # that passed only on a retry as a warning on the run.
+      # Calm mode on Windows and macOS: each run made a different timed test miss
+      # its deadline there, so every package runs one at a time and Vitest retries
+      # a failed test up to twice, naming each test that passed only on a retry as
+      # a warning on the run. Windows since runs 48717517199 and 48771789770.
+      # macOS since 2026-12-14: the 3-CPU runner failed 4 of 9 runs, each on a
+      # different timed test (broker-frozen-said, clipboard-window, driver-macos,
+      # tui-pty in runs 49285602520, 49210340595, 48717517199, 48305670342).
       - name: Test
         if: runner.os != 'Linux'
         env:
-          YAM_TEST_CALM: ${{ runner.os == 'Windows' && '1' || '' }}
+          YAM_TEST_CALM: "1"
         run: pnpm test:workspace
 
       # The recorder's human gateway (REQ-REC-12) opens a headed browser for a
@@ -510,16 +513,40 @@ jobs:
       - name: The self flows, through the accessibility tree
         if: steps.touches.outputs.self == 'true'
         shell: bash
+        # One `yam run` per file. A run ends at its first failed story, so one run
+        # of the whole project hid every story after it; each file on its own
+        # reports its first failure, all in one job.
+        #
+        # Not `04-app-palette.flow`. It has never passed in CI: the first run of
+        # this step (49285602520) failed it at its second story, and five of its
+        # seven stories predate the screens they ask for. "Record review" became
+        # Session in Draft 2.27. The Run and audit stories need a run on the
+        # screen, and the Record toolbar needs a Bind targets session; this
+        # suite starts neither. W2U-18 rewrote the Heal sentence. Bringing it back
+        # is its own change, made against the app's runs. The nightly self-parity
+        # job still runs it.
+        env:
+          SELF_FLOWS: >-
+            flows/01-app-screens.flow
+            flows/02-app-screen.flow
+            flows/03-app-sets.flow
+            flows/99-app-lifecycle.flow
         run: |
           node scripts/seed-app-recents.mjs --my-profile
-          set +e
-          YAM_TRUST_PROJECT=1 node packages/cli/dist/bin.js run evals/self --host none
-          code=$?
-          set -e
-          if [ "$code" != "0" ]; then
-            echo "::error::A self flow failed (exit $code): the app no longer shows what evals/self/flows asks for, or the flow is stale. The run is in the uploaded artifact."
-          fi
-          exit "$code"
+          failed=""
+          for flow in $SELF_FLOWS; do
+            echo "::group::$flow"
+            set +e
+            YAM_TRUST_PROJECT=1 node packages/cli/dist/bin.js run evals/self --host none --flow "$flow"
+            code=$?
+            set -e
+            echo "::endgroup::"
+            if [ "$code" != "0" ]; then
+              echo "::error::$flow failed (exit $code): the app no longer shows what it asks for, or the flow is stale. The run is in the uploaded artifact."
+              failed="$failed $flow"
+            fi
+          done
+          [ -z "$failed" ] || exit 1
 
       - uses: actions/upload-artifact@v4
         if: always()

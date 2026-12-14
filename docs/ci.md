@@ -32,8 +32,11 @@ only CI. Three workflows:
   device lost its browser ("not connected to DevTools", or no device), never when
   a check failed.
 - Both name what passed only on a retry, as a warning on the run.
-- The Windows test step retries a failed Vitest test up to twice and names it
-  the same way.
+- One exception retries an assertion. The Windows and macOS test steps run in
+  calm mode: one package at a time, with a failed Vitest test retried up to
+  twice and named the same way. On those 3- and 4-CPU runners, each run made a
+  different timed test miss its deadline. A test named in that warning has a
+  deadline that depends on the runner's load, and is a defect to fix.
 
 ## 1. What runs on GitHub's hosted runners, today
 
@@ -46,7 +49,7 @@ only CI. Three workflows:
 | `app-installers` | ubuntu, macOS, Windows | the app packages on all three and the packaged app opens a project |
 | `desktop-conformance` (windows, uia) | Windows | the Windows UI Automation gate |
 | `desktop-conformance` (macos, ax) | macOS | the macOS Accessibility gate |
-| `yam-on-yam` | macOS | Yam drives the packaged Yam through the command line and MCP. Its command-line pass over the accessibility tree is a script, which may drive Yam only after a person names Yam for scripts on the broker the suite uses — it runs on a broker of its own, never the person's (`export YAM_BROKER_STATE_DIR=…`, then `yam access grant app.drive Yam --agent unattributed --until 30m` and the suite, both with it); without that it is reported `blocked`, as it is in CI, where nobody can. On a change to the renderer, `packages/screens` or `evals/self`, it also runs the self flows (`yam run evals/self`), the Yam side of `self-parity`, so a UI change cannot leave them stale until the nightly |
+| `yam-on-yam` | macOS | Yam drives the packaged Yam through the command line and MCP. Its command-line pass over the accessibility tree is a script, which may drive Yam only after a person names Yam for scripts on the broker the suite uses — it runs on a broker of its own, never the person's (`export YAM_BROKER_STATE_DIR=…`, then `yam access grant app.drive Yam --agent unattributed --until 30m` and the suite, both with it); without that it is reported `blocked`, as it is in CI, where nobody can. On a change to the renderer, `packages/screens` or `evals/self`, it also runs the self flows (`yam run evals/self --flow …`, one file at a time), the Yam side of `self-parity`, so a UI change cannot leave them stale until the nightly. `04-app-palette.flow` is left out: it has never passed in CI, and it is stale since Draft 2.27 |
 | `registry-mcp` (`monitors.yml`) | ubuntu, **nightly**, on dispatch, and after a publish in `release.yml` | the published `@svatah/yam-mcp` from npm, in an empty directory: the README's browser install, `surface doctor`, and one page connected and read over the protocol |
 | `runner-images` (`monitors.yml`) | each `*-latest`, **nightly** | that each `*-latest` label is still the OS the workflows pin, read from the OS itself |
 | `self-parity` | macOS, **nightly** and on dispatch | Yam verifies Yam: every check in `evals/self/checks.yaml` run through Yam and through an external oracle, passing only at 100 percent agreement. Green since 2026-09-21; nightly while it costs 26 minutes a run |

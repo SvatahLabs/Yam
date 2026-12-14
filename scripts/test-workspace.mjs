@@ -17,11 +17,12 @@
  * out of time beside every other suite); the Mac gate's `pnpm -r test` is
  * unchanged.
  *
- * Calm mode (`YAM_TEST_CALM=1`, set by CI on the Windows runner only): every
+ * Calm mode (`YAM_TEST_CALM=1`, set by CI on the Windows and macOS runners): every
  * package runs one at a time, and Vitest retries a failed test up to twice,
  * naming each test that passed only on a retry (`scripts/lib/retried-reporter.mjs`).
  * On that 4-CPU runner each run of main made a different timed test miss its
- * deadline (runs 48717517199 and 48771789770), though each passed on the others.
+ * deadline (runs 48717517199 and 48771789770), though each passed on the others;
+ * the 3-CPU macOS runner did the same in 4 of 9 runs to 2026-12-14.
  * The retry arguments go only to packages whose `test` ends in `vitest run`;
  * apps/desktop's ends in Playwright, so its Vitest config reads them from
  * `YAM_TEST_RETRY` and `YAM_TEST_RETRY_REPORTER` instead.

@@ -11,7 +11,7 @@
  * Refs: REQ-NFR-7, T0.2, T3.4, T3.6, T4.2, T6.1, T6.2, T6.4, T7.2, T9.3, T11.5, T12.1, T13.2, T23.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { fromRoot } from "../src/repo.js";
 
@@ -22,6 +22,7 @@ interface GithubStep {
   run?: string;
   uses?: string;
   with?: Record<string, string | number | boolean>;
+  env?: Record<string, string>;
 }
 interface GithubJob {
   "runs-on"?: string | string[];
@@ -535,9 +536,20 @@ describe("the two jobs that drive the packaged Yam stay in step", () => {
     for (const path of ["apps/desktop/src/", "packages/screens/", "evals/self/"]) expect(touches?.run).toContain(path);
     const flows = step("yam-on-yam", "The self flows, through the accessibility tree");
     expect(flows?.if).toBe("steps.touches.outputs.self == 'true'");
-    expect(flows?.run).toContain("node packages/cli/dist/bin.js run evals/self");
+    expect(flows?.run).toContain('node packages/cli/dist/bin.js run evals/self --host none --flow "$flow"');
     expect(flows?.run).toContain("node scripts/seed-app-recents.mjs --my-profile");
-    expect(flows?.run).toContain('exit "$code"');
+    expect(flows?.run).toContain('[ -z "$failed" ] || exit 1');
     expect(flows?.run).not.toContain("exit 0");
+  });
+
+  it("runs every self flow file but the one it says it leaves out", () => {
+    const flows = github.jobs["yam-on-yam"]!.steps.find((one) => one.name === "The self flows, through the accessibility tree");
+    const listed = (flows?.env?.["SELF_FLOWS"] ?? "").split(/\s+/).filter((one) => one !== "");
+    const onDisk = readdirSync(new URL("../../../evals/self/flows/", import.meta.url))
+      .filter((one) => one.endsWith(".flow"))
+      .map((one) => `flows/${one}`);
+    for (const one of listed) expect(onDisk, `${one} is not a self flow`).toContain(one);
+    // Left out on 2026-12-14 (run 49285602520): stale since Draft 2.27, and it needs a run and a Bind targets session.
+    expect(onDisk.filter((one) => !listed.includes(one))).toEqual(["flows/04-app-palette.flow"]);
   });
 });
