@@ -44,7 +44,7 @@ permissions:
 jobs:
   eval-reports:
     name: Build and attach eval reports
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
@@ -96,7 +96,7 @@ jobs:
   # no credential, because module (a) needs none.
   tarballs:
     name: pack and run the quick start from the tarballs (node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
@@ -179,15 +179,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-26.04
             arch: x64
           - os: ubuntu-24.04-arm
             arch: arm64
-          - os: macos-latest
+          - os: macos-26
             arch: arm64
           - os: macos-15-intel
             arch: x64
-          - os: windows-latest
+          - os: windows-2025-vs2026
             arch: x64
     steps:
       - uses: actions/checkout@v4
@@ -360,7 +360,7 @@ jobs:
   release-assets:
     name: release assets and SHA256SUMS
     needs: [app-installers, eval-reports, tarballs]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
@@ -457,7 +457,7 @@ jobs:
   publish:
     name: publish to npm (dry run unless asked)
     needs: [tarballs, eval-reports, app-installers, release-assets]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     environment: release
     # Trusted publishing (T13.1): the job's OIDC token is the publish identity,
     # so once it is set up no long-lived token has to exist. It cannot be set up
@@ -520,6 +520,17 @@ jobs:
       # and says so, so the step is safe on every dispatch.
       - name: The quick start, from the registry
         run: pnpm quick-start:registry
+
+      # The MCP server as the README's first command starts it: `npx` of the
+      # version just published, in an empty directory, with the browser
+      # install, `surface doctor` and one page connected and read over the
+      # protocol. The same script `monitors.yml` runs every night against
+      # `latest`. It ran only there until 2026-12-13, so 0.2.14's doctor exiting
+      # 1 on a host with no display was found the next night, by a red `main`,
+      # instead of here.
+      - name: The MCP server, from the registry
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: node scripts/registry-mcp-smoke.mjs --with-deps --version "$(node -p "require('./packages/cli/package.json').version")"
 
       # The installers, the reports and the tarballs are attached to the draft
       # release by `release-assets` alone (0.2.11), and this job waits for it.

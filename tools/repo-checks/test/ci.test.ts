@@ -17,6 +17,8 @@ import { fromRoot } from "../src/repo.js";
 
 interface GithubStep {
   name?: string;
+  id?: string;
+  if?: string;
   run?: string;
   uses?: string;
   with?: Record<string, string | number | boolean>;
@@ -33,13 +35,15 @@ interface GithubJob {
 }
 interface GithubWorkflow {
   env?: Record<string, string>;
-  on?: { schedule?: Array<{ cron: string }>; push?: unknown; pull_request?: unknown };
+  on?: { schedule?: Array<{ cron: string }>; push?: unknown; pull_request?: unknown; workflow_dispatch?: unknown };
   jobs: Record<string, GithubJob>;
 }
 
-const github = parse(
-  readFileSync(fromRoot(".github", "workflows", "ci.yml"), "utf8"),
-) as GithubWorkflow;
+const workflow = (file: string): GithubWorkflow =>
+  parse(readFileSync(fromRoot(".github", "workflows", file), "utf8")) as GithubWorkflow;
+const github = workflow("ci.yml");
+const release = workflow("release.yml");
+const monitors = workflow("monitors.yml");
 
 /** The shell commands a job runs, in order, ignoring `uses:` actions. */
 function githubCommands(job: string): string[] {
@@ -62,8 +66,6 @@ describe("the CI workflow (T0.2, T13.2)", () => {
       "grounding-eval",
       "model-evals",
       "quick-start",
-      // The published MCP server from npm, nightly (SF-07, REQ-PKG-2).
-      "registry-mcp",
       "runtime-conformance",
       // T11.5: Yam verifies Yam, the two-sided parity gate, nightly (REQ-SELF-2).
       "self-parity",
@@ -73,13 +75,25 @@ describe("the CI workflow (T0.2, T13.2)", () => {
     ]);
   });
 
-  it("runs the published MCP server from an empty directory, nightly and never from this checkout", () => {
-    const job = github.jobs["registry-mcp"]!;
-    expect(job.if).toContain("schedule");
-    const script = githubCommands("registry-mcp").join("\n");
+  /*
+   * The published MCP server from npm (SF-07, REQ-PKG-2) tests the registry,
+   * which a commit does not change: 0.2.14's release turned `main` red under an
+   * unchanged commit (2026-12-12). It is watched by `monitors.yml` and run by
+   * `release.yml` against the version that was just published.
+   */
+  it("runs the published MCP server from an empty directory, in the monitors and after a publish, never in this workflow", () => {
+    expect(github.jobs["registry-mcp"]).toBeUndefined();
+    const job = monitors.jobs["registry-mcp"]!;
+    expect(monitors.on?.schedule).toBeDefined();
+    expect(monitors.on?.pull_request).toBeUndefined();
+    const script = job.steps.map((step) => step.run ?? "").join("\n");
     expect(script).toContain("scripts/registry-mcp-smoke.mjs");
     // Nothing from this checkout on the path: no install, no build.
     expect(script).not.toContain("pnpm");
+    const publish = release.jobs["publish"]!.steps.find((step) => step.name === "The MCP server, from the registry");
+    expect(publish?.run).toContain("scripts/registry-mcp-smoke.mjs");
+    expect(publish?.run).toContain("--version");
+    expect(publish?.if).toContain("inputs.publish");
   });
 
   it("runs on every push and on pull requests", () => {
@@ -160,9 +174,10 @@ describe("the CI workflow (T0.2, T13.2)", () => {
      * is the part that is not.
      */
     const job = github.jobs["desktop-conformance"]!;
+    // `os` is the required check's name; `runner` the pinned image it runs on.
     expect(job.strategy?.matrix?.include).toEqual([
-      { os: "windows-latest", adapter: "uia" },
-      { os: "macos-latest", adapter: "ax" },
+      { os: "windows-latest", runner: "windows-2025-vs2026", adapter: "uia" },
+      { os: "macos-latest", runner: "macos-26", adapter: "ax" },
     ]);
 
     const script = githubCommands("desktop-conformance").join("\n");
@@ -231,7 +246,7 @@ describe("the CI workflow (T0.2, T13.2)", () => {
   });
 
   it("runs the AT-SPI gate on Linux and fails the leg on exit 2 (T23)", () => {
-    expect(github.jobs["desktop-conformance-linux"]!["runs-on"]).toBe("ubuntu-latest");
+    expect(github.jobs["desktop-conformance-linux"]!["runs-on"]).toBe("ubuntu-26.04");
     const script = githubCommands("desktop-conformance-linux").join("\n");
     expect(script).toContain("surface doctor --adapter atspi");
     expect(script).toContain("pnpm --filter @svatah/yam-desktop package");
@@ -256,7 +271,7 @@ describe("the CI workflow (T0.2, T13.2)", () => {
    */
   it("runs computer control's X11 leg: both servers, the suite with no window manager and under openbox, and scenarios 3 and 13 (CA-K08)", () => {
     const job = github.jobs["display-conformance-x11"]!;
-    expect(job["runs-on"]).toBe("ubuntu-latest");
+    expect(job["runs-on"]).toBe("ubuntu-26.04");
     expect(job.if).toBeUndefined();
     expect(job["continue-on-error"]).toBeUndefined();
     const script = githubCommands("display-conformance-x11").join("\n");
@@ -318,6 +333,24 @@ describe("the CI workflow (T0.2, T13.2)", () => {
     expect(commands).toContain("--allow-insecure chromedriver_autodownload");
     expect(commands).toContain("appium-uiautomator2-driver@");
     expect(github.jobs["appium-emulator"]!).toMatchObject({ env: { APPIUM_VERSION: expect.stringMatching(/^2\./) } });
+    // The action at a release and the emulator at a build: otherwise the action
+    // installs the newest emulator, and a night's result depends on which.
+    expect(emulator!.uses).toMatch(/@v\d+\.\d+\.\d+$/);
+    expect(String(emulator!.with?.["emulator-build"] ?? "")).toMatch(/^\d+$/);
+  });
+
+  /*
+   * The script retries a case only when the device lost its browser, and never a
+   * case whose check failed: 11 of 30 nightlies of one unchanged commit lost
+   * Chrome's DevTools connection in a random case, and no check had failed.
+   */
+  it("retries an Appium case only when the device's browser was lost, and names it", () => {
+    const script = readFileSync(fromRoot("scripts", "appium-conformance.mjs"), "utf8");
+    expect(script).toContain("not connected to DevTools");
+    expect(script).toContain("Could not find a connected Android device");
+    expect(script).toMatch(/one\.status === "failed" &&/);
+    expect(script).toContain("passed only on a retry");
+    expect(script).toContain("::warning::");
   });
 
   it("runs the self-parity gate without committing or updating the tracked reports (T11.5)", () => {
@@ -381,7 +414,7 @@ describe("the CI workflow (T0.2, T13.2)", () => {
     };
     const builtins = new Set(["install", "add", "exec", "dlx", "deploy", "licenses", "pack", "publish", "store"]);
     const called = new Set<string>();
-    for (const file of ["ci.yml", "release.yml"]) {
+    for (const file of ["ci.yml", "release.yml", "monitors.yml"]) {
       const workflow = parse(
         readFileSync(fromRoot(".github", "workflows", file), "utf8"),
       ) as GithubWorkflow;
@@ -430,5 +463,81 @@ describe("a desktop gate has its runner to itself (T12.1)", () => {
     expect(script, "the desktop-conformance job runs the test suite beside the gate").not.toMatch(
       /pnpm -r test|pnpm test\b|vitest|playwright test/,
     );
+  });
+});
+
+/*
+ * Every job on a pinned image (2026-12-13).
+ *
+ * `ubuntu-latest` became Ubuntu 26.04 under an unchanged commit and renamed the
+ * AT-SPI roles, and the Linux gate failed every night for five weeks. A pinned
+ * label changes only in a commit, where a failure is that commit's.
+ */
+describe("the runner images are pinned, and watched", () => {
+  const runners = (wf: GithubWorkflow): string[] =>
+    Object.entries(wf.jobs).flatMap(([, job]) => {
+      const on = job["runs-on"];
+      const legs = job.strategy?.matrix?.include ?? [];
+      if (on === "${{ matrix.runner }}") return legs.map((leg) => leg["runner"] ?? "(no runner)");
+      if (on === "${{ matrix.os }}") return legs.map((leg) => leg["os"] ?? "(no os)");
+      return [String(on)];
+    });
+
+  it("runs no job of ci.yml or release.yml on a `-latest` label", () => {
+    for (const [file, wf] of [["ci.yml", github], ["release.yml", release]] as const) {
+      const all = runners(wf);
+      expect(all.length, file).toBeGreaterThan(5);
+      expect(all.filter((label) => /latest|\(no /.test(label)), file).toEqual([]);
+    }
+  });
+
+  it("keeps the names the ruleset requires, and pins what each runs on", () => {
+    for (const job of ["workspace", "app-installers"]) {
+      const matrix = github.jobs[job]!.strategy?.matrix;
+      expect(matrix?.os).toEqual(["ubuntu-latest", "macos-latest", "windows-latest"]);
+      expect(github.jobs[job]!["runs-on"]).toBe("${{ matrix.runner }}");
+      expect((matrix?.include ?? []).map((leg) => leg["os"])).toEqual(matrix?.os);
+    }
+  });
+
+  it("monitors.yml says when a `-latest` label has moved past the pinned image", () => {
+    const job = monitors.jobs["runner-images"]!;
+    const legs = job.strategy?.matrix?.include ?? [];
+    expect(legs.map((leg) => leg["latest"])).toEqual(["ubuntu-latest", "macos-latest", "windows-latest"]);
+    const pinned = new Set(runners(github));
+    for (const leg of legs) expect(pinned, `ci.yml pins ${leg["pinned"]}`).toContain(leg["pinned"]);
+    expect(job.steps.map((step) => step.run ?? "").join("\n")).toContain("::error::");
+    expect(monitors.on?.pull_request).toBeUndefined();
+  });
+});
+
+/*
+ * `self-parity` runs the Yam-on-Yam suite again as one of its sources, and it
+ * lacked the grants the `yam-on-yam` job gives it: six disagreements a night
+ * from 2026-12-10 (fixed by 1eba3372). The two jobs drift apart only if this
+ * test is changed too.
+ */
+describe("the two jobs that drive the packaged Yam stay in step", () => {
+  const step = (job: string, name: string): GithubStep | undefined =>
+    github.jobs[job]!.steps.find((one) => one.name === name);
+
+  it("gives the gate's Yam-on-Yam source the yam-on-yam job's grants and browser", () => {
+    for (const job of ["yam-on-yam", "self-parity"]) {
+      expect(githubCommands(job).join("\n"), job).toContain("YAM_ON_YAM_RUNNER_GRANTS=1");
+      expect(githubCommands(job).join("\n"), job).toContain("pnpm --filter @svatah/yam-desktop package");
+    }
+    expect(step("self-parity", "The packaged app's browser")?.run).toBe(step("yam-on-yam", "The packaged app's browser")?.run);
+  });
+
+  it("runs the self flows on a change that touches what they read, not only at night", () => {
+    const touches = step("yam-on-yam", "What this change touches");
+    expect(touches?.id).toBe("touches");
+    for (const path of ["apps/desktop/src/", "packages/screens/", "evals/self/"]) expect(touches?.run).toContain(path);
+    const flows = step("yam-on-yam", "The self flows, through the accessibility tree");
+    expect(flows?.if).toBe("steps.touches.outputs.self == 'true'");
+    expect(flows?.run).toContain("node packages/cli/dist/bin.js run evals/self");
+    expect(flows?.run).toContain("node scripts/seed-app-recents.mjs --my-profile");
+    expect(flows?.run).toContain('exit "$code"');
+    expect(flows?.run).not.toContain("exit 0");
   });
 });

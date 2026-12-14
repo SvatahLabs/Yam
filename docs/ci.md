@@ -3,9 +3,37 @@
 For the repository owner
 
 The repository lives at `github.com/SvatahLabs/Yam` and GitHub Actions is the
-only CI. `.github/workflows/ci.yml` runs on every push and pull request;
-`.github/workflows/release.yml` runs on a tag or a manual dispatch and is the
-only place a publish can happen (`scripts/publish.mjs`).
+only CI. Three workflows:
+- `.github/workflows/ci.yml` runs on every push and pull request, and nightly.
+  It answers one question: did this commit break something?
+- `.github/workflows/monitors.yml` runs nightly. It watches what moves with no
+  commit: the published npm package, and the images GitHub serves as
+  `*-latest`.
+- `.github/workflows/release.yml` runs on a tag or a manual dispatch. It is the
+  only place a publish can happen (`scripts/publish.mjs`).
+
+**Every job runs on a pinned image.** `ci.yml` and `release.yml` name
+`ubuntu-26.04`, `macos-26` and `windows-2025-vs2026`, never `*-latest`.
+- Why: `ubuntu-latest` moved to Ubuntu 26.04 under an unchanged commit and
+  renamed the accessibility roles the Linux desktop gate reads. The gate then
+  failed every night from 2026-11-06 to 2026-12-10, a red that no commit had
+  caused.
+- When `monitors.yml`'s `runner-images` job fails, GitHub has moved a label. Bump
+  the pins in a pull request of their own, and fix what the new image changed on
+  that pull request's runs.
+- The required checks keep their names, such as `workspace (ubuntu-latest)`,
+  because the "Main Rules" ruleset lists them by name. A matrix keeps `os` for
+  the name and runs on `runner`.
+
+**A retry is for infrastructure, and it says so.**
+- `scripts/ensure-electron.mjs` tries Electron's download three times. On
+  2026-11-08 GitHub's release host answered 504 to nine jobs at once.
+- `scripts/appium-conformance.mjs` runs a case again once, but only when the
+  device lost its browser ("not connected to DevTools", or no device), never when
+  a check failed.
+- Both name what passed only on a retry, as a warning on the run.
+- The Windows test step retries a failed Vitest test up to twice and names it
+  the same way.
 
 ## 1. What runs on GitHub's hosted runners, today
 
@@ -18,8 +46,9 @@ only place a publish can happen (`scripts/publish.mjs`).
 | `app-installers` | ubuntu, macOS, Windows | the app packages on all three and the packaged app opens a project |
 | `desktop-conformance` (windows, uia) | Windows | the Windows UI Automation gate |
 | `desktop-conformance` (macos, ax) | macOS | the macOS Accessibility gate |
-| `yam-on-yam` | macOS | Yam drives the packaged Yam through the command line and MCP. Its command-line pass over the accessibility tree is a script, which may drive Yam only after a person names Yam for scripts on the broker the suite uses — it runs on a broker of its own, never the person's (`export YAM_BROKER_STATE_DIR=…`, then `yam access grant app.drive Yam --agent unattributed --until 30m` and the suite, both with it); without that it is reported `blocked`, as it is in CI, where nobody can |
-| `registry-mcp` | ubuntu, **nightly** and on dispatch | the published `@svatah/yam-mcp` from npm, in an empty directory: the README's browser install, `surface doctor`, and one page connected and read over the protocol |
+| `yam-on-yam` | macOS | Yam drives the packaged Yam through the command line and MCP. Its command-line pass over the accessibility tree is a script, which may drive Yam only after a person names Yam for scripts on the broker the suite uses — it runs on a broker of its own, never the person's (`export YAM_BROKER_STATE_DIR=…`, then `yam access grant app.drive Yam --agent unattributed --until 30m` and the suite, both with it); without that it is reported `blocked`, as it is in CI, where nobody can. On a change to the renderer, `packages/screens` or `evals/self`, it also runs the self flows (`yam run evals/self`), the Yam side of `self-parity`, so a UI change cannot leave them stale until the nightly |
+| `registry-mcp` (`monitors.yml`) | ubuntu, **nightly**, on dispatch, and after a publish in `release.yml` | the published `@svatah/yam-mcp` from npm, in an empty directory: the README's browser install, `surface doctor`, and one page connected and read over the protocol |
+| `runner-images` (`monitors.yml`) | each `*-latest`, **nightly** | that each `*-latest` label is still the OS the workflows pin, read from the OS itself |
 | `self-parity` | macOS, **nightly** and on dispatch | Yam verifies Yam: every check in `evals/self/checks.yaml` run through Yam and through an external oracle, passing only at 100 percent agreement. Green since 2026-09-21; nightly while it costs 26 minutes a run |
 | `desktop-conformance-linux` | ubuntu | the Linux AT-SPI gate, against the packaged app on a virtual display. Blocking; what it measured is in the [support matrix](reference/generated/support-matrix.md) |
 | `appium-emulator` | ubuntu with an Android emulator, **nightly** and on dispatch | Android Chrome replays the Appium adapter's conformance subset against the sample application. Green since 2026-09-21 |

@@ -1,0 +1,96 @@
+name: Monitors
+
+# What a commit does not change, watched every night, apart from `ci.yml`.
+#
+# `ci.yml` answers one question: did this commit break something? Its jobs build
+# and drive the commit, on pinned runner images. The jobs here watch things that
+# move with no commit at all: the package people install from npm, and the
+# images GitHub serves under `*-latest`. They ran inside `ci.yml` until
+# 2026-12-13. There, a release published that day turned every later run of main
+# red (the npm job, runs 49005836367 and 49019615986), while the commit under
+# test was the same one that had been green the day before.
+#
+# A failure here is still a failure to act on:
+# - `registry-mcp` red means the published release is broken for the people
+#   installing it;
+# - `runner-images` red means GitHub has moved a `*-latest` label past the image
+#   `ci.yml` pins, and the bump is due in a pull request of its own.
+#
+# It also runs when this file changes, so a monitor is seen to work before it
+# is relied on.
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/monitors.yml
+
+concurrency:
+  group: monitors-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  # The front door as a person uses it: the published MCP server, from npm, in an
+  # empty directory (SF-07, REQ-PKG-2).
+  #
+  # Everything in `ci.yml` runs this checkout. The README's first command is
+  # `npx -y @svatah/yam-mcp`, and the first time it was run from an empty
+  # directory it could not open a browser: npx resolved a newer Playwright than
+  # the browser `npx playwright install` had fetched. What it tests is the
+  # registry, which a commit does not change; a failure here is a release that is
+  # broken for the people installing it. `release.yml` runs the same script
+  # against the version it has just published.
+  registry-mcp:
+    name: the published MCP server, from npm
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: npx @svatah/yam-mcp, doctor and one connect
+        run: node scripts/registry-mcp-smoke.mjs --with-deps
+
+  # Is each `*-latest` label still the image `ci.yml` and `release.yml` pin?
+  #
+  # Read from the OS itself (`/etc/os-release`, `sw_vers`, the Windows caption),
+  # so nothing here depends on an environment variable a future image might
+  # rename. When it fails, the bump is one pull request:
+  # 1. change the labels in both workflows;
+  # 2. change `expect` below;
+  # 3. fix what the new image changed, on that pull request's own runs.
+  runner-images:
+    name: runner images (${{ matrix.latest }})
+    runs-on: ${{ matrix.latest }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { latest: ubuntu-latest, pinned: ubuntu-26.04, expect: "26.04" }
+          - { latest: macos-latest, pinned: macos-26, expect: "26" }
+          - { latest: windows-latest, pinned: windows-2025-vs2026, expect: "2025" }
+    steps:
+      - name: The OS behind ${{ matrix.latest }}
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) os=$(. /etc/os-release && echo "$VERSION_ID") ;;
+            macOS) os=$(sw_vers -productVersion) ;;
+            Windows) os=$(powershell -NoProfile -Command "(Get-CimInstance Win32_OperatingSystem).Caption") ;;
+          esac
+          echo "${{ matrix.latest }} is ${RUNNER_OS} ${os} (ImageOS ${ImageOS:-unset}, ImageVersion ${ImageVersion:-unset})"
+          case "$os" in
+            "${{ matrix.expect }}"|"${{ matrix.expect }}".*|*" ${{ matrix.expect }} "*|*" ${{ matrix.expect }}") ;;
+            *)
+              echo "::error::GitHub's ${{ matrix.latest }} is now ${os}; ci.yml and release.yml pin ${{ matrix.pinned }} (${{ matrix.expect }}). Bump them in a pull request of their own."
+              exit 1
+              ;;
+          esac
