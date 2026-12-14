@@ -73,7 +73,9 @@ describe("the workspace's tests, the timed packages after the rest (W5-63)", () 
     steps.forEach((args, index) => {
       const retried = args.includes("--retry=2");
       if (retried) expect(args.slice(args.indexOf("test") + 1)).toEqual(RETRY_ARGS);
-      // Arguments after `--` reach only a script whose last command is Vitest.
+      // Vitest's options, after the script's name and with no `--` before them: after one, Vitest 2 ignored them.
+      if (retried) expect(args).not.toContain("--");
+      // They reach only a script whose last command is Vitest.
       for (const name of picked[index]!) {
         const test = packages.find((one) => one.name === name)?.test;
         if (retried) expect(endsInVitest(test), name).toBe(true);
