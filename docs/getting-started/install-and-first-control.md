@@ -63,11 +63,14 @@ ok    http/reachable         v25.6.1
 ```
 
 `warn` is not a fault. A laptop with no Appium server is an ordinary laptop, and
-the command exits 0. It exits non-zero only when you name an adapter you intend
-to use and it is not ready:
+the command exits 0. So is a server or a CI runner with no screen: there the
+screen's rows (The screen, Mouse, keys, App windows) are `warn`, and the command
+still exits 0. It exits non-zero only when you name an adapter you intend to use
+and it is not ready:
 
 ```bash
-yam surface doctor --adapter ax    # exit 1 if this host cannot drive macOS apps
+yam surface doctor --adapter ax       # exit 1 if this host cannot drive macOS apps
+yam surface doctor --adapter display  # exit 1 if there is no screen to control, and says why
 ```
 
 ## 3. Grant the macOS permissions
