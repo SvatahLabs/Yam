@@ -1,8 +1,15 @@
 name: CI
 
 on:
+  # A push runs CI on main only. A branch is tested by its pull request's run,
+  # or by a dispatch. A push to every branch ran each change twice, which asked
+  # GitHub for about twelve macOS runners at once: on 2026-12-14 to 12-18 they
+  # were "not acquired" in five runs. It also let a dispatch cancel the
+  # branch's push run (same ref, same concurrency group), and a cancelled run's
+  # checks still count against the "Main Rules" ruleset: PR #5 sat BLOCKED
+  # with its own run green.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
   # T3.4: the scheduled run is the one that spends. It measures grounding and the
