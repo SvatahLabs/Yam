@@ -11,10 +11,11 @@
  */
 import { afterAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { endBroker, removeTree } from "./fixtures/end-broker.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -26,13 +27,14 @@ const root = mkdtempSync(join(tmpdir(), "yam-cockpit-request-"));
 const state = join(root, "state");
 
 afterAll(() => {
+  let pid: number | undefined;
   try {
-    const broker = JSON.parse(readFileSync(join(state, "broker.json"), "utf8")) as { pid: number };
-    process.kill(broker.pid, "SIGTERM");
+    pid = (JSON.parse(readFileSync(join(state, "broker.json"), "utf8")) as { pid: number }).pid;
   } catch {
-    // None, or gone.
+    // None.
   }
-  rmSync(root, { recursive: true, force: true });
+  endBroker(pid);
+  removeTree(root);
 });
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));

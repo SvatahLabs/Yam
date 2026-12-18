@@ -83,7 +83,11 @@ story: the API screen opens and shows its own controls
 
 story: the Data screen opens and shows its own controls
   Click the Data rail item
-  The Save data button should be visible
+  # The run data table, which only Data draws. Save data was this anchor until
+  # W5-194 took it off the bar (Data edits nothing, so it saves nothing), and
+  # every nightly since 2026-12-10 failed here resolving a button the screen no
+  # longer has.
+  The run data table should be visible
 
 story: the Import screen opens and shows its own controls
   Click the Import prototype database rail item

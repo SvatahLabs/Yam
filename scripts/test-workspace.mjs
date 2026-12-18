@@ -17,11 +17,12 @@
  * out of time beside every other suite); the Mac gate's `pnpm -r test` is
  * unchanged.
  *
- * Calm mode (`YAM_TEST_CALM=1`, set by CI on the Windows runner only): every
+ * Calm mode (`YAM_TEST_CALM=1`, set by CI on the Windows and macOS runners): every
  * package runs one at a time, and Vitest retries a failed test up to twice,
  * naming each test that passed only on a retry (`scripts/lib/retried-reporter.mjs`).
  * On that 4-CPU runner each run of main made a different timed test miss its
- * deadline (runs 48717517199 and 48771789770), though each passed on the others.
+ * deadline (runs 48717517199 and 48771789770), though each passed on the others;
+ * the 3-CPU macOS runner did the same in 4 of 9 runs to 2026-12-14.
  * The retry arguments go only to packages whose `test` ends in `vitest run`;
  * apps/desktop's ends in Playwright, so its Vitest config reads them from
  * `YAM_TEST_RETRY` and `YAM_TEST_RETRY_REPORTER` instead.
@@ -41,13 +42,21 @@ export const RETRIES = 2;
 /** The reporter that names a retried test, from a package's own folder (every package is two folders down). */
 export const RETRY_REPORTER = "../../scripts/lib/retried-reporter.mjs";
 
-/** What calm mode adds after `--` for a package whose `test` ends in `vitest run`. */
-export const RETRY_ARGS = ["--", `--retry=${RETRIES}`, "--reporter=default", `--reporter=${RETRY_REPORTER}`];
+/**
+ * What calm mode adds after the script's name for a package whose `test` ends in `vitest run`.
+ *
+ * Not after `--`. pnpm 10 passes the `--` on, and Vitest 2 takes what follows it
+ * for something other than options: `vitest run -- --retry=2` retried nothing. A
+ * test that failed only on its first try still failed, from 576bf3df (Windows) to
+ * 2026-12-14, when `broker-frozen-said` failed three runs in a row on macOS with
+ * calm mode on. Options after the script's name reach the script unchanged.
+ */
+export const RETRY_ARGS = [`--retry=${RETRIES}`, "--reporter=default", `--reporter=${RETRY_REPORTER}`];
 
 /** What calm mode sets for every package, for configs that read it (apps/desktop's). */
 export const RETRY_ENV = { YAM_TEST_RETRY: String(RETRIES), YAM_TEST_RETRY_REPORTER: RETRY_REPORTER };
 
-/** Whether a `test` script's last command is Vitest, so arguments after `--` reach it. */
+/** Whether a `test` script's last command is Vitest, so options after the script's name reach it. */
 export function endsInVitest(script) {
   return (script ?? "").split("&&").pop().trim().startsWith("vitest run");
 }

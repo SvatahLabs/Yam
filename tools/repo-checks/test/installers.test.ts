@@ -409,12 +409,12 @@ const SIGNING_SECRET = /^(APPLE_|WINDOWS_CERTIFICATE)/;
 describe("the release workflow's installers", () => {
   it("builds macOS on Apple silicon and on a native Intel runner, with an artifact name per arch", () => {
     const legs = installers.strategy?.matrix?.include ?? [];
-    expect(legs).toContainEqual({ os: "macos-latest", arch: "arm64" });
+    expect(legs).toContainEqual({ os: "macos-26", arch: "arm64" });
     const intel = legs.filter((leg) => leg["arch"] === "x64" && leg["os"]!.startsWith("macos"));
     expect(intel, "no Intel macOS leg").toHaveLength(1);
     // A native runner, not a cross-build from the arm64 one.
     expect(intel[0]!["os"]).toMatch(/intel/);
-    expect(legs.map((leg) => leg["os"])).toEqual(expect.arrayContaining(["ubuntu-latest", "windows-latest"]));
+    expect(legs.map((leg) => leg["os"])).toEqual(expect.arrayContaining(["ubuntu-26.04", "windows-2025-vs2026"]));
     const upload = installers.steps.find((step) => step.uses?.startsWith("actions/upload-artifact"));
     expect(String(upload?.with?.["name"])).toContain("${{ matrix.arch }}");
   });
@@ -423,7 +423,7 @@ describe("the release workflow's installers", () => {
     const legs = installers.strategy?.matrix?.include ?? [];
     const linux = legs.filter((leg) => leg["os"]!.startsWith("ubuntu"));
     expect(linux).toEqual([
-      { os: "ubuntu-latest", arch: "x64" },
+      { os: "ubuntu-26.04", arch: "x64" },
       { os: "ubuntu-24.04-arm", arch: "arm64" },
     ]);
     // The packaging tools are installed by OS, not by arch, so the arm64 leg gets them too.
@@ -497,7 +497,7 @@ describe("what a release ships (docs/spec/computer-control/release-0.2.9.md)", (
   const attaches = (job: Job): Step[] => job.steps.filter((step) => step.uses?.startsWith("softprops/action-gh-release"));
 
   it("builds Windows, as a workflow artifact, and attaches no installer from the matrix itself", () => {
-    expect((installers.strategy?.matrix?.include ?? []).map((leg) => leg["os"])).toContain("windows-latest");
+    expect((installers.strategy?.matrix?.include ?? []).map((leg) => leg["os"])).toContain("windows-2025-vs2026");
     expect(attaches(installers)).toEqual([]);
   });
 

@@ -309,11 +309,11 @@ process.stderr.write(
  * *this* event loop, and a synchronous child would leave every request Chrome
  * makes waiting until the suite had finished.
  */
-const conform = await new Promise((done) => {
+const runSuite = (ids) => new Promise((done) => {
   let stdout = "";
   const child = spawn(
     process.execPath,
-    [CLI, "surface", "conform", "--adapter", "appium", "--base-url", BASE_URL, "--only", only.join(","), "--json"],
+    [CLI, "surface", "conform", "--adapter", "appium", "--base-url", BASE_URL, "--only", ids.join(","), "--json"],
     {
       cwd: ROOT,
       env: {
@@ -337,18 +337,79 @@ const conform = await new Promise((done) => {
   });
 });
 
-await sampleWeb?.close().catch(() => undefined);
+const parseSuite = (conform) => {
+  try {
+    return JSON.parse(conform.stdout.slice(conform.stdout.indexOf("{")));
+  } catch {
+    return die(
+      1,
+      `The suite produced no report (exit ${conform.code ?? "none"}). Nothing was written to ${report}.\n` +
+        conform.stdout.slice(-2_000),
+    );
+  }
+};
 
-let parsed;
-try {
-  parsed = JSON.parse(conform.stdout.slice(conform.stdout.indexOf("{")));
-} catch {
-  die(
-    1,
-    `The suite produced no report (exit ${conform.code ?? "none"}). Nothing was written to ${report}.\n` +
-      conform.stdout.slice(-2_000),
+let parsed = parseSuite(await runSuite(only));
+
+/*
+ * A case the *device* failed, run once more; a case whose check failed, never.
+ *
+ * On 11 of 30 nightlies of one unchanged commit (e5cd7c25, 2026-11-04 to
+ * 2026-12-04) one case at random failed with Chrome's DevTools connection gone
+ * mid-command ("disconnected: not connected to DevTools"), and on two more the
+ * emulator itself had gone ("Could not find a connected Android device"). No
+ * check failed on any of them: a different case each night, on the same code,
+ * is the emulator's Chrome on a software-rendered runner, not the adapter.
+ *
+ * So a failed case is retried only when its error, or the actual value of its
+ * failed check, carries one of these phrases. A failure of any other kind stands,
+ * whatever else failed beside it. The retry runs the case in a session of its
+ * own, the report keeps both answers, and each case that passed only on a retry
+ * is named as a warning on the run, so a rising count is visible rather than
+ * absorbed.
+ */
+const LOST_THE_DEVICE = [
+  "not connected to DevTools",
+  "chrome not reachable",
+  "session deleted because of page crash",
+  "Could not find a connected Android device",
+];
+const lostTheDevice = (one) =>
+  one.status === "failed" &&
+  [one.error ?? "", ...(one.checks ?? []).filter((check) => !check.ok).map((check) => String(check.actual ?? ""))].some(
+    (said) => LOST_THE_DEVICE.some((phrase) => said.includes(phrase)),
   );
+
+const toRetry = (parsed.cases ?? []).filter(lostTheDevice).map((one) => one.id);
+const retried = [];
+if (toRetry.length > 0) {
+  process.stderr.write(
+    `${toRetry.length} case(s) lost the device's browser rather than failing a check; running them once more: ${toRetry.join(", ")}\n`,
+  );
+  const again = parseSuite(await runSuite(toRetry));
+  const second = new Map((again.cases ?? []).map((one) => [one.id, one]));
+  const cases = (parsed.cases ?? []).map((one) => {
+    const retry = second.get(one.id);
+    if (retry === undefined || !toRetry.includes(one.id)) return one;
+    retried.push({ id: one.id, first: one, passed: retry.status === "passed" });
+    return retry;
+  });
+  const totals = {
+    passed: cases.filter((one) => one.status === "passed").length,
+    failed: cases.filter((one) => one.status === "failed").length,
+    skipped: cases.filter((one) => one.status === "skipped").length,
+    checks: cases.reduce((n, one) => n + one.checks.length, 0),
+    failedChecks: cases.reduce((n, one) => n + one.checks.filter((check) => !check.ok).length, 0),
+  };
+  parsed = { ...parsed, cases, totals, conformant: totals.failed === 0 && totals.passed > 0 };
+  for (const one of retried.filter((r) => r.passed)) {
+    const said = `appium: ${one.id} passed only on a retry, after the device's browser was lost`;
+    process.stderr.write(`${said}\n`);
+    if (process.env["GITHUB_ACTIONS"] === "true") process.stdout.write(`::warning::${said}\n`);
+  }
 }
+
+await sampleWeb?.close().catch(() => undefined);
 
 /*
  * Every case that was asked for, ran. `--only` filters the suite by id and says
@@ -386,6 +447,17 @@ const lines = [
   "The subset is `packages/adapter-appium/README.md`'s: the cases that need no windows, dialogs, " +
     "frames or file picker. The rest of the suite skips on a phone rather than failing.",
   "",
+  ...(retried.length === 0
+    ? []
+    : [
+        "Run again because the device's browser was lost, not because a check failed:",
+        "",
+        ...retried.map((one) => {
+          const first = String(one.first.error ?? one.first.checks.find((check) => !check.ok)?.actual ?? "").split("\n")[0];
+          return `- \`${one.id}\`: ${one.passed ? "passed on the retry" : "failed again"}. The first attempt: ${first.slice(0, 200)}`;
+        }),
+        "",
+      ]),
   "Capabilities:",
   "",
   "```json",
