@@ -515,11 +515,15 @@ def many_shapes(asks):
     if XCB is None or xcbshape is None or not server_shape:
         return [bounding_shape(window, ox, oy) for window, ox, oy in asks]
     extents = pipelined(lambda ask: xcbshape.xcb_shape_query_extents(XCB, ask[0]), xcbshape.xcb_shape_query_extents_reply, asks)
+    # Each reply's flag is copied out before the replies are freed: glibc's free writes its tcache key over the byte
+    # bounding_shaped is read from, so a read after free_all saw a shaped window as a plain one, whenever that key's low
+    # byte was 0 (a helper in 256), and the frame showed what lay under the window's hole.
     try:
-        shaped = [ask for ask, e in zip(asks, extents) if e is not None and e.contents.bounding_shaped]
-        rects = pipelined(lambda ask: xcbshape.xcb_shape_get_rectangles(XCB, ask[0], 0), xcbshape.xcb_shape_get_rectangles_reply, shaped)  # ShapeBounding
+        flags = [None if e is None else bool(e.contents.bounding_shaped) for e in extents]
     finally:
         free_all(extents)
+    shaped = [ask for ask, flag in zip(asks, flags) if flag]
+    rects = pipelined(lambda ask: xcbshape.xcb_shape_get_rectangles(XCB, ask[0], 0), xcbshape.xcb_shape_get_rectangles_reply, shaped)  # ShapeBounding
     try:
         parts = {}
         for (window, ox, oy), reply in zip(shaped, rects):
@@ -528,10 +532,7 @@ def many_shapes(asks):
                 continue
             n, r = reply.contents.rectangles_len, xcbshape.xcb_shape_get_rectangles_rectangles(reply)
             parts[window] = [{"x": ox + r[i].x, "y": oy + r[i].y, "width": r[i].width, "height": r[i].height} for i in range(n)]
-        out = []
-        for (window, _ox, _oy), e in zip(asks, extents):
-            out.append(False if e is None else parts.get(window) if e.contents.bounding_shaped else None)
-        return out
+        return [False if flag is None else parts.get(window) if flag else None for (window, _ox, _oy), flag in zip(asks, flags)]
     finally:
         free_all(rects)
 
