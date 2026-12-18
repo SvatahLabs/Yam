@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { accessBroker, discoverBroker, helloBroker } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
+import { endBroker, removeTree } from "./fixtures/end-broker.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -44,7 +45,7 @@ describe("yam ui --screen access --json (W2-26)", () => {
       // None should have started; one that did is this case's to stop.
       const started = discoverBroker(join(root, "state"));
       if (started !== undefined) process.kill(started.pid, "SIGTERM");
-      rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   }, 120_000);
 });
@@ -63,14 +64,8 @@ describe("yam ui --screen access --json in a person's own terminal (W2-29)", () 
   const registry = join(root, "registry");
   afterAll(() => {
     const broker = discoverBroker(state);
-    if (broker !== undefined) {
-      try {
-        process.kill(broker.pid, "SIGTERM");
-      } catch {
-        // Gone already.
-      }
-    }
-    rmSync(root, { recursive: true, force: true });
+    endBroker(broker?.pid);
+    removeTree(root);
   });
 
   it.runIf(posix)("prints the person's view: the requests waiting for them, and that they decide", async () => {

@@ -12,13 +12,14 @@
  * stopping what runs asks for nothing; starting a run is still refused.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { discoverBroker, writeStop } from "@svatah/yam-surface-control";
 import { decideServiceRoute } from "../src/commands/serve.js";
 import { connectToBroker } from "../src/commands/surface-control.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
+import { endBroker, removeTree } from "./fixtures/end-broker.js";
 
 const io = { out: () => undefined, err: () => undefined };
 const posix = process.platform === "linux" || process.platform === "darwin";
@@ -42,16 +43,10 @@ beforeAll(async () => {
 afterAll(() => {
   if (!posix) return;
   const broker = discoverBroker(state);
-  if (broker !== undefined) {
-    try {
-      process.kill(broker.pid, "SIGTERM");
-    } catch {
-      // Gone already.
-    }
-  }
+  endBroker(broker?.pid);
   if (before === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
   else process.env["YAM_BROKER_STATE_DIR"] = before;
-  rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 describe.skipIf(!posix)("the service's routes during a stop (W1B-20)", () => {

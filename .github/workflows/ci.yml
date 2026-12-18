@@ -19,14 +19,40 @@ env:
   # REQ-NFR-7: macOS, Linux and Windows on Node 22 LTS.
   NODE_VERSION: "22"
 
+# Every job runs on a pinned runner image, never on `*-latest`.
+#
+# `ubuntu-latest` moved to Ubuntu 26.04 under an unchanged commit, which renamed
+# the AT-SPI roles ("button", "status bar"). The Linux AT-SPI gate then failed
+# every night from 2026-11-06 to 2026-12-10, until 142ba0bb taught it the new
+# names, and a red that a commit did not cause is one nobody can act on.
+#
+# So an image changes in a commit of its own, where a failure is plainly that
+# image's:
+# - `monitors.yml`'s `runner-images` job says when GitHub has moved a `*-latest`
+#   label past these;
+# - bump the labels here and in `release.yml` in one pull request;
+# - teach the gates what the new image changed in that same pull request.
+#
+# GitHub still updates a pinned image's packages every week. What a pin removes
+# is the jump to a new OS release.
+#
+# The required checks keep the names the "Main Rules" ruleset lists, such as
+# `workspace (ubuntu-latest)`. That is why a matrix keeps `os` for the name and
+# runs on `runner`. Renaming them means changing the ruleset in the same change.
+
 jobs:
   workspace:
     name: workspace (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        # The name stays the required check's; the leg runs on the pinned image.
+        include:
+          - { os: ubuntu-latest, runner: ubuntu-26.04 }
+          - { os: macos-latest, runner: macos-26 }
+          - { os: windows-latest, runner: windows-2025-vs2026 }
     steps:
       - uses: actions/checkout@v4
 
@@ -73,14 +99,17 @@ jobs:
       # (W5-63): on the 4-CPU Windows runner, with every suite at once, mcp's and
       # apps/desktop's timed tests ran out of time while apps/desktop's suite took
       # 30 min beside them (CI run 48601060336).
-      # Calm mode on Windows only (runs 48717517199, 48771789770): each run of main
-      # made a different timed test miss its deadline there, so every package runs
-      # one at a time and Vitest retries a failed test up to twice, naming each test
-      # that passed only on a retry as a warning on the run.
+      # Calm mode on Windows and macOS: each run made a different timed test miss
+      # its deadline there, so every package runs one at a time and Vitest retries
+      # a failed test up to twice, naming each test that passed only on a retry as
+      # a warning on the run. Windows since runs 48717517199 and 48771789770.
+      # macOS since 2026-12-14: the 3-CPU runner failed 4 of 9 runs, each on a
+      # different timed test (broker-frozen-said, clipboard-window, driver-macos,
+      # tui-pty in runs 49285602520, 49210340595, 48717517199, 48305670342).
       - name: Test
         if: runner.os != 'Linux'
         env:
-          YAM_TEST_CALM: ${{ runner.os == 'Windows' && '1' || '' }}
+          YAM_TEST_CALM: "1"
         run: pnpm test:workspace
 
       # The recorder's human gateway (REQ-REC-12) opens a headed browser for a
@@ -140,7 +169,7 @@ jobs:
 
   quick-start:
     name: quick start from a fresh checkout (REQ-PKG-2)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # T1.6 Validate: "quick start doc verified by a fresh-checkout CI job that
     # completes in under ten minutes". The job's own timeout is the outer bound;
     # `pnpm quick-start` measures the reader-facing steps and fails at ten
@@ -183,7 +212,7 @@ jobs:
   # which checks the harness and says so in its own report.
   grounding-eval:
     name: grounding eval (cached answers)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
@@ -230,7 +259,7 @@ jobs:
   model-evals:
     name: model evals (real gateway)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
@@ -281,29 +310,9 @@ jobs:
           name: model-eval-reports
           path: reports/
 
-  # The front door as a person uses it: the published MCP server, from npm, in an
-  # empty directory (SF-07, REQ-PKG-2).
-  #
-  # Everything else here runs this checkout. The README's first command is
-  # `npx -y @svatah/yam-mcp`, and the first time it was run from an empty
-  # directory it could not open a browser: npx resolved a newer Playwright than
-  # the browser `npx playwright install` had fetched. Nightly rather than per
-  # push, because what it tests is the registry, which a commit does not change;
-  # a failure here is a release that is broken for the people installing it.
-  registry-mcp:
-    name: the published MCP server, from npm
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: npx @svatah/yam-mcp, doctor and one connect
-        run: node scripts/registry-mcp-smoke.mjs --with-deps
+  # The published MCP server from npm (`registry-mcp`) is watched by
+  # `monitors.yml`, not here: it tests the registry, which a commit does not
+  # change, and a release turned this workflow red under an unchanged commit.
 
   # T3.6: "installers build on three OSes."
   #
@@ -313,11 +322,16 @@ jobs:
   # cannot be packaged is a build nobody can install.
   app-installers:
     name: app installers (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        # The name stays the required check's; the leg runs on the pinned image.
+        include:
+          - { os: ubuntu-latest, runner: ubuntu-26.04 }
+          - { os: macos-latest, runner: macos-26 }
+          - { os: windows-latest, runner: windows-2025-vs2026 }
     steps:
       - uses: actions/checkout@v4
 
@@ -403,7 +417,7 @@ jobs:
   # stays "prompt-pending" (CI run 48237113257), and nobody is there to answer.
   yam-on-yam:
     name: Yam drives the packaged Yam
-    runs-on: macos-latest
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
@@ -458,11 +472,89 @@ jobs:
           fi
           exit "$code"
 
+      # The self flows (`evals/self/flows`) on the change that could break them,
+      # and not only at night.
+      #
+      # They are the Yam side of `self-parity`, which runs nightly. Two UI changes
+      # merged without them ever running: W5-194 took Save data off Data's bar,
+      # and CA-X06 renamed the run settings. The flows still asked for both, and
+      # the nightly failed from 2026-12-10 until the flows were fixed on
+      # 2026-12-12.
+      #
+      # They take about eight minutes, so they run when the change touches what
+      # they read: the app's renderer, the screen registry, or the self project
+      # itself. They always run on the schedule, on dispatch, on a branch's first
+      # push, and whenever the base cannot be fetched.
+      - name: What this change touches
+        id: touches
+        shell: bash
+        run: |
+          case "${{ github.event_name }}" in
+            pull_request) base="${{ github.event.pull_request.base.sha }}" ;;
+            push) base="${{ github.event.before }}" ;;
+            *) base="" ;;
+          esac
+          self=true
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
+            && git fetch --quiet --depth=1 origin "$base" 2>/dev/null; then
+            if git diff --name-only "$base" HEAD | grep -qE '^(apps/desktop/src/|packages/screens/|evals/self/)'; then
+              self=true
+            else
+              self=false
+            fi
+          fi
+          echo "self=$self" >> "$GITHUB_OUTPUT"
+          echo "the self flows run: $self (compared with ${base:-nothing})"
+
+      # `yam run evals/self` is the same command `eval self` runs for its Yam
+      # side. Its flows open the fixtures project from the app's Recent list, as
+      # `self-parity` does. Every exit but 0 fails the leg, including 6 (healed):
+      # a binding that drifted is a finding on the change that drifted it.
+      - name: The self flows, through the accessibility tree
+        if: steps.touches.outputs.self == 'true'
+        shell: bash
+        # One `yam run` per file. A run ends at its first failed story, so one run
+        # of the whole project hid every story after it; each file on its own
+        # reports its first failure, all in one job.
+        #
+        # Not `04-app-palette.flow`. It has never passed in CI: the first run of
+        # this step (49285602520) failed it at its second story, and five of its
+        # seven stories predate the screens they ask for. "Record review" became
+        # Session in Draft 2.27. The Run and audit stories need a run on the
+        # screen, and the Record toolbar needs a Bind targets session; this
+        # suite starts neither. W2U-18 rewrote the Heal sentence. Bringing it back
+        # is its own change, made against the app's runs. The nightly self-parity
+        # job still runs it.
+        env:
+          SELF_FLOWS: >-
+            flows/01-app-screens.flow
+            flows/02-app-screen.flow
+            flows/03-app-sets.flow
+            flows/99-app-lifecycle.flow
+        run: |
+          node scripts/seed-app-recents.mjs --my-profile
+          failed=""
+          for flow in $SELF_FLOWS; do
+            echo "::group::$flow"
+            set +e
+            YAM_TRUST_PROJECT=1 node packages/cli/dist/bin.js run evals/self --host none --flow "$flow"
+            code=$?
+            set -e
+            echo "::endgroup::"
+            if [ "$code" != "0" ]; then
+              echo "::error::$flow failed (exit $code): the app no longer shows what it asks for, or the flow is stale. The run is in the uploaded artifact."
+              failed="$failed $flow"
+            fi
+          done
+          [ -z "$failed" ] || exit 1
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: yam-on-yam
-          path: reports/yam-on-yam/**
+          path: |
+            reports/yam-on-yam/**
+            evals/self/runs/**
           if-no-files-found: warn
 
   # T11.5: Yam verifies Yam, the two-sided parity gate (REQ-SELF-2, REQ-SELF-3,
@@ -491,7 +583,7 @@ jobs:
   self-parity:
     name: Yam verifies Yam (self parity)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -517,6 +609,14 @@ jobs:
       - name: Package the app
         run: pnpm --filter @svatah/yam-desktop package
 
+      # The same host the `yam-on-yam` job gives the suite, which `eval self`
+      # runs again as one of its sources: the browser the packaged app launches.
+      - name: The packaged app's browser
+        shell: bash
+        run: |
+          yam=$(ls -d apps/desktop/out/Yam-darwin-*/Yam.app/Contents/Resources/yam | head -1)
+          "$yam/node" "$yam/dist/bin.js" surface install-browser --browser chromium
+
       - name: What this host can be asked
         run: node packages/cli/dist/bin.js surface doctor || true
 
@@ -534,12 +634,19 @@ jobs:
       # pass either — "100 percent agreement over 0 checks" is a gate that
       # compared nothing, which is what a runner that can reach neither side
       # would print — so that fails the leg too, saying so.
+      #
+      # `YAM_ON_YAM_RUNNER_GRANTS=1` for the Yam-on-Yam source, as the
+      # `yam-on-yam` job sets it: since CA-F04 the suite reaches Yam itself only
+      # once a person names Yam for it, and on a runner its setup stands in for
+      # the person. Without it every nightly since 2026-12-10 reported six
+      # disagreements whose Yam side was a PERMISSION_REQUIRED refusal at the
+      # suite's first step (runs 48608205142, 48854130186).
       - name: Self parity
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/self-parity"
           set +e
-          node packages/cli/dist/bin.js eval self \
+          YAM_ON_YAM_RUNNER_GRANTS=1 node packages/cli/dist/bin.js eval self \
             --report "$RUNNER_TEMP/self-parity/self-parity.md" \
             | tee "$RUNNER_TEMP/self-parity/summary.txt"
           code=${PIPESTATUS[0]}
@@ -584,14 +691,16 @@ jobs:
   # exactly what Phase 6's live gate did (F1).
   desktop-conformance:
     name: desktop conformance (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
+            runner: windows-2025-vs2026
             adapter: uia
           - os: macos-latest
+            runner: macos-26
             adapter: ax
     steps:
       - uses: actions/checkout@v4
@@ -676,7 +785,7 @@ jobs:
   # platforms. Worth doing; not worth risking two working gates to do here.
   desktop-conformance-linux:
     name: desktop conformance (ubuntu, atspi)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -833,7 +942,7 @@ jobs:
   # written in the X11 image locally (progress/wave-3b.md).
   display-conformance-x11:
     name: display conformance (ubuntu, x11)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -944,7 +1053,7 @@ jobs:
           node scripts/display-evidence.mjs \
             --summary reports/display-x11-none.json --summary reports/display-x11-openbox.json \
             --scenarios reports/display-scenarios.tsv \
-            --where "CI run ${{ github.run_id }}, ubuntu-latest" \
+            --where "CI run ${{ github.run_id }}, ubuntu-26.04" \
             --out reports/display.json
 
       - uses: actions/upload-artifact@v4
@@ -993,10 +1102,23 @@ jobs:
   #   * `webdriverio` is a devDependency of `@svatah/yam-adapter-appium` in this
   #     workspace, so `pnpm install` is what provides it; the script checks it
   #     resolves from the adapter before it starts.
+  #   * The emulator action at a release (v2.38.0), not the `v2` tag, and the
+  #     emulator binary at the build the last green run used (`emulator-build`).
+  #     The action installs the newest emulator otherwise. `-no-metrics`, because
+  #     the emulator warns that its metrics question will become a blocking
+  #     prompt in a future release.
+  #   * **Its one flake is the device's browser, never an assertion.** In 11 of 30
+  #     nightlies on one unchanged commit (e5cd7c25, 2026-11-04 to 12-04), Chrome
+  #     on the emulator dropped its DevTools connection in a random case ("not
+  #     connected to DevTools"). Twice the emulator itself went away ("Could not
+  #     find a connected Android device"). The script runs a case that failed in
+  #     exactly that way once more. It names that case on the run as a warning,
+  #     and a case whose check failed is never run again. On a failure, the
+  #     device's crash log is uploaded with the report.
   appium-emulator:
     name: Android Chrome through Appium (emulator)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     env:
       APPIUM_VERSION: "2.19.0"
@@ -1047,18 +1169,19 @@ jobs:
       # and exit 1 (not conformant) both fail the leg, and the first says which.
       - name: Emulator, and the conformance subset against it
         timeout-minutes: 60
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
+          emulator-build: "16970787"
           api-level: 34
           target: google_apis
           arch: x86_64
           ram-size: 4096M
           disk-size: 6000M
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -no-metrics
           disable-animations: true
           script: |
-            node scripts/appium-conformance.mjs --report reports/adapter-appium.md || { code=$?; if [ "$code" = "2" ]; then echo "::error::This runner could not host the Appium gate (exit 2); the suite did not run."; fi; exit "$code"; }
+            node scripts/appium-conformance.mjs --report reports/adapter-appium.md || { code=$?; adb logcat -d -b crash > "$RUNNER_TEMP/device-crash.log" 2>&1; if [ "$code" = "2" ]; then echo "::error::This runner could not host the Appium gate (exit 2); the suite did not run."; fi; exit "$code"; }
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -1067,6 +1190,7 @@ jobs:
           path: |
             reports/adapter-appium.md
             ${{ runner.temp }}/appium.log
+            ${{ runner.temp }}/device-crash.log
           if-no-files-found: ignore
 
   # T9.3: the generated clients, against a live service (REQ-SDK-1, REQ-SDK-2).
@@ -1086,7 +1210,7 @@ jobs:
   # the JDK and Python are installed here rather than being hoped for.
   clients-smoke:
     name: generated clients (python, java)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
@@ -1131,7 +1255,7 @@ jobs:
   # the sample application, which is what any third party would do.
   runtime-conformance:
     name: Java runtime conformance (REQ-STD-3)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
