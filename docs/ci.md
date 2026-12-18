@@ -4,8 +4,12 @@ For the repository owner
 
 The repository lives at `github.com/SvatahLabs/Yam` and GitHub Actions is the
 only CI. Three workflows:
-- `.github/workflows/ci.yml` runs on every push and pull request, and nightly.
-  It answers one question: did this commit break something?
+- `.github/workflows/ci.yml` runs on every pull request, on a push to main, and
+  nightly. It answers one question: did this commit break something?
+  - A branch with no pull request is tested by a manual dispatch:
+    `gh workflow run ci.yml --ref <branch>`.
+  - A push to any branch used to run it too. Each change then ran twice, which
+    doubled the macOS runners it asked for, and GitHub often had none to give.
 - `.github/workflows/monitors.yml` runs nightly. It watches what moves with no
   commit: the published npm package, and the images GitHub serves as
   `*-latest`.
@@ -76,7 +80,7 @@ risking two working gates for.
 `self-parity` and `appium-emulator` stay nightly for now. Each has been green
 once, and `self-parity` costs twenty-six minutes a run — a leg that has passed
 one time is not yet evidence that it passes reliably, and the thing it would
-catch is not worth half an hour on every push until it is. Promote them when a
+catch is not worth half an hour on every pull request until it is. Promote them when a
 week of nightlies has been green.
 
 Nightly is not advisory: each fails its leg when its gate could not run — exit 2
@@ -139,7 +143,7 @@ If a future hosted image stops granting it, attach one Mac. About twenty minutes
 5. **Point the leg at the runner.** In `ci.yml`, the macOS entry of
    `desktop-conformance`'s matrix names its runner; change its `os` from
    `macos-latest` to the label set `[self-hosted, macOS, ax-gate]` and the next
-   push runs the gate there. `tools/repo-checks/test/ci.test.ts` still requires
+   pull request runs the gate there. `tools/repo-checks/test/ci.test.ts` still requires
    the two legs to have different hosts and to run no test suite beside the
    gate.
 
@@ -159,8 +163,8 @@ named cannot be compared with anybody's.
 
 ## 4. Status
 
-- Every leg in section 1 runs on hosted runners, on every push and on the nightly
-  schedule — except `model-evals`, which runs on the schedule and on a manual
+- Every leg in section 1 runs on hosted runners, on every pull request, every
+  push to main and the nightly schedule — except `model-evals`, which runs on the schedule and on a manual
   dispatch — and was green at `669430e` and in the scheduled runs after it.
   `self-parity`, `desktop-conformance-linux` and `appium-emulator` were added
   after that, run only on the schedule and on dispatch, and have no green run
