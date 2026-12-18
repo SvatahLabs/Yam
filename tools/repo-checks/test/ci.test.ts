@@ -97,9 +97,10 @@ describe("the CI workflow (T0.2, T13.2)", () => {
     expect(publish?.if).toContain("inputs.publish");
   });
 
-  it("runs on every push and on pull requests", () => {
-    expect(github.on?.push).toBeDefined();
+  it("runs on a push to main and on pull requests, not on a push to any branch", () => {
+    expect((github.on?.push as { branches?: string[] } | undefined)?.branches).toEqual(["main"]);
     expect(github.on?.pull_request).toBeDefined();
+    expect(github.on?.workflow_dispatch).toBeDefined();
   });
 
   it("the workspace job covers three operating systems on Node 22 LTS (REQ-NFR-7)", () => {
@@ -239,7 +240,7 @@ describe("the CI workflow (T0.2, T13.2)", () => {
     });
   }
 
-  it("runs the Linux AT-SPI gate on every push, and lets it block one", () => {
+  it("runs the Linux AT-SPI gate on every pull request and push to main, and lets it block one", () => {
     // No `if` at all: it runs on whatever the workflow runs on.
     expect(github.jobs["desktop-conformance-linux"]!.if).toBeUndefined();
     // And it blocks: a leg that cannot fail the run is not a gate.
