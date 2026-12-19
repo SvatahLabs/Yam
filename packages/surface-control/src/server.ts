@@ -252,6 +252,14 @@ export interface BrokerOptions {
   /** What the OS says about processes; a test hands in a written-down tree. */
   readonly processTable?: ProcessTable;
   /**
+   * The broker's own pid, which no person's process has above it (design §3.3). With the OS's own table it is this
+   * process's. With a written-down `processTable` it is none (0) unless the test names one: the tree's numbers are made
+   * up, yet they share their space with the real pid. On a Windows runner the test worker was once pid 8 or 12, a
+   * process of such a tree, and every view opened under it was refused as the broker's own (CI run 49665951690: 403
+   * at watchIn and cockpitIn in display-decided.test.ts, while views in another terminal were allowed).
+   */
+  readonly brokerPid?: number;
+  /**
    * How long sessions and holds last (PA-17): idle, in all, and an explicit
    * hold. Defaults are thirty minutes idle, eight hours, and two hours.
    */
@@ -706,6 +714,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   });
   const principals = new Principals({
     table,
+    brokerPid: options.brokerPid ?? (options.processTable === undefined ? process.pid : 0),
     // What an agent was allowed until it disconnected goes when it does (design §5.1).
     onAgentGone: (agent) => {
       requests.forgetAgent(agent);

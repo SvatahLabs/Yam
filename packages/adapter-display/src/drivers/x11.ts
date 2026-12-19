@@ -848,6 +848,12 @@ export async function gnomeOverviewOwner(candidates: readonly string[] = GDBUS_C
 /** The longest one question to the accessibility bus may take, and the whole look at a point. */
 const ATSPI_CALL_MS = 1_000;
 const ATSPI_TOTAL_MS = 2_500;
+/** How long a look at a point may take: each question to the bus, and the whole look. */
+export interface AtspiBounds {
+  readonly callMs: number;
+  readonly totalMs: number;
+}
+const ATSPI_BOUNDS: AtspiBounds = { callMs: ATSPI_CALL_MS, totalMs: ATSPI_TOTAL_MS };
 const ATSPI_NULL = "/org/a11y/atspi/null";
 /**
  * How far the walk probes a container that answers GetAccessibleAtPoint with
@@ -867,8 +873,8 @@ export const NO_ATSPI = {
 } as const;
 
 /** One `gdbus` call: its standard output, or nothing when it failed or took too long. */
-function gdbus(program: string, args: readonly string[], until: number): Promise<string | undefined> {
-  const wait = Math.max(1, Math.min(ATSPI_CALL_MS, until - Date.now()));
+function gdbus(program: string, args: readonly string[], until: number, callMs: number = ATSPI_CALL_MS): Promise<string | undefined> {
+  const wait = Math.max(1, Math.min(callMs, until - Date.now()));
   return new Promise((done) => {
     const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", LANG: "C.UTF-8" };
     for (const name of ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "DISPLAY", "AT_SPI_BUS_ADDRESS"]) if (process.env[name] !== undefined) env[name] = process.env[name];
@@ -883,7 +889,12 @@ function gdbus(program: string, args: readonly string[], until: number): Promise
       clearTimeout(timer);
       done(undefined);
     });
-    child.on("exit", (code) => {
+    /*
+     * Its answer is whole only once its output has closed: `exit` can come
+     * before the last of what it wrote has been read, and a GetAddress read
+     * as empty there was "no accessibility bus" (CI run 49210340595, macOS).
+     */
+    child.on("close", (code) => {
       clearTimeout(timer);
       done(code === 0 ? out : undefined);
     });
@@ -932,22 +943,23 @@ export async function atspiElementAt(
   point: DisplayPoint,
   window: WindowInfo,
   candidates: readonly string[] = GDBUS_CANDIDATES,
+  bounds: AtspiBounds = ATSPI_BOUNDS,
 ): Promise<{ readonly element?: HitElement; readonly actionable?: HitElement; readonly unavailable?: string }> {
   // The first of the candidates that is there and runs, as for python3: never one PATH would choose.
   const program = findPython(candidates);
   if (program === undefined) return { unavailable: NO_ATSPI.tool };
   const pid = window.owner?.pid;
   if (pid === undefined) return { unavailable: NO_ATSPI.application };
-  const until = Date.now() + ATSPI_TOTAL_MS;
+  const until = Date.now() + bounds.totalMs;
   let address = process.env["AT_SPI_BUS_ADDRESS"];
   if (address === undefined || address === "") {
-    const answer = await gdbus(program, ["call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress"], until);
+    const answer = await gdbus(program, ["call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress"], until, bounds.callMs);
     address = answer === undefined ? undefined : firstGVariantString(answer);
   }
   if (address === undefined || address === "") return { unavailable: NO_ATSPI.bus };
   const on = ["--address", address];
   const children = async (bus: string, path: string): Promise<Array<{ bus: string; path: string }> | undefined> => {
-    const answer = await gdbus(program, ["call", ...on, "--dest", bus, "--object-path", path, "--method", "org.a11y.atspi.Accessible.GetChildren"], until);
+    const answer = await gdbus(program, ["call", ...on, "--dest", bus, "--object-path", path, "--method", "org.a11y.atspi.Accessible.GetChildren"], until, bounds.callMs);
     return answer === undefined ? undefined : gvariantReferences(answer);
   };
   const apps = await children("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root");
@@ -955,7 +967,7 @@ export async function atspiElementAt(
   let app: { bus: string; path: string } | undefined;
   for (const one of apps) {
     if (Date.now() >= until) return { unavailable: NO_ATSPI.slow };
-    const answer = await gdbus(program, ["call", ...on, "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID", one.bus], until);
+    const answer = await gdbus(program, ["call", ...on, "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID", one.bus], until, bounds.callMs);
     // gdbus prints the pid typed, "(uint32 4242,)": the number after the type, never the 32 of its name.
     if (answer !== undefined && Number(/^\(\s*(?:uint32\s+)?(\d+)\s*,?\s*\)\s*$/.exec(answer.trim())?.[1]) === pid) {
       app = one;
@@ -964,7 +976,7 @@ export async function atspiElementAt(
   }
   if (app === undefined) return { unavailable: NO_ATSPI.application };
   const atPoint = async (from: { bus: string; path: string }): Promise<{ bus: string; path: string } | undefined> => {
-    const answer = await gdbus(program, ["call", ...on, "--dest", from.bus, "--object-path", from.path, "--method", "org.a11y.atspi.Component.GetAccessibleAtPoint", String(point.x), String(point.y), "0"], until);
+    const answer = await gdbus(program, ["call", ...on, "--dest", from.bus, "--object-path", from.path, "--method", "org.a11y.atspi.Component.GetAccessibleAtPoint", String(point.x), String(point.y), "0"], until, bounds.callMs);
     const found = answer === undefined ? undefined : gvariantReferences(answer)[0];
     return found === undefined || found.path === ATSPI_NULL ? undefined : found;
   };
@@ -978,7 +990,7 @@ export async function atspiElementAt(
   const inChild = async (from: { bus: string; path: string }): Promise<{ bus: string; path: string } | undefined> => {
     for (const child of ((await children(from.bus, from.path)) ?? []).slice(0, ATSPI_PROBE_CHILDREN)) {
       if (Date.now() >= until) return undefined;
-      const answer = await gdbus(program, ["call", ...on, "--dest", child.bus, "--object-path", child.path, "--method", "org.a11y.atspi.Component.GetExtents", "0"], until);
+      const answer = await gdbus(program, ["call", ...on, "--dest", child.bus, "--object-path", child.path, "--method", "org.a11y.atspi.Component.GetExtents", "0"], until, bounds.callMs);
       const box = answer === undefined ? undefined : /\(\s*\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/.exec(answer);
       if (box === undefined || box === null) continue;
       const [x, y, width, height] = [Number(box[1]), Number(box[2]), Number(box[3]), Number(box[4])];
@@ -1006,7 +1018,7 @@ export async function atspiElementAt(
   }
   if (current === undefined) return { unavailable: Date.now() >= until ? NO_ATSPI.slow : NO_ATSPI.nothing };
   const ask = async (node: { bus: string; path: string }, method: string, args: readonly string[] = []): Promise<string | undefined> => {
-    const answer = await gdbus(program, ["call", ...on, "--dest", node.bus, "--object-path", node.path, "--method", method, ...args], until);
+    const answer = await gdbus(program, ["call", ...on, "--dest", node.bus, "--object-path", node.path, "--method", method, ...args], until, bounds.callMs);
     return answer === undefined ? undefined : firstGVariantString(answer);
   };
   const named = async (node: { bus: string; path: string }, role: string): Promise<HitElement> => {

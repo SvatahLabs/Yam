@@ -30,6 +30,52 @@ export interface SeeReport {
 
 let opened = 0;
 
+/*
+ * What a page said went wrong, kept from when it was opened, for the message
+ * when its window never draws (CI run 50374484248: "#rail-flows" not drawn in
+ * 30 s, and nothing said why).
+ */
+const TROUBLE = new WeakMap<Page, string[]>();
+function troubleOf(page: Page): string[] {
+  let said = TROUBLE.get(page);
+  if (said === undefined) {
+    const kept: string[] = [];
+    said = kept;
+    TROUBLE.set(page, kept);
+    const keep = (line: string): void => {
+      kept.push(line.slice(0, 300));
+      if (kept.length > 5) kept.shift();
+    };
+    page.on("pageerror", (error) => keep(`page error: ${error.message}`));
+    page.on("console", (message) => {
+      if (message.type() === "error") keep(`console: ${message.text()}`);
+    });
+    // A request the next state's load cancels (the event stream, net::ERR_ABORTED) is no trouble.
+    page.on("requestfailed", (request) => {
+      const why = request.failure()?.errorText ?? "no reason";
+      if (!why.includes("ERR_ABORTED")) keep(`request failed: ${request.url()} (${why})`);
+    });
+    page.on("crash", () => keep("the page crashed"));
+  }
+  return said;
+}
+
+/** Wait for what a window draws once it is open, and say what the page showed if it never comes. */
+async function drawnOrSaid(page: Page, selector: string, state: SeeState): Promise<void> {
+  try {
+    await page.locator(selector).first().waitFor({ timeout: 30_000 });
+  } catch (error) {
+    const shown = await Promise.race([
+      page
+        .evaluate(() => `${document.readyState}, ${String(document.getElementsByTagName("*").length)} elements, saying "${(document.body?.innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 200)}"`)
+        .catch((why: unknown) => `not readable (${String(why).slice(0, 120)})`),
+      new Promise<string>((done) => setTimeout(() => done("not answering in 5 s"), 5_000).unref()),
+    ]);
+    const trouble = troubleOf(page);
+    throw new Error(`${state.name}: ${selector} was not drawn in 30 s. The page at ${page.url()} was ${shown}; ${trouble.length === 0 ? "it reported no error" : trouble.join("; ")}`, { cause: error });
+  }
+}
+
 /** Open a state in a page, and reach it as a person does. */
 export async function open(page: Page, host: SeeHost, state: SeeState, theme: string): Promise<void> {
   // A state that changes once reached is the host's under a name of its own: the pass draws each size and theme at once (W5-1263).
@@ -44,6 +90,7 @@ export async function open(page: Page, host: SeeHost, state: SeeState, theme: st
     ...(state.noMark === undefined ? {} : { noMark: state.noMark }),
   });
   const address = `${host.origin}/?state=${encodeURIComponent(key)}${state.small === true ? "&small=1" : ""}#${hash.toString()}`;
+  troubleOf(page);
   // Windows can run out of socket buffers for a moment on a busy runner (ERR_NO_BUFFER_SPACE, CI run
   // 48717517199): that is the machine, not the page, so it is asked again, a few times, before failing.
   for (let attempt = 1; ; attempt += 1) {
@@ -55,13 +102,7 @@ export async function open(page: Page, host: SeeHost, state: SeeState, theme: st
       await new Promise<void>((done) => setTimeout(done, 1_000 * attempt));
     }
   }
-  if (state.small === true) {
-    await page.locator("#small-window").waitFor({ timeout: 30_000 });
-  } else if (state.failedToOpen === undefined) {
-    await page.locator("#rail-flows").waitFor({ timeout: 30_000 });
-  } else {
-    await page.locator("#screen-welcome, .sv-welcome").first().waitFor({ timeout: 30_000 });
-  }
+  await drawnOrSaid(page, state.small === true ? "#small-window" : state.failedToOpen === undefined ? "#rail-flows" : "#screen-welcome, .sv-welcome", state);
   // Until it has settled, not for a fixed while (W2U-67): fonts in, the service's answers drawn, nothing moving.
   await settle(page);
   if (state.reach !== undefined) {
@@ -187,51 +228,85 @@ async function saysOf(page: Page, state: SeeState, at: string): Promise<Array<Om
   return found;
 }
 
-export async function seeAll(options: { shots?: string; only?: (name: string) => boolean } = {}): Promise<SeeReport> {
+export async function seeAll(options: { shots?: string; only?: (name: string) => boolean; within?: number } = {}): Promise<SeeReport> {
+  const began = Date.now();
   const renderer = buildRenderer();
   const host = await startHost(renderer.dir);
   let browser: Browser | undefined;
   const byKey = new Map<string, SeeFinding>();
   let measured = 0;
   const states = SEE_STATES.filter((one) => options.only === undefined || options.only(one.name));
+  const planned = states.reduce((sum, one) => sum + sizesOf(one).length * SEE_THEMES.length, 0);
+  // What each window is drawing, for the message when the pass runs out of time.
+  const drawing = new Map<string, string>();
+  /*
+   * The pass's own deadline, inside its test's (CI run 50374484248): a test
+   * that timed out left its pass drawing, beside the retry's and the next
+   * file's. Past it the browser is closed, so nothing of it goes on, and the
+   * pass says what it had measured and what it was drawing.
+   */
+  let timer: NodeJS.Timeout | undefined;
+  const outOfTime =
+    options.within === undefined
+      ? new Promise<never>(() => undefined)
+      : new Promise<never>((_, fail) => {
+          timer = setTimeout(() => {
+            fail(new Error(`the pass ran out of its ${String(options.within)} ms with ${String(measured)} of ${String(planned)} states drawn and measured; still drawing ${[...drawing.values()].join("; ") || "nothing"}`));
+          }, Math.max(0, options.within! - (Date.now() - began)));
+        });
   try {
     browser = await chromium.launch();
     if (options.shots !== undefined) mkdirSync(options.shots, { recursive: true });
-    await Promise.all(
-      ALL_SIZES.flatMap((size) =>
-        SEE_THEMES.map(async (theme) => {
-          const here = states.filter((one) => sizesOf(one).includes(size));
-          if (here.length === 0) return;
-          const context = await browser!.newContext({
-            viewport: { width: size.width, height: size.height },
-            colorScheme: theme,
-            deviceScaleFactor: size.scale ?? 1,
-            reducedMotion: "reduce",
-          });
-          await context.addInitScript(bridgeScript());
-          const page = await context.newPage();
-          await page.clock.setFixedTime(new Date(SEE_NOW));
-          const at = `${size.name} ${theme}`;
-          for (const state of here) {
-            await open(page, host, state, theme);
-            for (const finding of [...(await findingsOf(page, state.name, at)), ...(await missingOf(page, state, at)), ...(await saysOf(page, state, at))]) {
-              const known = byKey.get(finding.key);
-              if (known === undefined) byKey.set(finding.key, { key: finding.key, state: finding.state, rule: finding.rule, detail: finding.detail, seen: [finding.at] });
-              else if (!known.seen.includes(finding.at)) known.seen.push(finding.at);
-            }
-            if (options.shots !== undefined) await page.screenshot({ path: join(options.shots, `${state.name}-${size.name.replace("%", "")}-${theme}.png`) });
-            measured += 1;
-          }
-          await context.close();
-        }),
-      ),
+    const windows = ALL_SIZES.flatMap((size) => SEE_THEMES.map((theme) => ({ size, theme, here: states.filter((one) => sizesOf(one).includes(size)) }))).filter(
+      (one) => one.here.length > 0,
     );
+    // Once one window fails the others draw nothing more: the pass has failed, and its work would only slow what runs beside it.
+    let failed = false;
+    const lane = async ({ size, theme, here }: (typeof windows)[number]): Promise<void> => {
+      const context = await browser!.newContext({
+        viewport: { width: size.width, height: size.height },
+        colorScheme: theme,
+        deviceScaleFactor: size.scale ?? 1,
+        reducedMotion: "reduce",
+      });
+      await context.addInitScript(bridgeScript());
+      const page = await context.newPage();
+      await page.clock.setFixedTime(new Date(SEE_NOW));
+      const at = `${size.name} ${theme}`;
+      for (const state of here) {
+        if (failed) return;
+        drawing.set(at, `${state.name} at ${at}`);
+        await open(page, host, state, theme);
+        for (const finding of [...(await findingsOf(page, state.name, at)), ...(await missingOf(page, state, at)), ...(await saysOf(page, state, at))]) {
+          const known = byKey.get(finding.key);
+          if (known === undefined) byKey.set(finding.key, { key: finding.key, state: finding.state, rule: finding.rule, detail: finding.detail, seen: [finding.at] });
+          else if (!known.seen.includes(finding.at)) known.seen.push(finding.at);
+        }
+        if (options.shots !== undefined) await page.screenshot({ path: join(options.shots, `${state.name}-${size.name.replace("%", "")}-${theme}.png`) });
+        measured += 1;
+      }
+      drawing.delete(at);
+      await context.close();
+    };
+    const drawn = Promise.all(
+      windows.map(async (one) => {
+        try {
+          await lane(one);
+        } catch (error) {
+          failed = true;
+          throw error;
+        }
+      }),
+    );
+    // Past the deadline what is still drawing fails as the browser closes under it, and is not waited for.
+    drawn.catch(() => undefined);
+    await Promise.race([outOfTime, drawn]);
   } finally {
+    clearTimeout(timer);
     await browser?.close();
     await host.close();
     renderer.remove();
   }
   const findings = [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
-  const planned = states.reduce((sum, one) => sum + sizesOf(one).length * SEE_THEMES.length, 0);
   return { findings, measured, planned, states: states.map((one) => one.name) };
 }

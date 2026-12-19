@@ -50,23 +50,32 @@ describe("every case against every broken fake (W3A-12; verification contract st
       else row.own.push(id);
     }
     for (const Make of CAUGHT) rows.push({ Make, own: [] });
-    // Six fakes at a time, each case in turn: a case that times what it sees can be late under that load,
-    // so an answer off the diagonal is asked again alone before it counts.
-    const failing = new Map<Broken, string[]>();
+    /*
+     * Six fakes at a time, each case in turn: a case that times what it sees
+     * can be late under that load, so an answer off the diagonal is asked
+     * again alone before it counts. Alone means once the six are done: asked
+     * again inside its worker, the other five still ran beside it, and a
+     * fake that clicks correctly failed multi-click twice in a row (CI run
+     * 49389390153 attempt 2 on Linux; 49362496613 on macOS).
+     */
+    const answers = new Map<Broken, Map<string, boolean>>();
+    const doubted: Array<{ Make: Broken; one: DriverCase }> = [];
     let next = 0;
     const worker = async (): Promise<void> => {
       for (let r = next++; r < rows.length; r = next++) {
         const { Make, own } = rows[r]!;
-        const found: string[] = [];
+        const answer = new Map<string, boolean>();
         for (const one of DRIVER_CASES) {
-          let failed = await fails(Make, one);
-          if (failed !== own.includes(one.id)) failed = await fails(Make, one);
-          if (failed) found.push(one.id);
+          const failed = await fails(Make, one);
+          answer.set(one.id, failed);
+          if (failed !== own.includes(one.id)) doubted.push({ Make, one });
         }
-        failing.set(Make, found);
+        answers.set(Make, answer);
       }
     };
     await Promise.all(Array.from({ length: 6 }, worker));
+    for (const { Make, one } of doubted) answers.get(Make)!.set(one.id, await fails(Make, one));
+    const failing = new Map<Broken, string[]>(rows.map(({ Make }) => [Make, DRIVER_CASES.map((one) => one.id).filter((id) => answers.get(Make)!.get(id) === true)]));
     const lines = rows.map(({ Make, own }) => `${new Make(undefined as never).name}\t${own.join(",") || "-"}\t${failing.get(Make)!.join(",")}`);
     // `YAM_BROKEN_MATRIX=<file>` keeps which cases each broken fake failed, for the record.
     if (process.env["YAM_BROKEN_MATRIX"]) writeFileSync(process.env["YAM_BROKEN_MATRIX"], `${lines.join("\n")}\n`);
@@ -196,6 +205,29 @@ describe("a case a slow oracle cannot beat (W3A-91)", () => {
     const failed = await runCase(slow, one).then(() => undefined, (error: unknown) => error);
     expect(failed).toBeInstanceOf(Mismatch);
   }, 30_000);
+});
+
+describe("a fake that clicks correctly passes multi-click however busy its process (CI run 49389390153)", () => {
+  it("its presses are one gesture while other work in the process takes 600 ms whenever it is let in", async () => {
+    const one = DRIVER_CASES.find((each) => each.id === "multi-click")!;
+    /*
+     * Six broken fakes ran at a time in one process, and one's work held
+     * another's double click apart past 250 ms. Here that work waits for the
+     * click to give way after its first press: a fake that does not give way
+     * between presses is not held apart by it.
+     */
+    class Busy extends FakeDriver {
+      protected override down(button: number): void {
+        super.down(button);
+        queueMicrotask(() => {
+          const until = Date.now() + 600;
+          while (Date.now() < until);
+        });
+      }
+    }
+    const answer = await runCase(async () => fakeBench((screen) => new Busy(screen)), one);
+    expect(answer.skipped).toBeUndefined();
+  }, 20_000);
 });
 
 describe("a window still opening is read where it comes to rest (W4-109)", () => {

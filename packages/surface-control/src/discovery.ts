@@ -129,12 +129,12 @@ export function discoverAdapters(registeredAdapters: string[]): AdapterReadiness
  * for this one; a connect asks for the cheap one and then lets the adapter
  * refuse with its own sentence.
  */
-export async function probeAdapters(registeredAdapters: string[]): Promise<AdapterReadiness[]> {
+export async function probeAdapters(registeredAdapters: string[], options: { readonly waitMs?: number } = {}): Promise<AdapterReadiness[]> {
   const known = new Set([...Object.keys(ADAPTER_PLATFORMS), ...registeredAdapters]);
   return await Promise.all(
     [...known].sort().map(async (name) => {
       const table = checkAdapterReadiness(name, registeredAdapters);
-      const probe = await probeAdapter(name);
+      const probe = await probeAdapter(name, options);
       return {
         ...table,
         probe,

@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverBroker, helloBroker, writePolicy } from "@svatah/yam-surface-control";
+import { HELPER_START_MS } from "@svatah/yam-adapter-display";
 import { connectToBroker } from "../src/commands/surface-control.js";
 import { endWithThisProcess } from "./fixtures/ends-with.js";
 import { endBroker, removeTree } from "./fixtures/end-broker.js";
@@ -74,17 +75,30 @@ const CASES: ReadonlyArray<readonly string[]> = [
 
 type CliAnswer = { status?: string; error?: { code?: string; message?: string; next?: { kind?: string } } };
 
-function run(args: readonly string[], env: NodeJS.ProcessEnv): { code: number | null; answer: CliAnswer } {
-  const ran = spawnSync(process.execPath, [CLI, ...args.map((one) => (one === "BATCH" ? batch : one))], { encoding: "utf8", env, timeout: 60_000 });
+function run(args: readonly string[], env: NodeJS.ProcessEnv, limitMs = 60_000): { code: number | null; answer: CliAnswer } {
+  const began = Date.now();
+  const ran = spawnSync(process.execPath, [CLI, ...args.map((one) => (one === "BATCH" ? batch : one))], { encoding: "utf8", env, timeout: limitMs });
   const text = `${ran.stdout}`.trim();
   let answer = {};
   try {
     answer = JSON.parse(text.slice(text.indexOf("{"))) as object;
   } catch {
-    throw new Error(`not JSON (exit ${String(ran.status)}): ${ran.stdout}${ran.stderr}`);
+    const ended = ran.signal === null ? `exit ${String(ran.status)}` : `ended by ${ran.signal} at the ${String(limitMs)} ms limit`;
+    throw new Error(`not JSON (${ended}, after ${String(Date.now() - began)} ms): ${ran.stdout}${ran.stderr}`);
   }
   return { code: ran.status, answer };
 }
+
+/**
+ * How long a connect that reaches the display adapter may take. On Windows it
+ * starts the screen helper, whose PowerShell compiles its C# with `Add-Type`
+ * at every start, to ask what this computer can do, and may start it again
+ * for the session: each start is bounded by the helper's own
+ * `HELPER_START_MS`, not by its 2 s watchdog. 60 s was enough only while that
+ * watchdog killed a helper before it had started; on a busy runner two cold
+ * starts and a node start took longer (CI run 50451627697).
+ */
+const REACHES_THE_ADAPTER_MS = 2 * HELPER_START_MS + 60_000;
 
 /** The two display calls a script can make without a session: both need `screen.view` on the display. */
 const CONNECTS = CASES.slice(0, 2);
@@ -167,7 +181,7 @@ describe("the command line and the service, through the decision point (CA-K05)"
       },
     ]);
     try {
-      const { answer } = run(CONNECTS[0]!.map((one) => (one === "primary" ? id : one)), process.env);
+      const { answer } = run(CONNECTS[0]!.map((one) => (one === "primary" ? id : one)), process.env, REACHES_THE_ADAPTER_MS);
       expect(answer.error?.message ?? "").not.toMatch(NOT_YET);
       // On Linux, macOS and Windows (which has a driver now) the decision point lets it through to the adapter; whether a screen answers is this computer's.
       expect(answer.error?.code ?? "", JSON.stringify(answer)).not.toBe("PERMISSION_REQUIRED");

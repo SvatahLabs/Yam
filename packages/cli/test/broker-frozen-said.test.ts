@@ -11,19 +11,31 @@ import type { Socket } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeBrokerDescriptor } from "@svatah/yam-surface-control";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "bin.js");
 
+/** The sentence the command says once while it waits for the broker. */
+const WAITING = "Yam's background service is running and has not answered; waiting up to a minute for it";
+
 /*
- * How long the command is given to say it. The Windows runner starts the CLI in
- * about three seconds, before its two health checks of two seconds each (CI run
- * 48275306992: the minute's case took 67 s there), so it is given longer.
+ * The command, with this file's state and registry, and everything it has said so far. The wait never reaches a real
+ * broker.
  */
-const SAYS_WITHIN_MS = process.platform === "win32" ? 15_000 : 6_000;
+function accessStatus(): { command: ChildProcess; said: () => string; closed: Promise<number | null> } {
+  const command = spawn(process.execPath, [CLI, "access", "status"], {
+    env: { ...process.env, YAM_BROKER_STATE_DIR: join(root, "state"), YAM_STOP_REGISTRY: join(root, "registry") },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let said = "";
+  command.stderr.on("data", (chunk: Buffer) => (said += chunk.toString()));
+  command.stdout.on("data", (chunk: Buffer) => (said += chunk.toString()));
+  const closed = new Promise<number | null>((done) => command.on("close", (exit) => done(exit)));
+  return { command, said: () => said, closed };
+}
 
 const held: Socket[] = [];
 let broker: Server;
@@ -44,39 +56,47 @@ afterAll(async () => {
 });
 
 describe("a command, while Yam's broker does not answer (W5-1300)", () => {
-  it("says within seconds that it is waiting for the broker, once", async () => {
-    // A command of its own, with this file's state and registry, killed at the end: the wait never reaches a real broker.
-    const command = spawn(process.execPath, [CLI, "access", "status"], {
-      env: { ...process.env, YAM_BROKER_STATE_DIR: join(root, "state"), YAM_STOP_REGISTRY: join(root, "registry") },
-      stdio: ["ignore", "pipe", "pipe"],
+  /*
+   * The promise is that the person hears of the wait while it lasts, not after the minute as before W5-1300. The test
+   * waited a fixed six seconds and then looked, so it measured the runner too: the CLI's start and its two health
+   * checks of two seconds each took longer than that on a busy macOS runner, which had said nothing yet (CI runs
+   * 49285602520 and 49318465392, `expected '' to contain`). It waits for the sentence itself now, and holds the
+   * command to have said it while it was still waiting: a command that says it only at the minute has ended by then.
+   */
+  it("says that it is waiting for the broker while it waits", async () => {
+    const { command, said, closed } = accessStatus();
+    let ended = false;
+    void closed.then(() => (ended = true));
+    await new Promise<void>((done) => {
+      const look = setInterval(() => {
+        if (said().includes(WAITING) || ended) {
+          clearInterval(look);
+          done();
+        }
+      }, 50);
     });
-    let said = "";
-    command.stderr.on("data", (chunk: Buffer) => (said += chunk.toString()));
-    command.stdout.on("data", (chunk: Buffer) => (said += chunk.toString()));
-    await new Promise((done) => setTimeout(done, SAYS_WITHIN_MS));
+    const endedFirst = ended;
     command.kill("SIGKILL");
-    expect(said).toContain("Yam's background service is running and has not answered");
-    expect(said.split("has not answered").length - 1).toBe(1);
-  }, SAYS_WITHIN_MS + 9_000);
+    await closed;
+    expect(endedFirst, `the command ended before it said it was waiting; it said: ${said()}`).toBe(false);
+    expect(said()).toContain(WAITING);
+  }, 90_000);
 
   /*
    * W5-1414 (the wave 5 re-verify, rg lin/run/case-app-s1b.log): after the minute, the command ended in an uncaught
    * Error and a Node stack trace, exit 1, telling the person to run the developer command `yam surface broker`.
    */
   it("after the minute, says in a sentence what to do, with no stack trace (W5-1414)", async () => {
-    const command = spawn(process.execPath, [CLI, "access", "status"], {
-      env: { ...process.env, YAM_BROKER_STATE_DIR: join(root, "state"), YAM_STOP_REGISTRY: join(root, "registry") },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let said = "";
-    command.stderr.on("data", (chunk: Buffer) => (said += chunk.toString()));
-    command.stdout.on("data", (chunk: Buffer) => (said += chunk.toString()));
-    const code = await new Promise<number | null>((done) => command.on("close", (exit) => done(exit)));
+    const { said: saidSoFar, closed } = accessStatus();
+    const code = await closed;
+    const said = saidSoFar();
     expect(code).toBe(1);
     expect(said).not.toMatch(/\n\s+at /);
     expect(said).not.toContain("Error:");
     expect(said).not.toContain("yam surface broker");
     expect(said).toContain(`has not answered for a minute`);
     expect(said).toContain(`kill ${String(process.pid)}`);
+    // Said once over the whole minute, though the command asks the broker again every few seconds (W5-1300).
+    expect(said.split(WAITING).length - 1).toBe(1);
   }, 90_000);
 });
