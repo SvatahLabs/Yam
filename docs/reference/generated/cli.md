@@ -1032,7 +1032,7 @@ Exit codes: 0 ok · 1 failed
 ```text
 yam surface doctor [--adapter <name>] [--json]
 
-Whether this host can reach each adapter: the browser, the pty, the server, the permission, the session, screen recording.
+Whether this host can reach each adapter: the browser, the pty, the server, the permission, the session, screen recording. An adapter that cannot be reached here, and the screen's rows on a host with no screen, only warn unless you name that adapter with --adapter, where they fail.
 
   --adapter <name>  one of playwright, bidi, ax, uia, atspi, process, http, appium, display
   --json            one JSON document on stdout, nothing else
