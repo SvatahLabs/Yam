@@ -112,6 +112,14 @@ describe("the workspace's tests, the timed packages after the rest (W5-63)", () 
     expect(whyItFailed([{ message: "x".repeat(500) }])).toHaveLength(400);
   });
 
+  it("says on which line of the test file each failed try failed, from Vitest's parsed stack or the stack's text", () => {
+    const parsed = { message: "expected undefined to be 'succeeded'", stacks: [{ file: "D:/a/Yam/Yam/node_modules/chai/index.js", line: 9 }, { file: "D:/a/Yam/Yam/packages/cli/test/c.test.ts", line: 128, column: 7 }] };
+    const text = { message: "expected undefined to be 'succeeded'", stack: "AssertionError: x\n    at D:\\a\\Yam\\Yam\\packages\\cli\\test\\c.test.ts:114:7" };
+    expect(whyItFailed([parsed, text], "test/c.test.ts")).toBe("expected undefined to be 'succeeded' (line 128) | expected undefined to be 'succeeded' (line 114)");
+    // Neither says where: the message alone, as before.
+    expect(whyItFailed([{ message: "boom", stack: "Error: boom\n    at elsewhere.js:1:1" }], "test/c.test.ts")).toBe("boom");
+  });
+
   it("says what it would run with --dry-run, and runs nothing", () => {
     // Without calm mode, which CI's Windows and macOS step sets for every test it runs, this one included (run 48837360112).
     const env = { ...process.env };
