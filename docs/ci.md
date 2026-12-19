@@ -35,7 +35,12 @@ only CI. Three workflows:
 - `scripts/appium-conformance.mjs` runs a case again once, but only when the
   device lost its browser ("not connected to DevTools", or no device), never when
   a check failed.
-- Both name what passed only on a retry, as a warning on the run.
+- `.github/workflows/rerun-unacquired.yml` re-runs a finished `ci.yml` or
+  `monitors.yml` run's failed jobs, at most twice, but only when every job that
+  failed or was cancelled says GitHub never gave it a runner ("not acquired by
+  Runner"). On 2026-12-18 that alone turned three of main's runs red. A run with
+  a job that ran and failed stays red (`scripts/rerun-unacquired.mjs`).
+- The first two name what passed only on a retry, as a warning on the run.
 - One exception retries an assertion. The Windows and macOS test steps run in
   calm mode: one package at a time, with a failed Vitest test retried up to
   twice and named the same way. On those 3- and 4-CPU runners, each run made a
