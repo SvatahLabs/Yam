@@ -15,7 +15,7 @@ import {
 import type { ReferenceStore } from "./references.js";
 import type { CoordinationStore } from "./coordination.js";
 import { hashInput } from "./coordination.js";
-import { forgetReadyAfter, heldByAnotherReason } from "./probes.js";
+import { DISPLAY_LIST_WAIT_MS, forgetReadyAfter, heldByAnotherReason } from "./probes.js";
 import { installedYamApp } from "./app-owner.js";
 import type { EventStore } from "./events.js";
 import type { RedactionPolicy } from "./redaction.js";
@@ -480,7 +480,8 @@ export async function dispatchTargets(
    * version the host said and the reason it could not be asked — and its
    * targets are ready by the same probe, not by the table beside it.
    */
-  const probed = await probeAdapters(input.registeredAdapters ?? []);
+  // A list does not wait out a screen helper's cold start (run 50460592452): it says the screen is still starting.
+  const probed = await probeAdapters(input.registeredAdapters ?? [], { waitMs: DISPLAY_LIST_WAIT_MS });
   // Not ready while macOS holds another program, as connect refuses then (D4, YB-10).
   const adapters = await Promise.all(probed.map(async (one) => {
     const held = one.available ? await heldByAnotherReason(one.adapter) : undefined;

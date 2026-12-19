@@ -172,18 +172,31 @@ export const DRIVEN_RANGES: Readonly<Record<string, string>> = drivenRanges();
  */
 const ABSENT_PROBE_MS = 10_000;
 
-/** Probe one adapter. Cached: `doctor` asks for all of them at once. */
-export async function probeAdapter(adapter: string): Promise<AdapterProbe> {
+/**
+ * How long a list of targets waits for the screen helper's answer. On Windows
+ * the helper compiles its C# at every start, and on a busy runner a cold start
+ * outlasted the service's 10 s read (`GET /targets` answered 503, run
+ * 50460592452). The list says the screen is still starting and keeps nothing,
+ * and the start goes on, so the next read has its answer. The doctor waits.
+ */
+export const DISPLAY_LIST_WAIT_MS = 5_000;
+
+/** What a list says of the screen while its helper is starting. */
+export const STILL_STARTING = "Yam's screen helper is still starting; ask again in a moment.";
+
+/** Probe one adapter. Cached: `doctor` asks for all of them at once. A list passes `waitMs`; see DISPLAY_LIST_WAIT_MS. */
+export async function probeAdapter(adapter: string, options: { readonly waitMs?: number } = {}): Promise<AdapterProbe> {
   const already = cache.get(adapter);
   if (already !== undefined && (already.probe.present || Date.now() - already.at < ABSENT_PROBE_MS)) {
     return already.probe;
   }
-  const answer = await runProbe(adapter);
+  const answer = await runProbe(adapter, options.waitMs);
   const withRange: AdapterProbe = {
     ...answer,
     ...(DRIVEN_RANGES[adapter] === undefined ? {} : { range: DRIVEN_RANGES[adapter] }),
   };
-  cache.set(adapter, { probe: withRange, at: Date.now() });
+  // Not an answer yet: kept, it would say "not ready" for ABSENT_PROBE_MS after the helper had answered.
+  if (answer.reason !== STILL_STARTING) cache.set(adapter, { probe: withRange, at: Date.now() });
   return withRange;
 }
 
@@ -198,12 +211,20 @@ export function forgetProbes(): void {
  * the holder's (D4): each ask starts the screen helper. Believed as long as a
  * probe that found nothing is.
  */
-let displayAsked: { readonly at: number; readonly answer: Promise<AdapterProbeAnswer> } | undefined;
+let displayAsked: { readonly at: number; readonly answer: Promise<AdapterProbeAnswer>; settled: boolean } | undefined;
 
 function displayAnswer(): Promise<AdapterProbeAnswer> | undefined {
   const own = adapterProbe("display");
   if (own === undefined) return undefined;
-  if (displayAsked === undefined || Date.now() - displayAsked.at >= ABSENT_PROBE_MS) displayAsked = { at: Date.now(), answer: own() };
+  // An ask still waiting is waited on, never asked again: each ask starts a helper, and a slow start would start more.
+  if (displayAsked === undefined || (displayAsked.settled && Date.now() - displayAsked.at >= ABSENT_PROBE_MS)) {
+    const asked = { at: Date.now(), answer: own(), settled: false };
+    asked.answer.then(
+      () => (asked.settled = true),
+      () => (asked.settled = true),
+    );
+    displayAsked = asked;
+  }
   return displayAsked.answer;
 }
 
@@ -240,6 +261,20 @@ export async function heldByAnotherReason(adapter: string, on: NodeJS.Platform =
   );
 }
 
+/** `promise`'s value, or undefined once `ms` have passed without one. */
+async function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** What a launch says when the browser it drives is not installed, in Playwright's words (adapter-playwright's surface.ts keeps them). */
 const BROWSER_MISSING = /executable doesn't exist/i;
 
@@ -258,7 +293,7 @@ export function forgetReadyAfter(failure: unknown): void {
   if (BROWSER_MISSING.test(failure.message) || BROWSER_MISSING.test(cause)) cache.delete(failure.adapter);
 }
 
-async function runProbe(adapter: string): Promise<AdapterProbe> {
+async function runProbe(adapter: string, waitMs?: number): Promise<AdapterProbe> {
   switch (adapter) {
     case "http":
       /*
@@ -503,8 +538,10 @@ async function runProbe(adapter: string): Promise<AdapterProbe> {
        * adapter registered how it answers; one that has not registered in this
        * process cannot be asked.
        */
-      const answer = await displayAnswer();
-      if (answer === undefined) return { present: false, reason: "the display adapter is not registered in this process." };
+      const asked = displayAnswer();
+      if (asked === undefined) return { present: false, reason: "the display adapter is not registered in this process." };
+      const answer = waitMs === undefined ? await asked : await within(asked, waitMs);
+      if (answer === undefined) return { present: false, reason: STILL_STARTING };
       return {
         present: answer.present,
         ...(answer.version === undefined ? {} : { version: answer.version }),
