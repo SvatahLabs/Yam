@@ -1071,7 +1071,15 @@ export function Shell(props: ShellProps): React.JSX.Element {
 
   /* ── keys (LLD §13.7: ⌘K, and the accelerators on the buttons) ─────────── */
 
-  useEffect(() => {
+  /*
+   * The keys are bound as a screen is drawn, not after (CI run 50135540898).
+   * As a passive effect the listener was replaced only once the browser had
+   * painted, so a key pressed as Runs appeared was read with the screen before
+   * it, still loading, and H did nothing. A layout effect runs in the commit
+   * that draws the screen: what the keys act on is never older than what is
+   * shown.
+   */
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       /*
        * Stop, in one key from anywhere in the window (PA-08, PA-10): the chord

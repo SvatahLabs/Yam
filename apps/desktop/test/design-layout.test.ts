@@ -51,6 +51,21 @@ async function windowOf(size: SeeSize, system: System, theme = "light", name = "
   return { page, close: () => context.close() };
 }
 
+/*
+ * Data, once it has drawn its table (W5-256's case passed only on a retry on
+ * Windows, CI run 50374454421; the failed try's words were not logged). After
+ * the rail's click `settle` waits until nothing the window asked for is on its
+ * way and the page holds still for three frames, but the answer is drawn a task
+ * or two after it arrives, and on a loaded runner, where Chromium favours
+ * frames after a click, three frames of "Loading…" can come first. So the
+ * cases wait for what they measure: the table's first cell drawn, then still.
+ */
+async function toData(page: Page): Promise<void> {
+  await goTo(page, "data");
+  await page.locator("#data-table tbody td").first().waitFor({ timeout: 30_000 });
+  await settle(page);
+}
+
 /** Each system at each size, with what went wrong at each said where. */
 async function everywhere(check: (page: Page) => Promise<string[]>, before?: (page: Page) => Promise<void>, theme = "light", state = "session-empty"): Promise<string[]> {
   const faults: string[] = [];
@@ -79,7 +94,7 @@ describe("a box keeps room around it (W5-215)", () => {
           const gap = Math.round(caption.top - alert.bottom);
           return gap >= 12 ? [] : [`the alert's foot is ${String(gap)} px above "Run data"`];
         }),
-      (page) => goTo(page, "data"),
+      (page) => toData(page),
     );
     expect(faults).toEqual([]);
   });
@@ -139,7 +154,7 @@ describe("Data's inspector draws a variable's name whole, and a file's name one 
             if (!scrolls && right > inspector.right - 8) found.push(`${value.textContent ?? ""} ends at ${String(Math.round(right))}, past the inspector's ${String(Math.round(inspector.right))} less its inset`);
             return found;
           }),
-        (page) => goTo(page, "data").then(() => chooseSecret(page, key)),
+        (page) => toData(page).then(() => chooseSecret(page, key)),
       );
       expect(faults).toEqual([]);
     });
@@ -162,7 +177,7 @@ describe("Data's inspector draws a variable's name whole, and a file's name one 
           }
           return found;
         }),
-      (page) => goTo(page, "data").then(() => chooseSecret(page, "user.password")),
+      (page) => toData(page).then(() => chooseSecret(page, "user.password")),
     );
     expect(faults).toEqual([]);
   });
@@ -257,7 +272,7 @@ describe("the palette's greyed row reads as unavailable, and its reason can be r
             return found;
           }),
         async (page) => {
-          await goTo(page, "data");
+          await toData(page);
           await page.keyboard.press("Meta+k");
           await page.locator(".sv-palette-input").fill("save data");
           await settle(page);
@@ -440,7 +455,7 @@ describe("an alert's mark sits on its first line, and Data's box keeps the table
           if (mark === undefined || said === undefined) return ["no mark or no sentence"];
           return Math.abs(mark - said) <= 2 ? [] : [`the mark's line ends at ${String(mark)}, its sentence's first at ${String(said)}`];
         }),
-      (page) => goTo(page, "data"),
+      (page) => toData(page),
     );
     expect(faults).toEqual([]);
   });
@@ -465,7 +480,7 @@ describe("an alert's mark sits on its first line, and Data's box keeps the table
           if (Math.abs(cell.left - caption.left) > 1) found.push(`the first cell's words start at ${String(cell.left)}, "Run data" at ${String(caption.left)}`);
           return found;
         }),
-      (page) => goTo(page, "data"),
+      (page) => toData(page),
     );
     expect(faults).toEqual([]);
   });
@@ -484,7 +499,7 @@ describe("Data's inspector breaks a value only where it must (W5-257)", () => {
           return lines.size === 1 ? [] : [`"${value.textContent ?? ""}" is drawn on ${String(lines.size)} lines`];
         }),
       async (page) => {
-        await goTo(page, "data");
+        await toData(page);
         await page.locator("#data-table tr", { hasText: "user.email" }).first().click();
         await settle(page);
       },

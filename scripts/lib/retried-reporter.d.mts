@@ -6,3 +6,6 @@
 export default class RetriedReporter {
   onFinished(files?: ReadonlyArray<unknown>): void;
 }
+
+/** The failed tries' errors in one line, short enough for a warning's summary. */
+export function whyItFailed(errors?: ReadonlyArray<unknown>): string;

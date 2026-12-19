@@ -6,21 +6,32 @@
  * passed on its second or third try is still a finding, so this reporter lists it
  * as a GitHub warning on the run's summary, where it is seen rather than lost.
  *
+ * Each warning also says why the failed tries failed. Vitest keeps their errors on a test
+ * that passed later, and without them a retry left nothing to fix from: nine Windows
+ * runs of stop-service-gone.test.ts said only "passed on try 2" (2026-12-19).
+ *
  * Vitest loads it by the path given to `--reporter`, beside its default reporter.
  */
+
+/** The failed tries' errors in one line, short enough for a warning's summary. */
+export function whyItFailed(errors = []) {
+  const said = errors.map((error) => String(error?.message ?? error).replace(/\s+/g, " ").trim()).filter((one) => one !== "");
+  const line = [...new Set(said)].join(" | ");
+  return line.length > 400 ? `${line.slice(0, 399)}…` : line;
+}
 export default class RetriedReporter {
   onFinished(files = []) {
     const retried = [];
     const walk = (task, names) => {
       const here = task.type === "suite" && task.name !== undefined && task.name !== "" ? [...names, task.name] : names;
       if (task.type === "test" && (task.result?.retryCount ?? 0) > 0 && task.result?.state === "pass") {
-        retried.push({ file: task.file?.name ?? "", name: [...names, task.name].join(" > "), tries: task.result.retryCount + 1 });
+        retried.push({ file: task.file?.name ?? "", name: [...names, task.name].join(" > "), tries: task.result.retryCount + 1, why: whyItFailed(task.result.errors) });
       }
       for (const child of task.tasks ?? []) walk(child, here);
     };
     for (const file of files) for (const child of file.tasks ?? []) walk(child, []);
     for (const one of retried) {
-      console.log(`::warning title=Passed after a retry::${one.file} > ${one.name} passed on try ${one.tries}`);
+      console.log(`::warning title=Passed after a retry::${one.file} > ${one.name} passed on try ${one.tries}${one.why === "" ? "" : `; before that: ${one.why}`}`);
     }
   }
 }

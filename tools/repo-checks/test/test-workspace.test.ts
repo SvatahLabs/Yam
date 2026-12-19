@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { endsInVitest, NOT_THE_ROOT, RETRY_ARGS, runSteps, TIMED_PACKAGES, testSteps, workspacePackages } from "../../../scripts/test-workspace.mjs";
-import RetriedReporter from "../../../scripts/lib/retried-reporter.mjs";
+import RetriedReporter, { whyItFailed } from "../../../scripts/lib/retried-reporter.mjs";
 import { fromRoot } from "../src/repo.js";
 
 const SCRIPT = fromRoot("scripts", "test-workspace.mjs");
@@ -96,6 +96,20 @@ describe("the workspace's tests, the timed packages after the rest (W5-63)", () 
       console.log = log;
     }
     expect(said).toEqual(["::warning title=Passed after a retry::test/a.test.ts > a part > flaky passed on try 2"]);
+  });
+
+  it("says why the failed tries failed, in one line", () => {
+    const said: string[] = [];
+    const log = console.log;
+    console.log = (line: string) => said.push(line);
+    try {
+      const errors = [{ message: "expected 403\n to be 200" }, { message: "expected 403\n to be 200" }, { message: "Test timed out in 900000ms." }];
+      new RetriedReporter().onFinished([{ tasks: [{ type: "test", name: "slow", file: { name: "test/b.test.ts" }, result: { retryCount: 2, state: "pass", errors } }] }] as never);
+    } finally {
+      console.log = log;
+    }
+    expect(said).toEqual(["::warning title=Passed after a retry::test/b.test.ts > slow passed on try 3; before that: expected 403 to be 200 | Test timed out in 900000ms."]);
+    expect(whyItFailed([{ message: "x".repeat(500) }])).toHaveLength(400);
   });
 
   it("says what it would run with --dry-run, and runs nothing", () => {
