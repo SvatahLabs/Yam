@@ -533,7 +533,7 @@ class Stop extends Error {
 }
 
 export interface FakeDriverOptions {
-  /** How long a double click's presses are apart, in ms. */
+  /** How long a double click's presses are apart, in ms; with none, they follow one another at once. */
   readonly clickGapMs?: number;
   /**
    * The table as macOS's window server lists it (W5-20): with no input
@@ -1043,7 +1043,14 @@ export class FakeDriver implements DisplayDriver {
 
   protected async clickOnce(button: number, count: number): Promise<void> {
     for (let n = 0; n < count; n += 1) {
-      if (n > 0) await sleep(this.options.clickGapMs ?? 0);
+      /*
+       * With no gap asked for, the presses follow one another without giving
+       * way to a timer: a `sleep(0)` here waited on whatever else the process
+       * was doing, and with six broken fakes at a time in one process a sibling's
+       * work held it past multi-click's 250 ms, so a fake that clicks correctly
+       * failed that case (CI run 49389390153 attempt 2 on Linux, 49362496613 on macOS).
+       */
+      if (n > 0 && this.options.clickGapMs !== undefined) await sleep(this.options.clickGapMs);
       this.down(button);
       this.up(button);
     }

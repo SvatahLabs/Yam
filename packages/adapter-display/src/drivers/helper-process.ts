@@ -10,9 +10,21 @@
  *   `{"d": button, "o": [x, y]}` where a button went down, and `{"event": …}`.
  * - A helper that says nothing for `watchdogMs` while a call waits is killed,
  *   and its owner is told it is gone with what its mirror holds.
+ * - Until its hello the watchdog does not judge it: a helper that has not
+ *   started holds nothing, and a busy machine can take longer than the
+ *   watchdog just to start one. `HELPER_START_MS` bounds that wait instead.
  */
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
+
+/**
+ * How long a helper may take to say its hello. Judged by the 2 s watchdog, a
+ * helper was killed before it had said or done anything on a busy runner,
+ * which took over 300 ms, and could take over 2 s, only to start the process
+ * (CI run 48717517199, attempt 2). It holds nothing before its hello, so the
+ * longer bound lets nothing stay down: it only ends a start that never comes.
+ */
+export const HELPER_START_MS = 30_000;
 
 /** What a helper says first: whether it could start, and what it found. */
 export interface HelperHello {
@@ -60,7 +72,9 @@ export class Helper {
     readonly child: ChildProcessWithoutNullStreams,
     private readonly watchdogMs: number,
     private readonly onGone: (helper: Helper) => void,
+    private readonly startMs: number = HELPER_START_MS,
   ) {
+    const started = Date.now();
     const lines = createInterface({ input: child.stdout });
     lines.on("line", (line) => this.heard(line));
     child.stderr.on("data", () => {
@@ -69,7 +83,15 @@ export class Helper {
     child.on("exit", () => this.gone("The display helper ended."));
     child.stdin.on("error", () => undefined);
     const judge = (): void => {
-      if (this.exited || this.pending.size === 0 || Date.now() - this.lastHeard <= this.watchdogMs) return;
+      if (this.exited || this.pending.size === 0) return;
+      if (this.hello === undefined) {
+        // Not started yet: nothing is held, so only a start that never comes is ended.
+        if (Date.now() - started <= this.startMs) return;
+        child.kill("SIGKILL");
+        this.gone(`The display helper did not start: it had not said it was ready ${String(this.startMs)} ms after it was started, and was ended.`);
+        return;
+      }
+      if (Date.now() - this.lastHeard <= this.watchdogMs) return;
       // Hung: ended, and a replacement lets go of what it held (design §8; W3A-01).
       child.kill("SIGKILL");
       // What became of what it held is said once the replacement has tried (W3B-55, L12).

@@ -264,7 +264,7 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
     const probe = new X11Driver({ display });
     let tries = 0;
     try {
-      await page.waitForFunction(() => document.visibilityState === "visible", undefined, { timeout: 60_000 });
+      await page.waitForFunction(() => (globalThis as any).document.visibilityState === "visible", undefined, { timeout: 60_000 });
       await waitFor("the page to see the pointer move", async () => {
         tries += 1;
         await probe.run({ events: [{ type: "move", at: { x: 400 + (tries % 2 === 0 ? 0 : 40), y: 400 + (tries % 40) } }], guard: GUARD });
