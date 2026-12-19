@@ -551,6 +551,12 @@ jobs:
             if [ "$code" != "0" ]; then
               echo "::error::$flow failed (exit $code): the app no longer shows what it asks for, or the flow is stale. The run is in the uploaded artifact."
               failed="$failed $flow"
+              # Who macOS asked about, and for what: a click once waited 45 s under an unanswered
+              # "Yam wants access to control System Events" prompt (run 50468055640, attempt 2).
+              echo "::group::what macOS's privacy service decided while $flow ran"
+              /usr/bin/log show --last 5m --style compact --predicate 'subsystem == "com.apple.TCC"' 2>/dev/null \
+                | grep -iE "AppleEvents|Accessibility|prompt|AUTHREQ" | tail -60 || true
+              echo "::endgroup::"
             fi
           done
           [ -z "$failed" ] || exit 1
