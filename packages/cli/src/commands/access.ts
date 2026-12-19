@@ -913,7 +913,15 @@ export function resumeHello(env: Readonly<Record<string, string | undefined>> = 
 
 export async function resumeEverywhere(
   agent: string | undefined,
-  options: { readonly within?: number; readonly onLate?: (url: string, refused: string | undefined) => void } = {},
+  options: {
+    /**
+     * When the brief a broker is given ends; two seconds (`briefly`) unless a caller says otherwise. A test ends it
+     * once its stand-in broker holds the resume: a fixed brief of 200 ms let a loaded macOS runner decide which
+     * broker had answered in time (CI run 49210340595, the one that answers at once counted as waiting).
+     */
+    readonly briefEnds?: (url: string) => Promise<unknown>;
+    readonly onLate?: (url: string, refused: string | undefined) => void;
+  } = {},
 ): Promise<Resumed> {
   let resumed = 0;
   let refused: string | undefined;
@@ -922,7 +930,8 @@ export async function resumeEverywhere(
     const shown = readStop(one.stateDir).at;
     const hello = resumeHello();
     const request = accessBroker(hello === undefined ? one.address : { ...one.address, instance: "app-resume", hello }, "POST", "/access/resume", { ...(agent === undefined ? {} : { agent }), ...(shown === undefined ? {} : { at: shown }) });
-    const answer = await briefly(request, options.within);
+    const ends = options.briefEnds;
+    const answer = ends === undefined ? await briefly(request) : await Promise.race([request.catch(() => undefined), ends(one.address.url).then(() => undefined)]);
     if (answer?.status === 200) resumed += 1;
     else if (answer !== undefined) refused ??= accessSentence("resume", answer.status, answer.body);
     else {
