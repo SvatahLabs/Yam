@@ -92,6 +92,8 @@ describe("what a person sees (EX-03, EX-04)", () => {
   it("matches the ledger: no new finding, and every fixed one taken off it", async () => {
     const report = await seeAll({
       ...(process.env["YAM_SEE_SHOTS"] ? { shots: process.env["YAM_SEE_SHOTS"] } : {}),
+      // Its own deadline, inside the test's, so a pass that runs out of time says where it was and stops drawing (CI run 50374484248).
+      within: 870_000,
     });
     if (process.env["YAM_SEE_REPORT"]) writeFileSync(process.env["YAM_SEE_REPORT"], JSON.stringify(report, null, 2) + "\n");
     const ledger = new Set((JSON.parse(readFileSync(LEDGER, "utf8")) as { findings: string[] }).findings);
@@ -99,7 +101,8 @@ describe("what a person sees (EX-03, EX-04)", () => {
     const fresh = report.findings.filter((one) => !ledger.has(one.key)).map((one) => `${one.key}\n    ${one.detail} [${one.seen.join(", ")}]`);
     const fixed = [...ledger].filter((key) => !now.has(key));
     expect(report.measured).toBe(report.planned);
-    expect(fresh, "new findings: a person would see these").toEqual([]);
+    // Named in the message too: a retry's warning carries the message, and Vitest shortens the array to "[ …(2) ]" (run 50468055640, attempt 2).
+    expect(fresh, `new findings: a person would see these: ${fresh.join(" | ")}`).toEqual([]);
     expect(fixed, "fixed: take these off test/see/ledger.json").toEqual([]);
   }, 900_000);
 });

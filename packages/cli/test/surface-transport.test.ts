@@ -79,7 +79,7 @@ async function call(
   method: string,
   path: string,
   body?: unknown,
-): Promise<{ status: number; envelope: Record<string, unknown> }> {
+): Promise<{ status: number; envelope: Record<string, unknown>; said: string }> {
   const response = await fetch(`${connection.url}${path}`, {
     method,
     headers: {
@@ -88,8 +88,14 @@ async function call(
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const envelope = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-  return { status: response.status, envelope };
+  const text = await response.text();
+  let envelope: Record<string, unknown> = {};
+  try {
+    envelope = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    // Not an envelope: kept as said, so the expectation that reads it says what came instead.
+  }
+  return { status: response.status, envelope, said: `${method} ${path} answered ${String(response.status)}: ${text.slice(0, 600)}` };
 }
 
 const resultOf = (envelope: Record<string, unknown>): Record<string, unknown> =>
@@ -98,20 +104,20 @@ const resultOf = (envelope: Record<string, unknown>): Record<string, unknown> =>
 describe("the service serves the catalogue (T12, SF-03)", () => {
   it("answers on every path the catalogue declares, in the envelope the dispatcher builds", async () => {
     const opened = await call("POST", "/sessions", { url: app.origin });
-    expect(opened.status, JSON.stringify(opened.envelope)).toBe(200);
-    expect(opened.envelope["status"]).toBe("succeeded");
+    expect(opened.status, opened.said).toBe(200);
+    expect(opened.envelope["status"], opened.said).toBe("succeeded");
     const session = String(resultOf(opened.envelope)["sessionId"]);
 
     try {
       const snapshot = await call("POST", `/sessions/${session}/snapshot`, { maxNodes: 3 });
-      expect(snapshot.status).toBe(200);
+      expect(snapshot.status, snapshot.said).toBe(200);
       expect((resultOf(snapshot.envelope)["nodes"] as unknown[]).length).toBeLessThanOrEqual(3);
 
       const read = await call("POST", `/sessions/${session}/read`, { kind: "title" });
       expect(String(resultOf(read.envelope)["value"])).toContain("Yam Sample");
 
       const targets = await call("GET", "/targets");
-      expect(targets.envelope["status"]).toBe("succeeded");
+      expect(targets.envelope["status"], targets.said).toBe("succeeded");
 
       /*
        * One broker behind both transports: the session this HTTP client opened
@@ -125,7 +131,8 @@ describe("the service serves the catalogue (T12, SF-03)", () => {
       expect(listed.stdout).toContain(session);
     } finally {
       const closed = await call("DELETE", `/sessions/${session}`);
-      expect(closed.envelope["status"]).toBe("succeeded");
+      // Soft: a close that fails after the body failed adds its error and does not hide the first.
+      expect.soft(closed.envelope["status"], closed.said).toBe("succeeded");
     }
   }, 240_000);
 

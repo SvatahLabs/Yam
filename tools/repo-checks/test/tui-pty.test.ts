@@ -242,12 +242,25 @@ function inPty(
  * the cockpit draws. A capture without what is looked for is taken again, each
  * twice as long, until it has it or the next would pass the deadline; the last
  * is returned, and the case's own expectations say what it lacked.
+ *
+ * Every case that looks for something drawn captures this way, at the terminal's size it names; `raw` keeps the
+ * colour codes, for the case about colour.
  */
-function inPtyUntil(args: string[], shows: (captured: string) => boolean, first = 2_500, deadline = 45_000): string {
+function inPtyUntil(
+  args: string[],
+  shows: (captured: string) => boolean,
+  {
+    first = 2_500,
+    deadline = 45_000,
+    size,
+    raw = false,
+  }: { first?: number; deadline?: number; size?: { columns: number; rows: number }; raw?: boolean } = {},
+): string {
   let wait = first;
   let spent = 0;
   for (;;) {
-    const captured = plain(inPty(args, wait));
+    const drawn = inPty(args, wait, size);
+    const captured = raw ? drawn : plain(drawn);
     spent += wait;
     if (shows(captured) || spent + wait * 2 > deadline) return captured;
     wait *= 2;
@@ -284,9 +297,19 @@ const plain = (text: string): string =>
     text.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").replace(/\u001b[()][A-Z0-9]/g, ""),
   );
 
+/*
+ * What the `comp` run's screen draws once its run has loaded, each of which a case below looks for. The cases about
+ * the run screen captured it for a fixed three seconds and then looked, which on a loaded machine can be before the
+ * service has answered and the first frame is drawn, as W5-338 found for the titles and CI run 48305670342 for the
+ * Flows screen. They capture until it is drawn now (`inPtyUntil`), and their expectations are unchanged. Each such
+ * case is given 90 s, as the screens' cases are: up to 45 s of captures, and the cockpit's start for each.
+ */
+const RUN_DRAWN = ["Stories", `Run ${RUN_ID}`, "Audit", "Click the Book a slot link", "Click the pay button", "aborted", "exit 11", "^K", "1-4"];
+const runDrawn = (captured: string): boolean => RUN_DRAWN.every((one) => captured.includes(one));
+
 describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
   it("opens on the `comp` run and draws its four panes", () => {
-    const captured = plain(inPty(["--screen", "run", "--run", RUN_ID]));
+    const captured = inPtyUntil(["--screen", "run", "--run", RUN_ID], runDrawn);
 
     // The panes, numbered, as the `TUI` artboard draws them.
     expect(captured).toContain("Stories");
@@ -302,10 +325,11 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
     // The footer's keys.
     expect(captured).toContain("^K");
     expect(captured).toContain("1-4");
-  }, 60_000);
+  }, 90_000);
 
   it("draws in colour, which it cannot do outside a terminal", () => {
-    const captured = inPty(["--screen", "run", "--run", RUN_ID]);
+    // eslint-disable-next-line no-control-regex
+    const captured = inPtyUntil(["--screen", "run", "--run", RUN_ID], (drawn) => /\u001b\[3[0-9]m/.test(drawn), { raw: true });
     /*
      * The point of the pseudo-terminal. `ink-testing-library` writes to a
      * stream that is not a TTY, so chalk emits no colour and the status tones
@@ -313,21 +337,22 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
      */
     // eslint-disable-next-line no-control-regex
     expect(captured).toMatch(/\[3[0-9]m/);
-  }, 60_000);
+  }, 90_000);
 
   it("offers the keys the artboard's footer offers", () => {
-    const captured = plain(inPty(["--screen", "run", "--run", RUN_ID]));
-    for (const key of ["^K", "1-4", "Tab", "j k", "Enter", "q"]) {
+    const KEYS = ["^K", "1-4", "Tab", "j k", "Enter", "q"];
+    const captured = inPtyUntil(["--screen", "run", "--run", RUN_ID], (drawn) => KEYS.every((key) => drawn.includes(key)));
+    for (const key of KEYS) {
       expect(captured, `the footer does not offer ${key}`).toContain(key);
     }
-  }, 60_000);
+  }, 90_000);
 
   it("gives the terminal back: `--capture` quits on its own", () => {
-    const captured = inPty(["--screen", "run", "--run", RUN_ID], 1_500);
+    const captured = inPtyUntil(["--screen", "run", "--run", RUN_ID], (drawn) => drawn.length > 200, { first: 1_500, raw: true });
     // A cockpit that had to be killed would have produced nothing on stdout
     // before the signal; this one drew, then exited.
     expect(captured.length).toBeGreaterThan(200);
-  }, 60_000);
+  }, 90_000);
 
   it("draws the Flows screen too", () => {
     // Until the list is drawn: a fixed capture found only "loading…" on a loaded macOS runner (CI run 48305670342), as W5-338 found for the titles.
@@ -337,7 +362,7 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
     );
     expect(captured).toContain("guards-and-compensation.flow");
     expect(captured).toContain("simple.flow");
-  }, 60_000);
+  }, 90_000);
 
   /*
    * T10.4 Validate: "a 100-column capture shows three panes and says its size."
@@ -348,8 +373,10 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
    * 120 columns rather than clipping it, and that a capture records its size.
    */
   it("at 100 columns: three whole panes, no clipped fourth, and the size (T10.4)", () => {
-    const captured = plain(
-      inPty(["--screen", "run", "--run", RUN_ID], 3_000, { columns: 100, rows: 30 }),
+    const captured = inPtyUntil(
+      ["--screen", "run", "--run", RUN_ID],
+      (drawn) => ["100×30", "Stories", `Run ${RUN_ID}`, "Audit", "is hidden at this width · press 3 to show it"].every((one) => drawn.includes(one)),
+      { size: { columns: 100, rows: 30 } },
     );
 
     // It says how big it was.
@@ -378,7 +405,7 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
       widest,
       `a line of ${widest} characters on a 100-column terminal:\n${over.join("\n")}`,
     ).toBeLessThanOrEqual(100);
-  }, 60_000);
+  }, 90_000);
 
   /*
    * T10.1 and T10.2's Validate: "each screen driven end to end through its own
@@ -420,13 +447,13 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
   }, 90_000);
 
   it("at 160 columns: four panes, and that size", () => {
-    const captured = plain(
-      inPty(["--screen", "run", "--run", RUN_ID], 3_000, { columns: 160, rows: 40 }),
-    );
+    const captured = inPtyUntil(["--screen", "run", "--run", RUN_ID], (drawn) => drawn.includes("160×40") && drawn.includes("CANDIDATES TRIED"), {
+      size: { columns: 160, rows: 40 },
+    });
     expect(captured).toContain("160×40");
     expect(captured).toContain("CANDIDATES TRIED");
     expect(captured).not.toContain("is hidden");
-  }, 60_000);
+  }, 90_000);
 });
 
 describe("`yam ui --json` is the model's state (T9.4, REQ-ADE-13)", () => {

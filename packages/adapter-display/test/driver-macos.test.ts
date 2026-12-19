@@ -7,13 +7,14 @@
  * (`YAM_MACOS_LIVE=1` and `kern.hv_vmm_present` 1); nothing here sends a key
  * or a click to the Mac it runs on.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { Helper } from "../src/drivers/helper-process.js";
 import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
-import { MACOS_PRESSED, MacDriver, type MacHello, holderOf, isYamAppPath, macReadiness, paintedShape, toPoints } from "../src/drivers/macos.js";
+import { MACOS_PRESSED, MACOS_WATCHDOG_MS, MacDriver, type MacHello, holderOf, isYamAppPath, macReadiness, paintedShape, toPoints } from "../src/drivers/macos.js";
 import { encodePng } from "../src/png.js";
 import type { RawImage } from "../src/types.js";
 
@@ -34,10 +35,15 @@ const say = (one) => process.stdout.write(JSON.stringify(one) + "\n");
 if (config.releaseOnly) { log({ releaseOnly: config.releaseOnly }); process.exit(0); }
 if (config.letGoBefore) log({ letGoBefore: config.letGoBefore }); // W4-115
 const yam = mode.includes("yam");
-say({ hello: true, ok: true, pid: process.pid, start: "1.000000", accessibility: !mode.includes("no-ax"), postEvent: true,
+const hello = () => say({ hello: true, ok: true, pid: process.pid, start: "1.000000", accessibility: !mode.includes("no-ax"), postEvent: true,
   screenRecording: true, inputMonitoring: !mode.includes("no-im"), secureInput: mode.includes("secure"),
   responsible: { pid: 1, executable: yam ? "/Applications/Yam.app/Contents/MacOS/Yam" : "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", name: yam ? "Yam" : "Terminal" },
   screen: { width: 4, height: 2, scaleFactor: 2 } });
+if (mode.includes("slow-hello")) {
+  // Started, but says its hello only once the test writes "go" beside the state: a helper slow to start.
+  log({ waiting: true });
+  const go = setInterval(() => fs.existsSync(path.join(state, "go")) && (clearInterval(go), hello()), 10);
+} else hello();
 if (mode.includes("silent-after-press")) {
   fs.mkdirSync(path.join(state, "${MACOS_PRESSED}"), { recursive: true });
 }
@@ -244,11 +250,18 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
     expect(answer.checks![0]).toMatchObject({ name: "helper", ok: false });
   });
 
-  // These helpers go silent on purpose; the watchdog is 2 s, not 300 ms, because a busy CI runner took over 300 ms
-  // just to start the fake helper (run 48717517199, attempt 2), which ended it before it had done anything.
+  /*
+   * These helpers go silent on purpose, once they have started. A busy CI
+   * runner took over 300 ms just to start the fake helper, and the watchdog
+   * ended it before it had said or done anything (run 48717517199, attempt
+   * 2); 35a30c0d's answer, a 2 s watchdog, was another time a busier runner
+   * could pass. The watchdog now judges a helper only once it has said its
+   * hello (`HELPER_START_MS` bounds the start), so how long the fake takes to
+   * start no longer matters; the watchdog here is the product's own.
+   */
   it("lets go of a silent helper's key in the process it went down in (design §8)", async () => {
     const helper = fake();
-    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-press", stateDir: helper.state, watchdogMs: 2_000 });
+    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-press", stateDir: helper.state });
     try {
       await driver.start();
       const outcomes = await driver.run({ events: [{ type: "keyDown", keysym: "Shift_L" }, { type: "wait", durationMs: 10_000 }], guard: { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } });
@@ -271,7 +284,7 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
    */
   it("tells the next helper which buttons a replacement let go of for the helper before it, once (W4-115)", async () => {
     const helper = fake();
-    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-button", stateDir: helper.state, watchdogMs: 2_000 });
+    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-button", stateDir: helper.state });
     try {
       await driver.start();
       const outcomes = await driver.run({ events: [{ type: "down", button: "left" }, { type: "wait", durationMs: 10_000 }], guard: { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } });
@@ -295,16 +308,44 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
    */
   it("says what became of what a helper held when it goes silent at a look after the batch (W4-105)", async () => {
     const helper = fake();
-    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-hold", stateDir: helper.state, watchdogMs: 2_000 });
+    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-hold", stateDir: helper.state });
     try {
       await driver.start();
       await driver.run({ events: [{ type: "keyDown", keysym: "Shift_L" }], guard: { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } });
-      await expect(driver.monitors()).rejects.toThrow(/said nothing for 2000 ms and was ended\. What it held was let go of\.$/);
+      await expect(driver.monitors()).rejects.toThrow(new RegExp(`said nothing for ${String(MACOS_WATCHDOG_MS)} ms and was ended\\. What it held was let go of\\.$`));
       expect(helper.log().find((one) => one["releaseOnly"] !== undefined)).toBeDefined();
     } finally {
       await driver.close();
     }
   }, 15_000);
+
+  // Run 48717517199, attempt 2: a helper slow to start was ended by the watchdog before it had said or done anything.
+  it("does not end a helper that is slow to say its hello, however short the watchdog", async () => {
+    const helper = fake();
+    const driver = new MacDriver({ osascript: helper.osascript, script: "slow-hello", stateDir: helper.state, watchdogMs: 100 });
+    try {
+      const starting = driver.start();
+      const until = Date.now() + 10_000;
+      while (!helper.log().some((one) => one["waiting"] === true)) {
+        if (Date.now() > until) throw new Error("The fake helper had not started 10 s after the driver started it.");
+        await new Promise((done) => setTimeout(done, 20));
+      }
+      // Five watchdogs of silence before its hello: a watchdog that judged the start would have ended it.
+      await new Promise((done) => setTimeout(done, 500));
+      writeFileSync(join(helper.state, "go"), "");
+      await expect(starting).resolves.toMatchObject({ hello: true, ok: true });
+    } finally {
+      await driver.close();
+    }
+  }, 15_000);
+
+  it("ends a helper that never says its hello once the start's own bound has passed", async () => {
+    const child = spawn(process.execPath, ["-e", "process.stdin.resume()"], { stdio: "pipe" });
+    const gone: Helper[] = [];
+    const helper = new Helper(child, 50, (one) => void gone.push(one), 300);
+    await expect(helper.waitHello()).rejects.toThrow(/^The display helper did not start: it had not said it was ready 300 ms after it was started, and was ended\.$/);
+    expect(gone).toEqual([helper]);
+  });
 
   it("brings a capture to points and hides only what the Dock paints", async () => {
     const helper = fake();

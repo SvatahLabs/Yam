@@ -31,8 +31,6 @@ import { stopEveryAgent, type ServiceDoor } from "../src/main/residency.js";
 import { stoppingWithoutService } from "../src/renderer/stop-without-service.js";
 import type { ServiceClient } from "../src/renderer/client.js";
 
-/** PA-08's budget for a stop to be on disk after its trigger. */
-const BUDGET_MS = 200;
 /** How long the service is given to answer before the brokers are told without it. */
 const SERVICE_WITHIN_MS = 1_000;
 
@@ -93,19 +91,19 @@ afterEach(async () => {
   }
 });
 
-/** How long after `started` the stop was on disk in `dir`, polled for a second. */
-async function writtenAfter(dir: string, started: number): Promise<number> {
-  while (Date.now() - started < 1_000) {
+/*
+ * PA-08 gives a stop 200 ms from its trigger to the disk, and can keep that because nothing comes before the write.
+ * These cases held the wall clock to 200 ms, as stop-service-gone.test.ts did until its Windows runs passed only on a
+ * retry (CI runs 50404961493, 50313776416 and others): on a slow runner that measured the runner, not the stop. So
+ * they check what the stop decides: it is on disk, in every state, before the call has yielded once, while the
+ * service has not answered. And the call ends though the service never answers: if it waited on the service it would
+ * never settle, and the case would fail on its own timeout rather than on a margin of the runner's.
+ */
+function writtenBeforeItWaits(): void {
+  for (const dir of [join(root, "own"), broker]) {
     const now = readStop(dir);
-    if (now.global || now.agents.length > 0) return Date.now() - started;
-    await new Promise((done) => setTimeout(done, 5));
+    expect(now.global || now.agents.length > 0, `the stop is in ${dir} before the call waited on anything`).toBe(true);
   }
-  return Number.POSITIVE_INFINITY;
-}
-
-/** Whether `work` settled within `ms`. */
-async function within(work: Promise<unknown>, ms: number): Promise<boolean> {
-  return await Promise.race([work.then(() => true, () => true), new Promise<boolean>((done) => setTimeout(() => done(false), ms))]);
 }
 
 describe("a service that is up but does not answer never delays the stop (W5-1044)", () => {
@@ -115,14 +113,12 @@ describe("a service that is up but does not answer never delays the stop (W5-104
   });
 
   for (const [from, by] of [["keys", /^The stop keys \(/], ["tray", /^You \(Yam's tray\)$/]] as const) {
-    it(`the ${from === "keys" ? "chord" : "tray"}'s stop is written within 200 ms, and the call returns once the service's time is up`, async () => {
-      const started = Date.now();
+    it(`the ${from === "keys" ? "chord" : "tray"}'s stop is written before anything is waited for (PA-08's 200 ms), and the call returns once the service's time is up`, async () => {
       const call = stopEveryAgent(hungDoor, from, fetch, { serviceWithin: SERVICE_WITHIN_MS });
       pending.push(call);
-      for (const dir of [join(root, "own"), broker]) expect(await writtenAfter(dir, started)).toBeLessThanOrEqual(BUDGET_MS);
+      writtenBeforeItWaits();
       expect(readStop(broker).by).toMatch(by);
-      // The service had its second; the call does not wait on it longer than that, and the brokers are told without it.
-      expect(await within(call, SERVICE_WITHIN_MS + 500)).toBe(true);
+      // The service had its second and never answers; the call ends anyway, and the brokers are told without it.
       const done = await call;
       expect(done.registry?.startsWith(`${root}${sep}`)).toBe(true);
       expect(done.said).toBe("Stopped every agent, on 2 brokers.");
@@ -130,27 +126,25 @@ describe("a service that is up but does not answer never delays the stop (W5-104
     });
   }
 
-  it("the window's Stop of one agent, through the main process, is written within 200 ms and names Yam", async () => {
-    const started = Date.now();
+  it("the window's Stop of one agent, through the main process, is written before anything is waited for and names Yam", async () => {
     const call = stopEveryAgent(hungDoor, "app", fetch, { serviceWithin: SERVICE_WITHIN_MS, agent: "p_one" });
     pending.push(call);
-    for (const dir of [join(root, "own"), broker]) expect(await writtenAfter(dir, started)).toBeLessThanOrEqual(BUDGET_MS);
+    writtenBeforeItWaits();
     expect(readStop(broker)).toMatchObject({ global: false, agents: ["p_one"], by: STOPPED_BY.app });
-    expect(await within(call, SERVICE_WITHIN_MS + 500)).toBe(true);
     expect((await call).said).toBe("Stopped p_one, on 2 brokers.");
   });
 
   it("the window hands every Stop to the main process at once, though the service is up and does not answer", async () => {
     const never = new Promise<never>(() => undefined);
     const client = { postAccessStop: async () => await never } as unknown as ServiceClient;
-    const asked: Array<{ agent?: string; from?: string; at: number }> = [];
-    const started = Date.now();
+    const asked: Array<{ agent?: string; from?: string }> = [];
     const reaching = stoppingWithoutService(client, async (body) => {
-      asked.push({ ...body, at: Date.now() - started });
+      asked.push({ ...body });
       return { ok: true, stopped: body.agent ?? "every agent", at: new Date().toISOString(), brokers: 2, told: 2, said: "Stopped every agent, on 2 brokers." };
     });
     const call = reaching.postAccessStop({ from: "keys" } as Parameters<ServiceClient["postAccessStop"]>[0]);
-    expect(await within(call, BUDGET_MS)).toBe(true);
+    // The service's answer never comes, so the call ending at all shows it did not wait for it.
+    await call;
     expect(asked).toHaveLength(1);
     expect(asked[0]).toMatchObject({ from: "keys" });
   });
