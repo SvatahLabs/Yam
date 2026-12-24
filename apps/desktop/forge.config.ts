@@ -157,6 +157,49 @@ const appleIdentity = testBuild ? undefined : setting("APPLE_SIGNING_IDENTITY");
 const macEntitlementsLocal = resolve(here, "build", "entitlements.mac.local.plist");
 const macEntitlementsLocalHelper = resolve(here, "build", "entitlements.mac.local-helper.plist");
 
+/*
+ * The launch constraint for the app's own Node, `Resources/yam/node` (BN-1,
+ * 2026-12-23). Another program running as the person could start that Node so
+ * that it answered to macOS for itself, and macOS then answered its Screen
+ * Recording requests as Yam: the grant followed the bundle. Signed with this
+ * constraint on its responsible process, macOS starts it only when the process
+ * responsible for it is signed with Yam's identifier, which Yam.app's own
+ * service and broker are and nothing started from outside is (measured in a
+ * macOS 27.2.1 guest under "Yam Local Signing": a Terminal window, an ssh
+ * shell, a launcher that disclaims responsibility and a launchd job were each
+ * killed at launch). A Developer ID build would name its team in the same
+ * file; none exists to measure.
+ *
+ * The cost is that nothing outside Yam.app can start that Node, so the `yam`
+ * command and the server Claude Code starts run a second one, which the app
+ * carries compressed beside it and unpacks outside the bundle
+ * (`scripts/lib/stage-node.mjs`, `packages/service/src/runtime.ts`). The Node
+ * is constrained only in an app that carries that second one. The install
+ * script signs the same way (`scripts/install-yam-macos.sh`, `sign_app`).
+ */
+const macNodeLaunchConstraint = resolve(here, "build", "launch-constraint.node.plist");
+const APPS_OWN_NODE = /\/Contents\/Resources\/yam\/node$/;
+
+/** The codesign arguments that constrain `filePath`, when it is the app's own Node beside a second one. */
+function nodeConstraint(filePath: string): { additionalArguments: string[] } | Record<string, never> {
+  if (!APPS_OWN_NODE.test(filePath)) return {};
+  const beside = dirname(filePath);
+  if (!existsSync(join(beside, "runtime-node.gz")) || !existsSync(join(beside, "runtime-node.sha256"))) return {};
+  return { additionalArguments: ["--launch-constraint-responsible", macNodeLaunchConstraint] };
+}
+
+/**
+ * Whether an ad-hoc build's Node is constrained too. Not yet by default: the
+ * owner's decision (2026-12-23) is to constrain ad-hoc builds only once a
+ * guest shows that macOS honours the constraint under an ad-hoc signature, so
+ * until then it is asked for with `YAM_ADHOC_NODE_CONSTRAINT=1`, which is how
+ * that guest's build is made. Never the test build: its suites start its Node
+ * from test processes.
+ */
+export function adHocConstrainsNode(): boolean {
+  return !testBuild && setting("YAM_ADHOC_NODE_CONSTRAINT") === "1";
+}
+
 const DEVELOPER_ID = /^Developer ID Application: /;
 
 /**
@@ -189,6 +232,12 @@ function macSigning(identity: string): MacSignOptions {
       );
     }
   }
+  if (!existsSync(macNodeLaunchConstraint)) {
+    throw new Error(
+      `APPLE_SIGNING_IDENTITY is set, but ${macNodeLaunchConstraint} does not exist. ` +
+        "It is what keeps another program from starting the Node inside Yam; see docs/project/signing.md.",
+    );
+  }
   const options: MacSignOptions & { continueOnError: boolean } = {
     identity,
     ...(keychain === undefined ? {} : { keychain }),
@@ -204,7 +253,7 @@ function macSigning(identity: string): MacSignOptions {
         ? { hardenedRuntime: true }
         : /\((GPU|Renderer)\)\.app/.test(filePath)
           ? { hardenedRuntime: true, entitlements: macEntitlementsLocalHelper }
-          : { hardenedRuntime: true, entitlements: app },
+          : { hardenedRuntime: true, entitlements: app, ...nodeConstraint(filePath) },
     continueOnError: false,
   };
   return options;
@@ -280,18 +329,33 @@ const osxNotarize = osxSign === undefined ? undefined : macNotarization();
  * build's cdhash, so a new build is asked for its permissions again; a
  * Developer ID build keeps them.
  */
-export function signAdHoc(app: string): void {
+export function signAdHoc(app: string, options: { readonly constrainNode?: boolean } = {}): void {
   const before = spawnSync("codesign", ["--verify", "--deep", "--strict", app], { encoding: "utf8" });
   const said = (before.stderr.trim().split("\n")[0] ?? "").replace(`${app}: `, "");
   const why = before.status === 0 ? "" : ` (it did not verify: ${said})`;
-  process.stderr.write(`[forge.config] macOS: signing ${app} ad hoc${why}.\n`);
+  /*
+   * The app's own Node first, with its launch constraint (BN-1), when that was
+   * asked for and the app carries the second Node. `--deep` does not sign a
+   * program under `Resources` again, so the constraint is still on it once the
+   * bundle is sealed, and that is checked below rather than assumed.
+   */
+  const node = join(app, "Contents", "Resources", "yam", "node");
+  const constrained = options.constrainNode === true && existsSync(node) && "additionalArguments" in nodeConstraint(node);
+  process.stderr.write(`[forge.config] macOS: signing ${app} ad hoc${why}${constrained ? ", its own Node with a launch constraint" : ""}.\n`);
   for (const args of [
+    ...(constrained ? [["--force", "--sign", "-", "--launch-constraint-responsible", macNodeLaunchConstraint, node]] : []),
     ["--force", "--deep", "--sign", "-", app],
     ["--verify", "--deep", "--strict", app],
   ]) {
     const ran = spawnSync("codesign", args, { encoding: "utf8" });
     if (ran.status !== 0) {
       throw new Error(`codesign ${args.join(" ")} exited ${String(ran.status)}: ${(ran.stderr || String(ran.error ?? "")).trim()}`);
+    }
+  }
+  if (constrained) {
+    const shown = spawnSync("codesign", ["-d", "--verbose=4", node], { encoding: "utf8" });
+    if (!`${shown.stdout}${shown.stderr}`.includes("Responsible Launch Constraints")) {
+      throw new Error(`${node} carries no launch constraint after the app was signed: another program could start it.`);
     }
   }
 }
@@ -380,7 +444,7 @@ const config: ForgeConfig = {
         return;
       }
       if (osxSign !== undefined || (platform !== "darwin" && platform !== "mas")) return;
-      for (const output of outputPaths) signAdHoc(join(output, `${packaged}.app`));
+      for (const output of outputPaths) signAdHoc(join(output, `${packaged}.app`), { constrainNode: adHocConstrainsNode() });
     },
   },
   outDir: testBuild ? "out-test" : "out",

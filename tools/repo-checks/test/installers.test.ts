@@ -28,8 +28,9 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { basename } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import { fromRoot } from "../src/repo.js";
@@ -47,6 +48,7 @@ const SIGNING_VARIABLES = [
   "WINDOWS_CERTIFICATE_FILE",
   "WINDOWS_CERTIFICATE_PASSWORD",
   "YAM_APP_TEST_BUILD",
+  "YAM_ADHOC_NODE_CONSTRAINT",
 ] as const;
 
 const APPLE_ID_ENV = {
@@ -78,7 +80,7 @@ interface LoadedConfig {
       keychain?: string;
       continueOnError?: boolean;
       identityValidation?: boolean;
-      optionsForFile?: (path: string) => { hardenedRuntime?: boolean; entitlements?: string };
+      optionsForFile?: (path: string) => { hardenedRuntime?: boolean; entitlements?: string; additionalArguments?: string[] };
     };
     osxNotarize?: Record<string, string>;
     windowsSign?: Record<string, string>;
@@ -298,6 +300,147 @@ describe("the test build", () => {
     }
     expect(maker(config, "squirrel").configOrConfigFetcher).not.toHaveProperty("windowsSign");
     expect(maker(config, "dmg").configOrConfigFetcher).not.toHaveProperty("additionalDMGOptions");
+  });
+});
+
+/*
+ * BN-1 (2026-12-23). Another program running as the person could start the
+ * Node inside Yam.app so that it answered to macOS for itself, and macOS then
+ * answered its Screen Recording requests as Yam. Signed with a launch
+ * constraint on its responsible process, macOS starts that Node only when the
+ * process responsible for it is signed as `com.svatah.yam` (measured in a
+ * macOS 27.2.1 guest under "Yam Local Signing"). Forge signs it so for a build
+ * with an identity, on that one file, and only in an app that also carries the
+ * second Node that every other program runs. The test build is never
+ * constrained: its suites start its Node from test processes. An ad-hoc build
+ * is constrained only when asked, until a guest shows that macOS honours the
+ * constraint under an ad-hoc signature.
+ */
+describe("macOS: the launch constraint on the app's own Node (BN-1)", () => {
+  const CONSTRAINT = fromRoot("apps/desktop/build/launch-constraint.node.plist");
+  const made: string[] = [];
+  afterEach(() => {
+    for (const one of made.splice(0)) rmSync(one, { recursive: true, force: true });
+  });
+
+  /** A packaged app's Resources, with the app's own Node and (unless told not) the compressed second one beside it. */
+  function appWith(secondNode = true): { app: string; node: string } {
+    const root = mkdtempSync(join(tmpdir(), "yam-forge-constraint-"));
+    made.push(root);
+    const app = join(root, "Yam.app");
+    const yam = join(app, "Contents", "Resources", "yam");
+    mkdirSync(yam, { recursive: true });
+    writeFileSync(join(yam, "node"), "");
+    if (secondNode) {
+      writeFileSync(join(yam, "runtime-node.gz"), "");
+      writeFileSync(join(yam, "runtime-node.sha256"), "");
+    }
+    return { app, node: join(yam, "node") };
+  }
+
+  it("names the responsible process by Yam's own bundle id, and nothing else", async () => {
+    const plist = readFileSync(CONSTRAINT, "utf8");
+    expect([...plist.matchAll(/<key>([^<]+)<\/key>\s*<string>([^<]+)<\/string>/g)].map((one) => [one[1], one[2]])).toEqual([["signing-identifier", "com.svatah.yam"]]);
+    expect((await configWith({}, "darwin")).packagerConfig["appBundleId"]).toBe("com.svatah.yam");
+  });
+
+  it("signs the Node with it under a local identity and under Developer ID, with the app's entitlements", async () => {
+    const { node } = appWith();
+    const local = (await configWith({ APPLE_SIGNING_IDENTITY: "Yam Local Signing" })).packagerConfig.osxSign!;
+    expect(local.optionsForFile!(node)).toEqual({
+      hardenedRuntime: true,
+      entitlements: fromRoot("apps/desktop/build/entitlements.mac.local.plist"),
+      additionalArguments: ["--launch-constraint-responsible", CONSTRAINT],
+    });
+    const release = (await configWith(APPLE_ID_ENV)).packagerConfig.osxSign!;
+    expect(release.optionsForFile!(node)).toEqual({
+      hardenedRuntime: true,
+      entitlements: fromRoot("apps/desktop/build/entitlements.mac.plist"),
+      additionalArguments: ["--launch-constraint-responsible", CONSTRAINT],
+    });
+  });
+
+  it("signs nothing else with it", async () => {
+    const { app } = appWith();
+    const sign = (await configWith({ APPLE_SIGNING_IDENTITY: "Yam Local Signing" })).packagerConfig.osxSign!;
+    for (const path of [
+      app,
+      join(app, "Contents", "MacOS", "Yam"),
+      join(app, "Contents", "Resources", "yam", "runtime-node.gz"),
+      join(app, "Contents", "Resources", "yam", "node-LICENSE"),
+      join(app, "Contents", "Resources", "yam", "node_modules", "x", "build", "Release", "addon.node"),
+      join(app, "Contents", "Resources", "yam-mcp", "node"),
+      join(app, "Contents", "Frameworks", "Yam Helper.app"),
+      join(app, "Contents", "Frameworks", "Yam Helper (GPU).app"),
+      join(app, "Contents", "Frameworks", "Yam Helper (Plugin).app"),
+      join(app, "Contents", "Frameworks", "Electron Framework.framework"),
+    ]) {
+      expect(sign.optionsForFile!(path), path).not.toHaveProperty("additionalArguments");
+    }
+  });
+
+  it("leaves the Node unconstrained in an app that carries no second Node: nothing else could run its yam command", async () => {
+    const { node } = appWith(false);
+    const sign = (await configWith({ APPLE_SIGNING_IDENTITY: "Yam Local Signing" })).packagerConfig.osxSign!;
+    expect(sign.optionsForFile!(node)).toEqual({ hardenedRuntime: true, entitlements: fromRoot("apps/desktop/build/entitlements.mac.local.plist") });
+  });
+
+  /** The module's own exports, under exactly `env`. */
+  async function forgeWith(env: Record<string, string>): Promise<{ adHocConstrainsNode: () => boolean; signAdHoc: (app: string, options?: { constrainNode?: boolean }) => void }> {
+    await configWith(env as never, "darwin");
+    loads += 1;
+    return (await import(/* @vite-ignore */ `${pathToFileURL(fromRoot("apps/desktop/forge.config.ts")).href}?case=${String(loads)}`)) as never;
+  }
+
+  it("never constrains the test build, and an ad-hoc build only when asked", async () => {
+    expect((await forgeWith({})).adHocConstrainsNode()).toBe(false);
+    expect((await forgeWith({ YAM_ADHOC_NODE_CONSTRAINT: "1" })).adHocConstrainsNode()).toBe(true);
+    expect((await forgeWith({ YAM_ADHOC_NODE_CONSTRAINT: "1", YAM_APP_TEST_BUILD: "1" })).adHocConstrainsNode()).toBe(false);
+    // And with an identity the test build has no signing at all (above), so nothing to constrain with.
+    const source = readFileSync(fromRoot("apps/desktop/forge.config.ts"), "utf8");
+    expect(source).toMatch(/signAdHoc\(join\(output, `\$\{packaged\}\.app`\), \{ constrainNode: adHocConstrainsNode\(\) \}\)/);
+  });
+
+  describe.runIf(process.platform === "darwin")("with codesign, on a small app signed ad hoc", () => {
+    /** A bundle codesign accepts: a program, an Info.plist, and the two Nodes' files in Resources/yam. */
+    function smallApp(): { app: string; node: string } {
+      const { app, node } = appWith();
+      mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
+      copyFileSync("/bin/echo", join(app, "Contents", "MacOS", "Small"));
+      copyFileSync("/bin/echo", node);
+      writeFileSync(
+        join(app, "Contents", "Info.plist"),
+        `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.svatah.yam</string>` +
+          `<key>CFBundleExecutable</key><string>Small</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n`,
+      );
+      return { app, node };
+    }
+    const shown = (path: string): string => {
+      const ran = spawnSync("codesign", ["-d", "--verbose=4", path], { encoding: "utf8" });
+      return `${ran.stdout}${ran.stderr}`;
+    };
+
+    it("when asked, the Node carries the constraint after the whole app is signed, and the app verifies", async () => {
+      const { app, node } = smallApp();
+      (await forgeWith({})).signAdHoc(app, { constrainNode: true });
+      expect(shown(node)).toContain("Has Responsible Launch Constraints");
+      expect(shown(join(app, "Contents", "MacOS", "Small"))).not.toContain("Launch Constraints");
+      expect(spawnSync("codesign", ["--verify", "--deep", "--strict", app]).status).toBe(0);
+    });
+
+    it("when not asked, nothing is constrained, as before", async () => {
+      const { app, node } = smallApp();
+      (await forgeWith({})).signAdHoc(app);
+      expect(shown(node)).not.toContain("Launch Constraints");
+      expect(spawnSync("codesign", ["--verify", "--deep", "--strict", app]).status).toBe(0);
+    });
+
+    it("does not constrain the Node of an app that carries no second Node, even when asked", async () => {
+      const { app, node } = smallApp();
+      rmSync(join(app, "Contents", "Resources", "yam", "runtime-node.gz"));
+      (await forgeWith({})).signAdHoc(app, { constrainNode: true });
+      expect(shown(node)).not.toContain("Launch Constraints");
+    });
   });
 });
 

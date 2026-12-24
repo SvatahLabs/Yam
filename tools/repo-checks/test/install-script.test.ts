@@ -218,7 +218,7 @@ describe("SHA256SUMS", () => {
 });
 
 describe("signing, as Forge signs a build with a local identity", () => {
-  it("gives the plugin helper its default, the GPU and renderer helpers the helper set, and everything else the app's", () => {
+  it("gives the plugin helper its default, the GPU and renderer helpers the helper set, and everything else the app's (the app's own Node too, as a kind of its own: BN-1)", () => {
     const kinds = out(
       [
         "/Contents/Frameworks/Yam Helper (Plugin).app",
@@ -234,7 +234,7 @@ describe("signing, as Forge signs a build with a local identity", () => {
         .map((path) => `entitlements_kind "${path}"`)
         .join("; "),
     ).split("\n");
-    expect(kinds).toEqual(["plugin", "plugin", "helper", "helper", "app", "app", "app", "app", "app"]);
+    expect(kinds).toEqual(["plugin", "plugin", "helper", "helper", "app", "app", "node", "app", "app"]);
   });
 
   it("signs deeper paths first, so nested code is signed before what holds it", () => {
@@ -446,5 +446,150 @@ describe("after the install: the Node for a terminal and for agents, and yam set
     const main = source.slice(source.indexOf("\nmain() {"));
     expect(main.indexOf('refresh_setup "$INSTALLED"')).toBeGreaterThan(main.indexOf('install_app "$APP"'));
     expect(source).toMatch(/for tool in [^;]*\bgunzip\b/);
+  });
+});
+
+/**
+ * BN-1 (2026-12-23): the launch constraint on the app's own Node.
+ *
+ * Another program running as the person could start `Resources/yam/node` so
+ * that it answered to macOS for itself, and macOS then answered its Screen
+ * Recording requests as Yam. Signed with a launch constraint on its
+ * responsible process, macOS starts that Node only when the process
+ * responsible for it is signed as `com.svatah.yam`: measured in a macOS 27.2.1
+ * guest, every start from outside was killed and Yam's own service and broker
+ * ran. The script signs every file itself, so it is the script that has to put
+ * the constraint on, on that one file, and say when it could not.
+ */
+describe("signing the app's own Node with a launch constraint (BN-1)", () => {
+  const NODE = "/Contents/Resources/yam/node";
+
+  it("is a kind of its own for the Node, and for nothing else in the app", () => {
+    const kinds = out(
+      [
+        NODE,
+        "/Contents/Resources/yam/node_modules/some-addon/build/Release/addon.node",
+        "/Contents/Resources/yam/node-LICENSE",
+        "/Contents/Resources/yam/runtime-node.gz",
+        "/Contents/Resources/yam-mcp/node",
+        "/Contents/Resources/yam/node/inside",
+        "/Contents/MacOS/Yam",
+        "/Contents/Frameworks/Yam Helper (Renderer).app/Contents/MacOS/Yam Helper (Renderer)",
+      ]
+        .map((path) => `entitlements_kind "${path}"`)
+        .join("; "),
+    ).split("\n");
+    expect(kinds).toEqual(["node", "app", "app", "app", "app", "app", "app", "helper"]);
+  });
+
+  it("carries the repository's constraint, byte for byte: the responsible process is signed as com.svatah.yam", () => {
+    const written = out("plist_for constraint");
+    expect(written).toBe(readFileSync(fromRoot("apps/desktop/build/launch-constraint.node.plist"), "utf8").trim());
+    expect([...written.matchAll(/<key>([^<]+)<\/key>\s*<string>([^<]+)<\/string>/g)].map((one) => [one[1], one[2]])).toEqual([["signing-identifier", "com.svatah.yam"]]);
+  });
+
+  /** Runs sign_app over `paths` with a codesign that records its arguments, on a macOS of `major`. */
+  function signed(paths: readonly string[], major: string, carriesSecondNode = true): { status: number | null; stdout: string; calls: string[][] } {
+    const work = mkdtempSync(join(tmpdir(), "yam-constraint-"));
+    try {
+      const ran = bash(
+        `YAM_WORK="${work}"; VERSION=0.2.15; ` +
+          `signing_order() { printf '%s\\n' ${paths.map((one) => `"$1${one}"`).join(" ")}; }; ` +
+          `macos_major() { echo ${major}; }; has_outside_node() { return ${carriesSecondNode ? "0" : "1"}; }; ` +
+          `codesign() { printf '%s\\037' "$@" >>"${work}/calls"; printf '\\n' >>"${work}/calls"; }; ` +
+          `sign_app /nowhere/Yam.app 7923EF6F18FC92420AC74814675D4678853FD4C0`,
+      );
+      const calls = existsSync(join(work, "calls"))
+        ? readFileSync(join(work, "calls"), "utf8").trim().split("\n").map((line) => line.split("\u001f").filter((word) => word !== ""))
+        : [];
+      return { status: ran.status, stdout: ran.stdout, calls };
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+  const PATHS = [NODE, "/Contents/Resources/yam/node_modules/x/addon.node", "/Contents/Frameworks/Yam Helper (GPU).app", "/Contents/MacOS/Yam"];
+
+  it("puts the constraint on the Node, with the app's entitlements, and on no other file", () => {
+    const { status, calls } = signed(PATHS, "27");
+    expect(status).toBe(0);
+    expect(calls.map((one) => one.at(-1))).toEqual(PATHS.map((one) => `/nowhere/Yam.app${one}`));
+    const constrained = calls.filter((one) => one.includes("--launch-constraint-responsible"));
+    expect(constrained.map((one) => one.at(-1))).toEqual([`/nowhere/Yam.app${NODE}`]);
+    const node = constrained[0]!;
+    expect(node[node.indexOf("--launch-constraint-responsible") + 1]).toMatch(/\/launch-constraint\.plist$/);
+    expect(node[node.indexOf("--entitlements") + 1]).toMatch(/\/entitlements\.app\.plist$/);
+    expect(node.slice(0, 6)).toEqual(["--force", "--sign", "7923EF6F18FC92420AC74814675D4678853FD4C0", "--options", "runtime", "--timestamp=none"]);
+  });
+
+  it("writes the constraint's file before it signs with it", () => {
+    const work = mkdtempSync(join(tmpdir(), "yam-constraint-file-"));
+    try {
+      const ran = bash(
+        `YAM_WORK="${work}"; VERSION=0.2.15; signing_order() { printf '%s\\n' "$1${NODE}" "$1/Contents/MacOS/Yam"; }; macos_major() { echo 27; }; has_outside_node() { return 0; }; ` +
+          `codesign() { for word in "$@"; do case "$word" in */launch-constraint.plist) cat "$word";; esac; done; }; sign_app /nowhere/Yam.app AB`,
+      );
+      expect(ran.status).toBe(0);
+      expect(ran.stdout).toContain("<key>signing-identifier</key>");
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it("on macOS 13, whose codesign has no such option, signs the Node without it and says what that leaves open", () => {
+    const { status, stdout, calls } = signed(PATHS, "13");
+    expect(status).toBe(0);
+    expect(calls).toHaveLength(PATHS.length);
+    expect(calls.filter((one) => one.includes("--launch-constraint-responsible"))).toEqual([]);
+    expect(stdout).toMatch(/macOS 13 cannot restrict which program starts the Node inside Yam/);
+    expect(signed(PATHS, "14").calls.filter((one) => one.includes("--launch-constraint-responsible"))).toHaveLength(1);
+    expect(signed(PATHS, "27").stdout).not.toMatch(/cannot restrict/);
+  });
+
+  it("checks afterwards that the Node carries the constraint, and stops the install when it does not", () => {
+    const verify = (shown: string, major = "27", carriesSecondNode = true) => {
+      const work = mkdtempSync(join(tmpdir(), "yam-constraint-verify-"));
+      try {
+        return bash(
+          `YAM_WORK="${work}"; macos_major() { echo ${major}; }; has_outside_node() { return ${carriesSecondNode ? "0" : "1"}; }; ` +
+            `codesign() { case "$1" in --verify) return 0;; -d) if [ "$2" = "-r-" ]; then echo 'designated => identifier "com.svatah.yam" and certificate leaf = H"ab"'; else printf '%s\\n' '${shown}' >&2; fi;; esac; }; ` +
+            `verify_app /nowhere/Yam.app AB`,
+        );
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    };
+    const constrained = verify("Identifier=node\nLaunch Constraints:\n\tHas Responsible Launch Constraints");
+    expect(constrained.stderr).toBe("");
+    expect(constrained.status).toBe(0);
+    const bare = verify("Identifier=node");
+    expect(bare.status).not.toBe(0);
+    expect(bare.stderr).toContain("the Node inside Yam is not restricted to Yam");
+    // macOS 13 signed it without the constraint, and said so: nothing to check there.
+    expect(verify("Identifier=node", "13").status).toBe(0);
+    // Nor in a release that was signed without it because it carries no second Node.
+    expect(verify("Identifier=node", "27", false).status).toBe(0);
+  });
+
+  it("leaves the Node of a release with no second Node (0.2.14 and earlier) as it was: nothing else could run its yam command", () => {
+    const { status, stdout, calls } = signed(PATHS, "27", false);
+    expect(status).toBe(0);
+    expect(calls).toHaveLength(PATHS.length);
+    expect(calls.filter((one) => one.includes("--launch-constraint-responsible"))).toEqual([]);
+    expect(stdout).not.toMatch(/cannot restrict/);
+  });
+
+  it("knows a release that carries the second Node by its two files", () => {
+    const app = mkdtempSync(join(tmpdir(), "yam-carries-"));
+    try {
+      const yam = join(app, "Contents", "Resources", "yam");
+      mkdirSync(yam, { recursive: true });
+      expect(bash(`has_outside_node "${app}"`).status).toBe(1);
+      writeFileSync(join(yam, "runtime-node.gz"), "");
+      expect(bash(`has_outside_node "${app}"`).status).toBe(1);
+      writeFileSync(join(yam, "runtime-node.sha256"), "");
+      expect(bash(`has_outside_node "${app}"`).status).toBe(0);
+    } finally {
+      rmSync(app, { recursive: true, force: true });
+    }
   });
 });

@@ -15,10 +15,13 @@
  * never answers for as Yam.
  *
  * The second one ships as `runtime-node.gz`, not as a program: a file macOS
- * cannot start in place, and one neither Forge nor the install script takes
- * for code and signs. Unpacked it is the Node that was staged, byte for byte,
- * so it keeps Node.js's own signature and nothing on the person's Mac has to
- * sign it. That only holds for a Node whose signature is valid as it stands,
+ * cannot start in place, and one whose bytes no signing step changes. The
+ * install script signs only Mach-O files, which this is not. Forge's signing
+ * hands codesign every binary file, this one too, and for a file that is not
+ * Mach-O codesign attaches the signature beside it, in extended attributes,
+ * and leaves the contents alone. Unpacked it is the Node that was staged,
+ * byte for byte, so it keeps Node.js's own signature and nothing on the
+ * person's Mac has to sign it. That only holds for a Node whose signature is valid as it stands,
  * so any other is refused here, before anything is staged.
  * `runtime-node.sha256` is the unpacked file's checksum, as `shasum -a 256 -c`
  * reads it beside a file called `node`.

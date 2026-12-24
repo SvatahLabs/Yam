@@ -225,3 +225,35 @@ describe("Yam.app runs its own Node, and starts nothing from the second Node's f
     expect(service).not.toMatch(/outsideNode|ensureOutsideNode|outsideNodePath/);
   });
 });
+
+/**
+ * BN-1: the app's own Node is signed so that macOS starts it only when the
+ * process responsible for it is signed as Yam. The configuration is what
+ * decides it, so the configuration is what is read: the one file it applies
+ * to, the identifier it names, and that the test build never gets it.
+ * `tools/repo-checks/test/installers.test.ts` loads the configuration and
+ * signs a small app with it; `install-script.test.ts` holds the install
+ * script to the same.
+ */
+describe("the app's own Node starts only for Yam.app (BN-1)", () => {
+  const constraint = read("build", "launch-constraint.node.plist");
+
+  it("is constrained by the responsible process's signing identifier, which is the app's bundle id", () => {
+    expect([...constraint.matchAll(/<key>([^<]+)<\/key>\s*<string>([^<]+)<\/string>/g)].map((one) => [one[1], one[2]])).toEqual([["signing-identifier", "com.svatah.yam"]]);
+    expect(forge).toContain('appBundleId: testBuild ? "com.svatah.yam.test" : "com.svatah.yam"');
+  });
+
+  it("applies to Resources/yam/node and no other path", () => {
+    expect(forge).toContain("const APPS_OWN_NODE = /\\/Contents\\/Resources\\/yam\\/node$/;");
+    // One place builds the argument, and the two signing paths are the only ones that use it.
+    expect(forge.match(/"--launch-constraint-responsible"/g)).toHaveLength(2);
+    expect(forge).toContain("...nodeConstraint(filePath)");
+  });
+
+  it("is never on the test build, whose suites start its Node from test processes", () => {
+    // With an identity: the test build has no signing options at all.
+    expect(forge).toContain('const appleIdentity = testBuild ? undefined : setting("APPLE_SIGNING_IDENTITY");');
+    // Ad hoc: only when asked, and never for the test build.
+    expect(forge).toContain('return !testBuild && setting("YAM_ADHOC_NODE_CONSTRAINT") === "1";');
+  });
+});
