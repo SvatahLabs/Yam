@@ -26,6 +26,7 @@ import {
   type RunningService,
   type ServiceApi,
 } from "../src/index.js";
+import { mcpScript } from "../src/outside.js";
 import { fakeApi } from "./fake-api.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -245,9 +246,21 @@ describe("the MCP connection test (T16, SF-07, SF-15)", () => {
       writeFileSync(join(resources, "yam", "runtime-node.sha256"), `${"a".repeat(64)}  node\n`);
       const own = join(dirname(dirname(bin)), "node");
       const home = join(scratch, "home");
-      // Told: the script at the path that never changes, which another program can start. The app's own Node would be killed for it.
-      const told = mcpServerCommand({ env: {}, entry: bin, execPath: own, platform: "darwin", home });
-      expect(told).toEqual([join(home, "Library", "Application Support", "Yam", "bin", "yam-mcp"), "--profile", "computer"]);
+      const script = join(home, "Library", "Application Support", "Yam", "bin", "yam-mcp");
+      const second = join(home, "Library", "Application Support", "Yam", "runtime", "node");
+      const tell = (): readonly string[] => mcpServerCommand({ env: {}, entry: bin, execPath: own, platform: "darwin", home });
+      // Before the script is written (a copy that was never set up), and while it is another copy's:
+      // the second Node with this copy's own CLI, so the agent reaches this Yam and not the other one.
+      expect(tell()).toEqual([second, bin, "mcp", "--profile", "computer"]);
+      mkdirSync(dirname(script), { recursive: true });
+      writeFileSync(script, mcpScript(second, "/Applications/Other.app/Contents/Resources/yam/dist/bin.js"));
+      expect(tell()).toEqual([second, bin, "mcp", "--profile", "computer"]);
+      // Told once the script is this copy's: the script at the path that never changes, which another
+      // program can start. The app's own Node would be killed for it.
+      writeFileSync(script, mcpScript(second, bin));
+      const told = tell();
+      expect(told).toEqual([script, "--profile", "computer"]);
+      expect(told.join(" ")).not.toContain(own);
       // Started by the service, which Yam.app runs on its own Node: that Node again, never the script or the second Node.
       // Their folder is the person's, and what Yam.app starts is answered for by macOS as Yam.
       const started = mcpTestCommand({}, { entry: bin, execPath: own, platform: "darwin", home });

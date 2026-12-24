@@ -30,10 +30,10 @@
  *   protocol implementation.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { mcpScriptEntry } from "./outside.js";
-import { packagedNode, stagedOutsideNode } from "./runtime.js";
+import { outsideNodePath, packagedNode, stagedOutsideNode } from "./runtime.js";
 
 /** The profile the agent panel is about: an agent that may ask to use this computer. */
 export const MCP_PROFILE: readonly string[] = ["--profile", "computer"];
@@ -66,6 +66,15 @@ export function cliBesideMcpServer(entry: string | undefined): string | undefine
   return existsSync(join(dirname(bin), "..", "..", "yam-mcp", "dist", "index.js")) ? bin : undefined;
 }
 
+/** Whether Yam's script at `script` is there and runs this copy's CLI: the folder is one per person, not one per copy. */
+function namesCli(script: string, bin: string): boolean {
+  try {
+    return readFileSync(script, "utf8").includes(bin);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The MCP server command an agent is told to use (D8, SF-15):
  *
@@ -74,7 +83,8 @@ export function cliBesideMcpServer(entry: string | undefined): string | undefine
  *    where the app carries a second Node, that is Yam's script at the path
  *    that never changes, with `--profile computer`, which runs the second Node (BN-1: the Node inside
  *    Yam.app starts only for Yam.app, so an agent told its path would see its
- *    server killed). Elsewhere it is the Node packaged beside the CLI (else
+ *    server killed). While that script is missing or is another copy's, it
+ *    is the second Node with this copy's CLI. Elsewhere it is the Node packaged beside the CLI (else
  *    the one running this service), the CLI's `bin.js`, `mcp --profile computer`;
  * 3. otherwise {@link MCP_TEST_COMMAND}, the published package through `npx`.
  *
@@ -93,7 +103,8 @@ export function mcpServerCommand({
   if (bin === undefined) return MCP_TEST_COMMAND;
   if (stagedOutsideNode(bin, platform) !== undefined) {
     const script = mcpScriptEntry(home);
-    return [script.command, ...script.args];
+    if (namesCli(script.command, bin)) return [script.command, ...script.args];
+    return [outsideNodePath(home), bin, "mcp", ...MCP_PROFILE];
   }
   return [packagedNode(bin, platform) ?? execPath, bin, "mcp", ...MCP_PROFILE];
 }
