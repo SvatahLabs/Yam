@@ -41,16 +41,37 @@
  * instead of the handshake — which reads exactly like the defect this file
  * exists to remove. So each candidate is asked its version and skipped when it
  * is too old, and the answer says so.
+ *
+ * ## Two Nodes on macOS (BN-1, 2026-12-23)
+ *
+ * Another program running as the person could start the Node inside Yam.app
+ * so that it answered to macOS for itself, and macOS then answered its Screen
+ * Recording requests as Yam: the grant followed the bundle. So on macOS that
+ * Node is signed with a launch constraint: macOS starts it only when the
+ * responsible process is signed as Yam (`scripts/install-yam-macos.sh`,
+ * `apps/desktop/forge.config.ts`). Yam.app's service and broker still run on
+ * it. Everything else that starts a Node for Yam — the `yam` command in a
+ * terminal, the server Claude Code starts — would be killed at launch, so
+ * those run a second Node kept outside the bundle, which macOS never answers
+ * for as Yam: {@link ensureOutsideNode} unpacks it from the compressed copy
+ * the app carries. The resolver gives Yam.app its own and every other caller
+ * the second one (`caller`), and it never hands Yam.app anything from the
+ * second one's folder: that folder is the person's, so another program can
+ * replace what is in it, which gains nothing while Yam.app never starts it.
+ * Linux and Windows have no such constraint and keep the one Node.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
+import { delimiter, dirname, join, resolve, sep } from "node:path";
+import { gunzipSync } from "node:zlib";
 
 /** REQ-NFR-7 and every `package.json` `engines` field: Node 22 LTS. */
 export const SUPPORTED_NODE_MAJOR = 22;
 
 /** Where a resolved runtime came from, in the order §13.6 lists. */
-export type RuntimeSource = "YAM_NODE" | "PATH" | "login-shell" | "well-known" | "resources";
+export type RuntimeSource = "YAM_NODE" | "PATH" | "login-shell" | "well-known" | "resources" | "outside";
 
 export interface NodeRuntime {
   /** Absolute path to the interpreter. */
@@ -94,6 +115,16 @@ export interface RuntimeResolution {
 export interface ResolveOptions {
   /** The CLI entry point (`…/dist/bin.js`); a packaged Node sits beside it. */
   readonly cli?: string;
+  /**
+   * Who will start the Node (BN-1). `"app"` is Yam.app's main process, and
+   * only it: it gets the Node beside the CLI, and nothing from the second
+   * Node's folder. Every other caller (the default) gets the second Node on
+   * macOS when the app carries one, and the app's own is not started to ask
+   * its version: macOS would kill it and log the refusal.
+   */
+  readonly caller?: "app" | "other";
+  /** The account's home folder, where the second Node is unpacked. Defaults to the account record's. */
+  readonly home?: string;
   /** Defaults to `process.env`. */
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Defaults to `process.platform`. */
@@ -208,6 +239,126 @@ export function packagedNode(cli: string, platform: NodeJS.Platform = process.pl
   return existsSync(path) ? path : undefined;
 }
 
+/** The second Node, compressed, beside the CLI in a macOS app (`scripts/lib/stage-node.mjs`). */
+export const OUTSIDE_NODE_ARCHIVE = "runtime-node.gz";
+/** The unpacked second Node's SHA-256, as `shasum` writes it for a file called `node`. */
+export const OUTSIDE_NODE_SUM = "runtime-node.sha256";
+
+/** The account's own home, from the account record rather than `$HOME`, as the broker's registry reads it. */
+function accountHome(): string {
+  return userInfo().homedir;
+}
+
+/** Yam's folder for what programs outside Yam.app start: `runtime/` holds the second Node, `bin/` the scripts that run it. */
+function outsideRoot(home: string): string {
+  return join(home, "Library", "Application Support", "Yam");
+}
+
+/** Where the second Node is unpacked (macOS): `~/Library/Application Support/Yam/runtime/node`. */
+export function outsideNodePath(home: string = accountHome()): string {
+  return join(outsideRoot(home), "runtime", "node");
+}
+
+/** Where Yam keeps the scripts that run the second Node (macOS): `~/Library/Application Support/Yam/bin`. */
+export function outsideBinDir(home: string = accountHome()): string {
+  return join(outsideRoot(home), "bin");
+}
+
+/**
+ * Whether `path` is in the second Node's folder or the scripts' folder, by
+ * name or through a link. Both are the person's, so another program can
+ * replace what is in them; Yam.app starts nothing from either (BN-1).
+ */
+export function insideOutsideFolder(path: string, home: string = accountHome()): boolean {
+  const real = (one: string): string => {
+    try {
+      return realpathSync(one);
+    } catch {
+      return resolve(one);
+    }
+  };
+  const folders = [dirname(outsideNodePath(home)), outsideBinDir(home)];
+  const within = (file: string, folder: string): boolean => file === folder || file.startsWith(folder + sep);
+  return folders.some((folder) => within(resolve(path), resolve(folder)) || within(real(path), real(folder)));
+}
+
+/** The compressed second Node this CLI's app carries, and the checksum its unpacked file must have. macOS only. */
+export function stagedOutsideNode(cli: string, platform: NodeJS.Platform = process.platform): { readonly archive: string; readonly sha256: string } | undefined {
+  if (platform !== "darwin") return undefined;
+  const archive = join(dirname(cli), "..", OUTSIDE_NODE_ARCHIVE);
+  const sum = join(dirname(cli), "..", OUTSIDE_NODE_SUM);
+  if (!existsSync(archive) || !existsSync(sum)) return undefined;
+  let sha256: string | undefined;
+  try {
+    sha256 = /^([0-9a-f]{64})\b/.exec(readFileSync(sum, "utf8").trim().toLowerCase())?.[1];
+  } catch {
+    sha256 = undefined;
+  }
+  return sha256 === undefined ? undefined : { archive, sha256 };
+}
+
+/**
+ * The Node a program outside Yam.app starts for this CLI (BN-1): on macOS the
+ * second one's path, unpacked yet or not, when the app carries one; otherwise
+ * the Node packaged beside the CLI, when there is one.
+ */
+export function outsideNode(cli: string, options: { readonly platform?: NodeJS.Platform; readonly home?: string } = {}): string | undefined {
+  const platform = options.platform ?? process.platform;
+  return stagedOutsideNode(cli, platform) === undefined ? packagedNode(cli, platform) : outsideNodePath(options.home ?? accountHome());
+}
+
+const sha256Of = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
+
+/**
+ * Unpack the second Node when it is missing or is not the staged one (BN-1).
+ *
+ * Returns its path, and whether it was written; `undefined` where there is
+ * none to unpack (Linux, Windows, a build that carries no compressed copy).
+ * The file is the official Node as it was staged, so it carries Node.js's own
+ * signature and nothing here signs it. It is checked against the staged
+ * checksum before it is moved into place, under another name first, so a
+ * half-written file is never at the path a script runs. The folder and the
+ * file are the owner's only.
+ *
+ * Throws when the compressed copy does not unpack to its checksum, or the
+ * folder cannot be written.
+ */
+export function ensureOutsideNode(
+  cli: string,
+  options: { readonly platform?: NodeJS.Platform; readonly home?: string } = {},
+): { readonly path: string; readonly unpacked: boolean } | undefined {
+  const staged = stagedOutsideNode(cli, options.platform ?? process.platform);
+  if (staged === undefined) return undefined;
+  const path = outsideNodePath(options.home ?? accountHome());
+  const folder = dirname(path);
+  let there = false;
+  try {
+    // A link is not the file: it is replaced, never read or written through.
+    there = lstatSync(path).isFile() && sha256Of(readFileSync(path)) === staged.sha256;
+  } catch {
+    there = false;
+  }
+  if (there) {
+    chmodSync(path, 0o700);
+    return { path, unpacked: false };
+  }
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  chmodSync(folder, 0o700);
+  const bytes = gunzipSync(readFileSync(staged.archive));
+  if (sha256Of(bytes) !== staged.sha256) {
+    throw new Error(`Yam's Node for other programs, ${staged.archive}, does not match its checksum, so it was not unpacked. Install Yam again.`);
+  }
+  const temporary = join(folder, `.node.${String(process.pid)}.unpacking`);
+  try {
+    writeFileSync(temporary, bytes, { mode: 0o700 });
+    chmodSync(temporary, 0o700);
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+  return { path, unpacked: true };
+}
+
 /** The major of a `v22.23.2`, or `undefined` when it is not a version. */
 export function majorOf(version: string): number | undefined {
   const match = /^v(\d+)\./.exec(version);
@@ -226,8 +377,15 @@ export function resolveNodeRuntime(options: ResolveOptions = {}): RuntimeResolut
   const probe = options.probe ?? probeVersion;
   const exe = platform === "win32" ? "node.exe" : "node";
   const attempts: RuntimeAttempt[] = [];
+  const caller = options.caller ?? "other";
+  const home = options.home ?? accountHome();
 
   const consider = (source: RuntimeSource, where: string, path: string): NodeRuntime | undefined => {
+    // Before it is asked its version, which would start it (BN-1).
+    if (caller === "app" && insideOutsideFolder(path, home)) {
+      attempts.push({ source, where, path, rejected: "it is in the folder Yam keeps for other programs, and Yam.app never starts anything from there" });
+      return undefined;
+    }
     const version = probe(path);
     if (version === undefined) {
       attempts.push({ source, where, path, rejected: "not an executable Node" });
@@ -272,7 +430,25 @@ export function resolveNodeRuntime(options: ResolveOptions = {}): RuntimeResolut
    */
   const beside = options.cli === undefined ? undefined : packagedNodePath(options.cli, platform);
   const where = "a Node shipped beside the CLI under `resources/`";
-  if (beside === undefined) {
+  /*
+   * On macOS that Node is Yam.app's alone when the app carries a second one
+   * (BN-1): macOS kills it at launch for any other responsible process. So a
+   * caller that is not the app is not handed it, and it is not started to ask
+   * its version either. Such a caller gets the second Node, when it has been
+   * unpacked; unpacking is `ensureOutsideNode`'s work, not a resolver's.
+   */
+  const appsAlone = caller !== "app" && options.cli !== undefined && beside !== undefined && existsSync(beside) && stagedOutsideNode(options.cli, platform) !== undefined;
+  if (appsAlone && beside !== undefined) {
+    attempts.push({ source: "resources", where, path: beside, rejected: "it is Yam.app's own: macOS starts it only for Yam.app, so it was not started from here" });
+    const second = outsideNodePath(home);
+    const secondWhere = "Yam's Node for programs outside the app";
+    if (!existsSync(second)) {
+      attempts.push({ source: "outside", where: secondWhere, path: second, rejected: "not unpacked yet. Open Yam once, or run `yam setup refresh`" });
+    } else {
+      const chosen = consider("outside", secondWhere, second);
+      if (chosen !== undefined) return { runtime: chosen, attempts };
+    }
+  } else if (beside === undefined) {
     attempts.push({ source: "resources", where, rejected: "the CLI's location is not known" });
   } else if (!existsSync(beside)) {
     attempts.push({ source: "resources", where, path: beside, rejected: "no Node is packaged here" });

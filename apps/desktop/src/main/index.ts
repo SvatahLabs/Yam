@@ -155,7 +155,8 @@ function cliPath(): string {
  * browser, on a machine that had Playwright and its browsers installed.
  */
 function nodeRuntime(cli: string): { runtime: NodeRuntime; env: Record<string, string | undefined> } {
-  const resolution = resolveNodeRuntime({ cli });
+  // As the app (BN-1): its own Node beside the CLI, and never one from the folder Yam keeps for other programs.
+  const resolution = resolveNodeRuntime({ cli, caller: "app" });
   if (resolution.runtime === undefined) throw new Error(runtimeNotFoundMessage(resolution.attempts));
   return { runtime: resolution.runtime, env: childEnvironment(resolution) };
 }
