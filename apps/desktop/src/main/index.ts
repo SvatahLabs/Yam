@@ -28,13 +28,16 @@
 import { app, nativeTheme, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, screen, shell } from "electron";
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { bundlePathOf } from "@svatah/yam-surface-control";
 import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences, type Preferences, withRecentProject, writePreferences } from "./preferences.js";
 import { openDebugLog, type DebugLog } from "./debug.js";
 import { testBuildBroker } from "../../build/packaged-name.js";
 import { DEBUGGING_SWITCHES, debuggingRefusal, developerSetting, developerSettingPath } from "./debugging.js";
 import { APP_SECRET, brokerUnder, recordAppOwner, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
-import { notInstalledCopy, onceOnly, type NotInstalled } from "./installed-copy.js";
+import { bundleIdOf, notInstalledCopy, onceOnly, type NotInstalled } from "./installed-copy.js";
+import { refreshesAtStart } from "./setup-refresh.js";
 import { connectClaudeCode, findClaude, type Connected, type McpServerEntry } from "@svatah/yam-service/claude-code";
 import { claudeCodeEntry } from "@svatah/yam-service/outside";
 import { installYamCommand, realEffects, type Installed } from "./yam-command.js";
@@ -1143,6 +1146,51 @@ ipcMain.handle("app:installYamCommand", (): Installed => {
   return done;
 });
 
+/*
+ * `yam setup refresh`, once at start (BN-1): an install whose `yam` command or
+ * Claude Code registration still names the Node inside this app, which macOS
+ * now starts only for Yam.app, is moved onto the Node kept outside it. On this
+ * app's own Node, without waiting for it, and only for the installed copy
+ * (`setup-refresh.ts`). What it did goes to the debug log; a registration it
+ * could not move is mended by "Connect Claude Code".
+ */
+function refreshSetupAtStart(): void {
+  const bundle = bundlePathOf(process.execPath);
+  const facts = {
+    platform: process.platform,
+    packaged: app.isPackaged,
+    executable: process.execPath,
+    home: homedir(),
+    bundleId: bundle === undefined ? undefined : bundleIdOf(bundle),
+    ownProfile: !app.commandLine.hasSwitch("user-data-dir"),
+  };
+  if (!refreshesAtStart(facts)) return;
+  let cli: string;
+  let runtime: NodeRuntime;
+  let env: Record<string, string | undefined>;
+  try {
+    cli = cliPath();
+    ({ runtime, env } = nodeRuntime(cli));
+  } catch {
+    return; // Opening a project will say why there is no Node.
+  }
+  execFile(runtime.path, [cli, "setup", "refresh", "--json"], { env, timeout: 120_000, encoding: "utf8" }, (error, out) => {
+    let done: { ok?: boolean; node?: string; command?: string; claudeCode?: string } = {};
+    try {
+      done = JSON.parse(out) as typeof done;
+    } catch {
+      // Nothing it printed parses: the status below is what there is to log.
+    }
+    debug("setup.refresh", {
+      ok: done.ok === true ? "yes" : "no",
+      node: done.node ?? "",
+      command: done.command ?? "",
+      claudeCode: done.claudeCode ?? "",
+      ...(error === null ? {} : { error: error.message.split("\n")[0] ?? "" }),
+    });
+  });
+}
+
 /** The setup panel's status (D3): whether Yam's broker runs under this app. */
 ipcMain.handle("app:setupStatus", () => ({ ...brokerUnder(), platform: process.platform }));
 
@@ -1370,6 +1418,8 @@ void app.whenReady().then(() => {
   preferences = readPreferences(preferencesPath(app.getPath("userData")));
   // This app is here, at this path (D3): clients wait for its broker, or open it.
   owner_ = recordAppOwner({ packaged: app.isPackaged, executable: process.execPath });
+  // An install set up by an earlier Yam is moved onto the Node kept outside the app (BN-1), off the start's own path.
+  setImmediate(refreshSetupAtStart);
   // And whether it is the installed copy (YB-07): looked for now, said in the window once it asks.
   copyWarning = onceOnly(
     notInstalledCopy({ platform: process.platform, packaged: app.isPackaged, executable: process.execPath })

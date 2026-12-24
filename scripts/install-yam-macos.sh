@@ -209,7 +209,7 @@ check_mac() {
   major="$(sw_vers -productVersion | cut -d. -f1)"
   [ "$major" -ge "$YAM_MIN_MACOS" ] 2>/dev/null || fail "Yam needs macOS $YAM_MIN_MACOS or newer; this Mac has $(sw_vers -productVersion)."
   local tool
-  for tool in curl shasum ditto codesign security /usr/bin/openssl xattr /usr/libexec/PlistBuddy file; do
+  for tool in curl shasum ditto codesign security /usr/bin/openssl xattr /usr/libexec/PlistBuddy file gunzip; do
     command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing, and it is part of macOS."
   done
 }
@@ -500,6 +500,74 @@ install_app() {
   ASIDE="$aside"
 }
 
+# ---------------------------------------------------------------------------
+# After the install: what a terminal and an agent start (BN-1)
+# ---------------------------------------------------------------------------
+#
+# The Node inside Yam.app is signed so that macOS starts it only for Yam.app
+# (sign_app). The yam command in a terminal and the server Claude Code starts
+# run a second Node, which Yam keeps outside the app. The app carries it
+# compressed, as nodejs.org built it, so it needs no signing here.
+
+# Where Yam keeps its Node for programs outside the app.
+outside_node_path() { printf '%s\n' "$HOME/Library/Application Support/Yam/runtime/node"; }
+
+# Unpacks the second Node that the app in $1 carries, unless the one in place
+# is already it, and prints its path. The file is checked against the app's own
+# checksum before it is moved into place. Returns 2 when the app carries none
+# (a release before 0.2.15), 1 when it could not be put in place.
+unpack_outside_node() {
+  local yam="$1/Contents/Resources/yam" node dir want have
+  [ -f "$yam/runtime-node.gz" ] && [ -f "$yam/runtime-node.sha256" ] || return 2
+  node="$(outside_node_path)"
+  dir="$(dirname "$node")"
+  want="$(awk 'NR == 1 { print tolower($1) }' "$yam/runtime-node.sha256")"
+  mkdir -p "$dir" && chmod 700 "$dir" || return 1
+  have=""
+  if [ -f "$node" ] && [ ! -L "$node" ]; then
+    have="$(shasum -a 256 "$node" </dev/null | awk '{ print tolower($1) }')"
+  fi
+  if [ "$have" != "$want" ]; then
+    rm -f "$dir/.node.unpacking"
+    gunzip -c "$yam/runtime-node.gz" >"$dir/.node.unpacking" 2>/dev/null </dev/null || {
+      rm -f "$dir/.node.unpacking"
+      return 1
+    }
+    have="$(shasum -a 256 "$dir/.node.unpacking" </dev/null | awk '{ print tolower($1) }')"
+    if [ "$have" != "$want" ]; then
+      rm -f "$dir/.node.unpacking"
+      return 1
+    fi
+    chmod 700 "$dir/.node.unpacking" && mv -f "$dir/.node.unpacking" "$node" || {
+      rm -f "$dir/.node.unpacking"
+      return 1
+    }
+  fi
+  chmod 700 "$node" || return 1
+  printf '%s\n' "$node"
+}
+
+# Moves what an earlier Yam set up onto that Node: `yam setup refresh` rewrites
+# the yam command in ~/.local/bin when Yam wrote it, and connects Claude Code
+# again when its yam server names this app's own Node. It touches nothing that
+# is not Yam's. This runs in a Terminal window, where the second Node runs. A
+# failure here does not undo the install: Yam does the same when it is opened.
+refresh_setup() {
+  local app="$1" node status=0
+  node="$(unpack_outside_node "$app")" || status=$?
+  if [ "$status" = "2" ]; then return 0; fi
+  step "Setting up the yam command and agents for this Yam"
+  if [ "$status" != "0" ]; then
+    say "Yam's Node for a terminal and for agents could not be put in place."
+    say "Open Yam once: it puts it in place and finishes this itself."
+    return 0
+  fi
+  if ! "$node" "$app/Contents/Resources/yam/dist/bin.js" setup refresh </dev/null; then
+    say "That did not finish. Open Yam once: it does the same when it starts."
+  fi
+  return 0
+}
+
 usage() {
   say "Install Yam from a GitHub release, signed on this Mac so macOS keeps its permissions across updates."
   say ""
@@ -535,6 +603,7 @@ main() {
   verify_app "$APP" "$IDENTITY"
   clear_quarantine "$APP"
   install_app "$APP"
+  refresh_setup "$INSTALLED"
 
   step "Done"
   say "Yam $VERSION is in $INSTALLED, signed by \"$YAM_IDENTITY_NAME\" on this Mac."

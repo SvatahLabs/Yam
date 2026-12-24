@@ -14,10 +14,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { fromRoot } from "../src/repo.js";
 
 const SCRIPT = fromRoot("scripts", "install-yam-macos.sh");
@@ -352,5 +353,98 @@ describe("the copy that was there", () => {
     writeFileSync(join(trash, "Yam 0.2.8 2.app"), "");
     expect(out(`aside_name "${trash}" 0.2.8`)).toBe("Yam 0.2.8 3.app");
     rmSync(trash, { recursive: true, force: true });
+  });
+});
+
+/**
+ * BN-1 (2026-12-23). The Node inside the app the script installs starts only
+ * for Yam.app, so after an update the `yam` command and Claude Code's server,
+ * which an earlier Yam set to run that Node, would be killed at start. The
+ * script unpacks the second Node the app carries, checks it, and runs
+ * `yam setup refresh` on it, which moves both across. It runs in a Terminal
+ * window, where that Node runs. Each case has a home folder of its own.
+ */
+describe("after the install: the Node for a terminal and for agents, and yam setup refresh (BN-1)", () => {
+  /** A stand-in for Node: it writes its arguments to a file beside the home folder, and exits as told. */
+  const stand = (status = 0): Buffer => Buffer.from(`#!/bin/sh\nprintf '%s\\n' "$@" >"$HOME/ran"\nexit ${String(status)}\n`);
+
+  function world(options: { archive?: boolean; sum?: string; node?: Buffer } = {}): { app: string; home: string; second: string; node: Buffer } {
+    const root = mkdtempSync(join(tmpdir(), "yam-refresh-"));
+    const app = join(root, "Applications", "Yam.app");
+    const yam = join(app, "Contents", "Resources", "yam");
+    const home = join(root, "home");
+    mkdirSync(join(yam, "dist"), { recursive: true });
+    mkdirSync(home);
+    writeFileSync(join(yam, "dist", "bin.js"), "");
+    const node = options.node ?? stand();
+    if (options.archive !== false) {
+      writeFileSync(join(yam, "runtime-node.gz"), gzipSync(node));
+      writeFileSync(join(yam, "runtime-node.sha256"), `${options.sum ?? createHash("sha256").update(node).digest("hex")}  node\n`);
+    }
+    return { app, home, second: join(home, "Library", "Application Support", "Yam", "runtime", "node"), node };
+  }
+
+  it("unpacks the second Node the app carries, for its owner only, and checks it against the app's checksum", () => {
+    const at = world();
+    const ran = bash(`unpack_outside_node "${at.app}"`, { HOME: at.home });
+    expect(ran.stderr).toBe("");
+    expect(ran.status).toBe(0);
+    expect(ran.stdout.trim()).toBe(at.second);
+    expect(readFileSync(at.second).equals(at.node)).toBe(true);
+    expect(statSync(at.second).mode & 0o777).toBe(0o700);
+    expect(statSync(join(at.second, "..")).mode & 0o777).toBe(0o700);
+    expect(readdirSync(join(at.second, ".."))).toEqual(["node"]);
+  });
+
+  it("leaves the second Node alone when it is already the one the app carries, and puts it back when it is not", () => {
+    const at = world();
+    bash(`unpack_outside_node "${at.app}"`, { HOME: at.home });
+    const before = statSync(at.second).ino;
+    expect(bash(`unpack_outside_node "${at.app}"`, { HOME: at.home }).status).toBe(0);
+    expect(statSync(at.second).ino).toBe(before);
+    writeFileSync(at.second, "another program's file");
+    expect(bash(`unpack_outside_node "${at.app}"`, { HOME: at.home }).status).toBe(0);
+    expect(readFileSync(at.second).equals(at.node)).toBe(true);
+  });
+
+  it("puts nothing in place when the compressed copy does not match its checksum", () => {
+    const at = world({ sum: "0".repeat(64) });
+    const ran = bash(`unpack_outside_node "${at.app}"`, { HOME: at.home });
+    expect(ran.status).not.toBe(0);
+    expect(existsSync(at.second)).toBe(false);
+    expect(readdirSync(join(at.second, ".."))).toEqual([]);
+  });
+
+  it("runs yam setup refresh on the second Node, with this app's CLI", () => {
+    const at = world();
+    const ran = bash(`refresh_setup "${at.app}"`, { HOME: at.home });
+    expect(ran.status).toBe(0);
+    expect(readFileSync(join(at.home, "ran"), "utf8").trim().split("\n")).toEqual([join(at.app, "Contents", "Resources", "yam", "dist", "bin.js"), "setup", "refresh"]);
+  });
+
+  it("does not fail the install when the refresh fails: it says to open Yam once", () => {
+    const at = world({ node: stand(1) });
+    const ran = bash(`refresh_setup "${at.app}"`, { HOME: at.home });
+    expect(ran.status).toBe(0);
+    expect(ran.stdout).toContain("Open Yam once");
+    const broken = world({ sum: "0".repeat(64) });
+    const second = bash(`refresh_setup "${broken.app}"`, { HOME: broken.home });
+    expect(second.status).toBe(0);
+    expect(second.stdout).toContain("Open Yam once");
+    expect(existsSync(join(broken.home, "ran"))).toBe(false);
+  });
+
+  it("does nothing for a release that carries no second Node (0.2.14 and earlier)", () => {
+    const at = world({ archive: false });
+    const ran = bash(`refresh_setup "${at.app}"`, { HOME: at.home });
+    expect(ran.status).toBe(0);
+    expect(ran.stdout).toBe("");
+    expect(existsSync(join(at.home, "Library"))).toBe(false);
+  });
+
+  it("is the last thing main does to the installed app, and gunzip is among the tools it checks for", () => {
+    const main = source.slice(source.indexOf("\nmain() {"));
+    expect(main.indexOf('refresh_setup "$INSTALLED"')).toBeGreaterThan(main.indexOf('install_app "$APP"'));
+    expect(source).toMatch(/for tool in [^;]*\bgunzip\b/);
   });
 });
