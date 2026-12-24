@@ -35,7 +35,8 @@ import { testBuildBroker } from "../../build/packaged-name.js";
 import { DEBUGGING_SWITCHES, debuggingRefusal, developerSetting, developerSettingPath } from "./debugging.js";
 import { APP_SECRET, brokerUnder, recordAppOwner, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
 import { notInstalledCopy, onceOnly, type NotInstalled } from "./installed-copy.js";
-import { connectClaudeCode, findClaude, type Connected } from "@svatah/yam-service/claude-code";
+import { connectClaudeCode, findClaude, type Connected, type McpServerEntry } from "@svatah/yam-service/claude-code";
+import { claudeCodeEntry } from "@svatah/yam-service/outside";
 import { installYamCommand, realEffects, type Installed } from "./yam-command.js";
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
@@ -81,6 +82,7 @@ import {
 import {
   describeRuntime,
   childEnvironment,
+  ensureOutsideNode,
   packagedNode,
   resolveNodeRuntime,
   runtimeNotFoundMessage,
@@ -1089,29 +1091,35 @@ ipcMain.handle("app:openProject", async (_event, directory: unknown) => {
 
 /*
  * "Connect Claude Code" (D3): Yam's MCP server registered for Claude Code at
- * user scope, run by the Node packaged inside Yam — else the one this app runs
- * its service with — and the CLI, by their paths; or the line to copy when
- * `claude` is not found. The packaged Node needs nothing installed, and its
- * path moves only with the app, so the entry outlives a Node upgrade.
+ * user scope, or the line to copy when `claude` is not found. What is
+ * registered is `claudeCodeEntry`'s answer, the same as `yam setup claude-code`
+ * gives. On macOS it is Yam's script at a path that never changes, which runs
+ * the Node Yam keeps outside the app: the Node inside Yam.app starts only for
+ * Yam.app, so Claude Code could not start it (BN-1). Elsewhere it is the Node
+ * packaged inside Yam, else the one this app runs its service with, and the
+ * CLI, by their paths.
  */
 ipcMain.handle("app:connectClaudeCode", (): Connected => {
   let cli: string;
   let runtime: NodeRuntime;
   let env: Record<string, string | undefined>;
+  let entry: McpServerEntry;
   try {
     cli = cliPath();
     ({ runtime, env } = nodeRuntime(cli));
+    entry = claudeCodeEntry({ cli, runtime: runtime.path });
   } catch (error) {
     return { connected: false, said: error instanceof Error ? error.message : String(error) };
   }
   // The login shell's PATH, which a windowed app is not given, is where `claude` usually is.
-  return connectClaudeCode({ runtime: packagedNode(cli) ?? runtime.path, cli, find: () => findClaude(env) });
+  return connectClaudeCode({ entry, find: () => findClaude(env) });
 });
 
 /*
  * "Install the yam command" (N7, Yam 0.2.5): the CLI bundled in this Yam, on
- * the PATH a new terminal has, by the packaged Node beside it. A development
- * build has no bundled Node, and says so.
+ * the PATH a new terminal has. On macOS it runs on the Node Yam keeps outside
+ * the app, unpacked here if it is missing (BN-1); elsewhere on the packaged
+ * Node beside the CLI. A development build has no bundled Node, and says so.
  */
 ipcMain.handle("app:installYamCommand", (): Installed => {
   let cli: string | undefined;
@@ -1120,8 +1128,17 @@ ipcMain.handle("app:installYamCommand", (): Installed => {
   } catch {
     cli = undefined;
   }
-  const node = cli === undefined || !app.isPackaged ? undefined : packagedNode(cli);
-  const done = installYamCommand(cli === undefined || node === undefined ? undefined : { node, cli }, realEffects());
+  let forTerminal: { node: string; cli: string; outside: boolean } | undefined;
+  if (cli !== undefined && app.isPackaged) {
+    try {
+      const second = ensureOutsideNode(cli);
+      const node = second?.path ?? packagedNode(cli);
+      if (node !== undefined) forTerminal = { node, cli, outside: second !== undefined };
+    } catch (error) {
+      return { installed: false, said: `Yam could not put its Node for the command line in place: ${error instanceof Error ? error.message : String(error)}` };
+    }
+  }
+  const done = installYamCommand(forTerminal, realEffects());
   debug("setup.yam-command", { installed: done.installed });
   return done;
 });

@@ -32,6 +32,11 @@
       "import": "./dist/claude-code.js",
       "default": "./dist/claude-code.js"
     },
+    "./outside": {
+      "types": "./dist/outside.d.ts",
+      "import": "./dist/outside.js",
+      "default": "./dist/outside.js"
+    },
     "./openapi.json": "./openapi.json"
   },
   "files": [

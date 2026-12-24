@@ -528,7 +528,19 @@ Exit codes: 0 ok · 64 usage
 ```text
 yam setup claude-code [--json]
 
-Connect Claude Code to Yam, as the app's Connect Claude Code button does: registers Yam's MCP server for every project with claude mcp add-json --scope user yam, run by this Node and this yam by their paths, or prints that line to copy when claude is not found.
+Connect Claude Code to Yam, as the app's Connect Claude Code button does: registers Yam's MCP server for every project with claude mcp add-json --scope user yam, or prints that line to copy when claude is not found. On macOS the server is Yam's own script in ~/Library/Application Support/Yam/bin, which runs the Node Yam keeps outside the app; elsewhere it is this Node and this yam by their paths.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 1 failed
+```
+
+### `yam setup refresh`
+
+```text
+yam setup refresh [--json]
+
+After an update on macOS, move the yam command and Claude Code's connection onto the Node Yam keeps outside the app: the Node inside Yam.app starts only for Yam.app. Rewrites ~/.local/bin/yam only when Yam wrote it, and connects Claude Code again only when its yam server names this app's own Node. The install script and the app run it; a second run changes nothing.
 
   --json  one JSON document on stdout, nothing else
 

@@ -7,7 +7,8 @@
  * exited. The guest rig defined a shell function instead.
  *
  * It writes `~/.local/bin/yam`, a short script that runs the CLI bundled in this
- * Yam by its path — no administrator password, and the place other installers
+ * Yam by its path, on the Node Yam keeps outside the app on macOS (BN-1) and the
+ * bundled one elsewhere — no administrator password, and the place other installers
  * use — then asks the person's login shell which `yam` a new terminal finds.
  * When `~/.local/bin` is not on that PATH it adds one marked line to the
  * shell's login file. Another `yam` first on the PATH (npm's `@svatah/yam`) is
@@ -20,9 +21,13 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync, appendFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { YAM_COMMAND_MARK, commandScript } from "@svatah/yam-service/outside";
 
-/** The script's second line: what makes a file in `~/.local/bin` Yam's to replace. */
-export const YAM_COMMAND_MARK = "# Written by Yam's \"Install the yam command\" (Access → Set up).";
+/*
+ * The script and its mark are the service package's (`@svatah/yam-service/outside`),
+ * because `yam setup refresh` writes the same script after an update (BN-1).
+ */
+export { YAM_COMMAND_MARK, commandScript };
 
 /** The line added to a login file, after its own comment line. */
 export const PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"';
@@ -52,12 +57,6 @@ export interface YamCommandEffects {
   readonly loginFinds: () => string | undefined;
 }
 
-/** The script that runs the bundled CLI, by the paths it has now. */
-export function commandScript(node: string, cli: string): string {
-  const q = (word: string): string => `'${word.replace(/'/g, `'\\''`)}'`;
-  return `#!/bin/sh\n${YAM_COMMAND_MARK}\nexec ${q(node)} ${q(cli)} "$@"\n`;
-}
-
 /** A path as a person reads it: the home folder is `~`. */
 export function homely(path: string, home: string): string {
   return path === home ? "~" : path.startsWith(`${home}/`) ? `~/${path.slice(home.length + 1)}` : path;
@@ -77,17 +76,22 @@ const ANOTHER = (where: string): string =>
   " If it is npm's (@svatah/yam), npm uninstall -g @svatah/yam removes it. Yam removed nothing.";
 
 /**
- * Install or confirm the command. `node` and `cli` are the bundled runtime and
- * CLI; `undefined` when this Yam has none (a development build).
+ * Install or confirm the command. `node` and `cli` are the runtime the command
+ * runs and the bundled CLI; `undefined` when this Yam has none (a development
+ * build). On macOS `node` is the Node Yam keeps outside the app and `outside`
+ * is true (BN-1): the one inside Yam.app starts only for Yam.app, so a command
+ * that names it, as every one written before 0.2.15 does, is not this Yam's
+ * command any more and is written again.
  */
-export function installYamCommand(bundled: { readonly node: string; readonly cli: string } | undefined, fx: YamCommandEffects): Installed {
+export function installYamCommand(bundled: { readonly node: string; readonly cli: string; readonly outside?: boolean } | undefined, fx: YamCommandEffects): Installed {
   const ours = (found: string | undefined): boolean => {
     if (found === undefined) return false;
     try {
       const real = fx.realpath(found);
       // This Yam's own package command (the .deb's /usr/bin/yam → /usr/lib/yam/yam-command), or the script written here.
       if (bundled !== undefined && real === join(dirname(dirname(dirname(dirname(bundled.cli)))), "yam-command")) return true;
-      return fx.read(real).includes(YAM_COMMAND_MARK) && (bundled === undefined || fx.read(real).includes(bundled.cli));
+      const text = fx.read(real);
+      return text.includes(YAM_COMMAND_MARK) && (bundled === undefined || (text.includes(bundled.cli) && text.includes(bundled.node)));
     } catch {
       return false;
     }
@@ -117,7 +121,7 @@ export function installYamCommand(bundled: { readonly node: string; readonly cli
   }
   try {
     fx.mkdirp(bin);
-    fx.write(target, commandScript(bundled.node, bundled.cli));
+    fx.write(target, commandScript(bundled.node, bundled.cli, bundled.outside === true));
   } catch (error) {
     return { installed: false, said: `Yam could not write the yam command in ${homely(bin, fx.home)}: ${error instanceof Error ? error.message : String(error)}` };
   }

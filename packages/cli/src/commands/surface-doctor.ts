@@ -31,7 +31,8 @@
  */
 import { HELD_BY_THE_HELPER, MACOS_HELPER_WORDS, heldByTheHelper } from "@svatah/yam-contract";
 import { boolOption, stringOption, EXIT, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
-import { describeRuntime, resolveNodeRuntime, SUPPORTED_NODE_MAJOR } from "@svatah/yam-service/runtime";
+import { describeRuntime, outsideNodePath, packagedNodePath, resolveNodeRuntime, stagedOutsideNode, SUPPORTED_NODE_MAJOR, type ResolveOptions } from "@svatah/yam-service/runtime";
+import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { accessBroker, brokerState, isRemoteLoginReason, brokerStateDir, checkAdapterReadiness, discoverBroker, policyPath, probeAdapter, readPolicy, rulesStoppingNothing } from "@svatah/yam-surface-control";
 
@@ -502,9 +503,50 @@ export function accessOsRows(checks: readonly SurfaceCheck[]): AccessOsRow[] {
  *
  * The CLI passed to the resolver is *this* CLI, which is where a packaged app
  * looks for a Node beside it.
+ *
+ * On macOS a packaged app has two Nodes (BN-1, 2026-12-23): its own, beside
+ * the CLI, which macOS starts only for Yam.app, and a second one outside the
+ * bundle for every other program. Asking the app's own Node its version from a
+ * terminal would get it killed, and the row would call a healthy install
+ * broken. So the doctor is on the app's own Node only when Yam.app started it,
+ * and reports that Node then, as before. From anywhere else it names the app's
+ * Node without starting it and reports the second one, which is the Node a
+ * terminal and an agent run; a missing second Node is the failure there, and
+ * opening Yam once mends it.
  */
-function runtimeCheck(): SurfaceCheck {
-  const resolution = resolveNodeRuntime({ cli: fileURLToPath(import.meta.url) });
+export function runtimeCheck(at: Omit<ResolveOptions, "caller"> & { readonly execPath?: string } = {}): SurfaceCheck {
+  const cli = at.cli ?? fileURLToPath(import.meta.url);
+  const platform = at.platform ?? process.platform;
+  const own = packagedNodePath(cli, platform);
+  const twoNodes = existsSync(own) && stagedOutsideNode(cli, platform) !== undefined;
+  const execPath = at.execPath ?? process.execPath;
+  const real = (path: string): string => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return path;
+    }
+  };
+  const underApp = twoNodes && real(execPath) === real(own);
+  const { execPath: _execPath, ...options } = at;
+  const resolution = resolveNodeRuntime({ ...options, cli, caller: underApp ? "app" : "other" });
+  const looked = resolution.attempts.map((one) => `${one.where}${one.rejected === undefined ? "" : ` (${one.rejected})`}`).join("; ");
+  if (twoNodes && !underApp) {
+    const second = outsideNodePath(at.home);
+    const { runtime } = resolution;
+    const usable = runtime !== undefined && (runtime.source === "outside" || runtime.source === "YAM_NODE");
+    return {
+      adapter: "app",
+      name: "node-runtime",
+      ok: usable,
+      detail:
+        `runtime: ${own} is the app's own; macOS starts it only for Yam.app, so it was not started from here. ` +
+        (runtime === undefined ? "A terminal and an agent have none to run." : `A terminal and an agent run ${runtime.path} (${runtime.version}, from ${runtime.source}).`),
+      fix:
+        `Yam's Node for a terminal and for agents is not at ${second}. Open Yam once, or run \`yam setup refresh\`, and it is put back. ` +
+        `Looked in: ${looked}.`,
+    };
+  }
   return {
     adapter: "app",
     name: "node-runtime",
@@ -513,11 +555,7 @@ function runtimeCheck(): SurfaceCheck {
     fix:
       `The app spawns \`yam serve\` with a resolved Node, never with its own binary. ` +
       `Install Node ${SUPPORTED_NODE_MAJOR} LTS or newer so that \`node\` is on PATH, or set ` +
-      "YAM_NODE to the interpreter to use. Looked in: " +
-      resolution.attempts
-        .map((one) => `${one.where}${one.rejected === undefined ? "" : ` (${one.rejected})`}`)
-        .join("; ") +
-      ".",
+      `YAM_NODE to the interpreter to use. Looked in: ${looked}.`,
   };
 }
 
