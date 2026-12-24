@@ -32,7 +32,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { mcpScriptPath } from "./outside.js";
+import { mcpScriptEntry } from "./outside.js";
 import { packagedNode, stagedOutsideNode } from "./runtime.js";
 
 /** The profile the agent panel is about: an agent that may ask to use this computer. */
@@ -72,7 +72,7 @@ export function cliBesideMcpServer(entry: string | undefined): string | undefine
  * 1. `YAM_MCP_TEST_COMMAND`, when the service's environment sets one;
  * 2. this install's own server, when it was staged beside the CLI. On macOS,
  *    where the app carries a second Node, that is Yam's script at the path
- *    that never changes, which runs the second Node (BN-1: the Node inside
+ *    that never changes, with `--profile computer`, which runs the second Node (BN-1: the Node inside
  *    Yam.app starts only for Yam.app, so an agent told its path would see its
  *    server killed). Elsewhere it is the Node packaged beside the CLI (else
  *    the one running this service), the CLI's `bin.js`, `mcp --profile computer`;
@@ -91,7 +91,10 @@ export function mcpServerCommand({
   if (given !== undefined) return given;
   const bin = cliBesideMcpServer(entry);
   if (bin === undefined) return MCP_TEST_COMMAND;
-  if (stagedOutsideNode(bin, platform) !== undefined) return [mcpScriptPath(home)];
+  if (stagedOutsideNode(bin, platform) !== undefined) {
+    const script = mcpScriptEntry(home);
+    return [script.command, ...script.args];
+  }
   return [packagedNode(bin, platform) ?? execPath, bin, "mcp", ...MCP_PROFILE];
 }
 

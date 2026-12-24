@@ -1152,7 +1152,9 @@ ipcMain.handle("app:installYamCommand", (): Installed => {
  * now starts only for Yam.app, is moved onto the Node kept outside it. On this
  * app's own Node, without waiting for it, and only for the installed copy
  * (`setup-refresh.ts`). What it did goes to the debug log; a registration it
- * could not move is mended by "Connect Claude Code".
+ * could not move is mended by "Connect Claude Code". It looks for `claude`
+ * where its installers put it, without the login shell's PATH, so a `claude`
+ * found only there is one such case.
  */
 function refreshSetupAtStart(): void {
   const bundle = bundlePathOf(process.execPath);
@@ -1165,16 +1167,16 @@ function refreshSetupAtStart(): void {
     ownProfile: !app.commandLine.hasSwitch("user-data-dir"),
   };
   if (!refreshesAtStart(facts)) return;
-  let cli: string;
-  let runtime: NodeRuntime;
-  let env: Record<string, string | undefined>;
-  try {
-    cli = cliPath();
-    ({ runtime, env } = nodeRuntime(cli));
-  } catch {
-    return; // Opening a project will say why there is no Node.
-  }
-  execFile(runtime.path, [cli, "setup", "refresh", "--json"], { env, timeout: 120_000, encoding: "utf8" }, (error, out) => {
+  /*
+   * This app's own CLI and Node, by their paths inside it, and not the ones
+   * the environment names: `YAM_CLI` and `YAM_NODE` are a harness's, and this
+   * runs unasked, so a program that started Yam with either set does not get
+   * to choose what runs here.
+   */
+  const cli = join(process.resourcesPath, "yam", "dist", "bin.js");
+  const own = packagedNode(cli);
+  if (!existsSync(cli) || own === undefined) return;
+  execFile(own, [cli, "setup", "refresh", "--json"], { timeout: 120_000, encoding: "utf8" }, (error, out) => {
     let done: { ok?: boolean; node?: string; command?: string; claudeCode?: string } = {};
     try {
       done = JSON.parse(out) as typeof done;

@@ -28,6 +28,7 @@ import {
   claudeCodeEntry,
   commandScript,
   mcpScript,
+  mcpScriptEntry,
   mcpScriptPath,
   refreshSetup,
   userScopeYamServer,
@@ -102,13 +103,16 @@ describe.runIf(process.platform !== "win32")("the script Claude Code is register
     expect(mcpScriptPath("/Users/someone")).toBe("/Users/someone/Library/Application Support/Yam/bin/yam-mcp");
   });
 
-  it("starts Yam's MCP server with the computer profile on the Node it names", () => {
+  it("starts Yam's MCP server on the Node it names, with the profile the registration gives it", () => {
     const node = standInNode();
     const cli = join(scratch(), "bin.js");
     writeFileSync(cli, "");
-    const ran = run(mcpScript(node, cli), []);
+    const ran = run(mcpScript(node, cli), ["--profile", "computer"]);
     expect(ran.stderr).toBe("");
     expect(ran.stdout.trim().split("\n")).toEqual([cli, "mcp", "--profile", "computer"]);
+    // The agent panel offers the same script without the profile, so the script does not add one.
+    expect(run(mcpScript(node, cli), []).stdout.trim().split("\n")).toEqual([cli, "mcp"]);
+    expect(mcpScriptEntry("/Users/someone")).toEqual({ type: "stdio", command: mcpScriptPath("/Users/someone"), args: ["--profile", "computer"] });
   });
 
   it('says "Open Yam once" when the second Node is missing, and when the app is no longer where it was', () => {
@@ -129,7 +133,7 @@ describe("what Connect Claude Code registers", () => {
     const home = scratch();
     const cli = app();
     const entry = claudeCodeEntry({ cli, runtime: "/opt/node/bin/node", platform: "darwin", home });
-    expect(entry).toEqual({ type: "stdio", command: mcpScriptPath(home), args: [] });
+    expect(entry).toEqual({ type: "stdio", command: mcpScriptPath(home), args: ["--profile", "computer"] });
     expect(readFileSync(outsideNodePath(home)).equals(NODE_BYTES)).toBe(true);
     expect(readFileSync(mcpScriptPath(home), "utf8")).toBe(mcpScript(outsideNodePath(home), cli));
     expect(statSync(mcpScriptPath(home)).mode & 0o777).toBe(0o700);
@@ -202,7 +206,7 @@ describe("yam setup refresh: an existing install after an update", () => {
     expect(done).toMatchObject({ node: "unpacked", mcpScript: "written", command: "rewritten", claudeCode: "registered-again" });
     expect(readFileSync(at.target, "utf8")).toBe(commandScript(outsideNodePath(at.home), cli, true));
     expect(statSync(at.target).mode & 0o111).toBe(0o111);
-    expect(at.connects).toEqual([{ type: "stdio", command: mcpScriptPath(at.home), args: [] }]);
+    expect(at.connects).toEqual([{ type: "stdio", command: mcpScriptPath(at.home), args: ["--profile", "computer"] }]);
     // Nothing a terminal or Claude Code starts names the app's own Node any more.
     expect(readFileSync(at.target, "utf8")).not.toContain(at.own);
     expect(JSON.stringify(at.registered())).not.toContain(at.own);

@@ -146,7 +146,7 @@ describe("a macOS app's CLI (BN-1)", () => {
     });
     expect(code).toBe(0);
     const script = join(home, "Library", "Application Support", "Yam", "bin", "yam-mcp");
-    expect(JSON.parse(ran[1]![6]!)).toEqual({ type: "stdio", command: script, args: [] });
+    expect(JSON.parse(ran[1]![6]!)).toEqual({ type: "stdio", command: script, args: ["--profile", "computer"] });
     expect(readFileSync(script, "utf8")).toContain(join(home, "Library", "Application Support", "Yam", "runtime", "node"));
     expect(readFileSync(join(home, "Library", "Application Support", "Yam", "runtime", "node")).equals(NODE)).toBe(true);
   });
@@ -176,7 +176,7 @@ describe("a macOS app's CLI (BN-1)", () => {
     const second = join(home, "Library", "Application Support", "Yam", "runtime", "node");
     expect(readFileSync(target, "utf8")).toContain(`exec '${second}' '${cli}' "$@"`);
     expect(readFileSync(target, "utf8")).not.toContain(own);
-    expect(registered).toEqual({ type: "stdio", command: join(home, "Library", "Application Support", "Yam", "bin", "yam-mcp"), args: [] });
+    expect(registered).toEqual({ type: "stdio", command: join(home, "Library", "Application Support", "Yam", "bin", "yam-mcp"), args: ["--profile", "computer"] });
     expect(said.join("\n")).toMatch(/yam command/);
     expect(said.join("\n")).toMatch(/Claude Code/);
 

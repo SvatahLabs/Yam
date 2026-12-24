@@ -58,8 +58,18 @@ describe("which Yam refreshes the person's setup at start (BN-1)", () => {
 describe("how the main process runs it", () => {
   const main = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "main", "index.ts"), "utf8");
 
+  const block = main.slice(main.indexOf("function refreshSetupAtStart"), main.indexOf("/** The setup panel's status"));
+
   it("on the app's own Node, with this app's CLI, without waiting for it", () => {
-    expect(main).toMatch(/execFile\(runtime\.path, \[cli, "setup", "refresh", "--json"\]/);
+    expect(block).toMatch(/execFile\(own, \[cli, "setup", "refresh", "--json"\]/);
+  });
+
+  it("by their paths inside the app, whatever the environment that started Yam names", () => {
+    // YAM_CLI and YAM_NODE are a harness's. This runs unasked in the installed copy, so it takes neither:
+    // a program that started Yam with either set would otherwise choose what Yam.app runs.
+    expect(block).toContain('join(process.resourcesPath, "yam", "dist", "bin.js")');
+    expect(block).toContain("packagedNode(cli)");
+    expect(block).not.toMatch(/cliPath\(|nodeRuntime\(|resolveNodeRuntime\(|process\.env/);
   });
 
   it("only when refreshesAtStart says so, and a harness's --user-data-dir is not the app's own profile", () => {

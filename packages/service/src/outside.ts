@@ -68,14 +68,24 @@ export function mcpScriptPath(home: string = userInfo().homedir): string {
   return join(outsideBinDir(home), "yam-mcp");
 }
 
-/** The script Claude Code is registered with: Yam's MCP server, with the computer profile, on the second Node. */
+/**
+ * The script Claude Code is registered with: Yam's MCP server on the second
+ * Node. The profile is not in it: it is the registration's argument
+ * ({@link mcpScriptEntry}), because the agent panel offers the same script
+ * with and without `--profile computer`.
+ */
 export function mcpScript(node: string, cli: string): string {
   return (
     `#!/bin/sh\n${YAM_MCP_MARK}\n` +
     unless("-x", node, `Yam's MCP server did not start: the Node that Yam keeps for other programs is missing (${node}). Open Yam once and it is put back, then start a new session.`) +
     unless("-f", cli, `Yam's MCP server did not start: Yam is not where it was (${cli}). Open Yam once from where it is now, then start a new session.`) +
-    `exec ${q(node)} ${q(cli)} mcp --profile computer "$@"\n`
+    `exec ${q(node)} ${q(cli)} mcp "$@"\n`
   );
+}
+
+/** The server entry that names the script: what Claude Code is registered with, and what an agent is told. */
+export function mcpScriptEntry(home: string = userInfo().homedir): McpServerEntry {
+  return { type: "stdio", command: mcpScriptPath(home), args: ["--profile", "computer"] };
 }
 
 /** Write `text` at `path` for its owner only, unless it is already there. True when it was written. */
@@ -119,7 +129,7 @@ export function claudeCodeEntry(options: {
   const script = mcpScriptPath(home);
   mkdirSync(dirname(script), { recursive: true, mode: 0o700 });
   writeOwn(script, mcpScript(second.path, options.cli), 0o700, options.wrote);
-  return { type: "stdio", command: script, args: [] };
+  return mcpScriptEntry(home);
 }
 
 /**
@@ -261,7 +271,7 @@ export function refreshSetup(options: RefreshOptions): Refreshed {
   let claudeCode: Refreshed["claudeCode"] = "left";
   const registered = (options.registered ?? (() => registeredWithClaudeCode(home)))();
   if (registered !== undefined && same(registered.command, packagedNodePath(cli, platform))) {
-    const connected = (options.connect ?? ((entry) => connectClaudeCode({ entry })))({ type: "stdio", command: script, args: [] });
+    const connected = (options.connect ?? ((entry) => connectClaudeCode({ entry })))(mcpScriptEntry(home));
     if (connected.connected) {
       claudeCode = "registered-again";
       said.push("Connected Claude Code to this Yam again. Start a new Claude Code session to use it.");

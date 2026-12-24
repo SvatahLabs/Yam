@@ -247,7 +247,7 @@ describe("the MCP connection test (T16, SF-07, SF-15)", () => {
       const home = join(scratch, "home");
       // Told: the script at the path that never changes, which another program can start. The app's own Node would be killed for it.
       const told = mcpServerCommand({ env: {}, entry: bin, execPath: own, platform: "darwin", home });
-      expect(told).toEqual([join(home, "Library", "Application Support", "Yam", "bin", "yam-mcp")]);
+      expect(told).toEqual([join(home, "Library", "Application Support", "Yam", "bin", "yam-mcp"), "--profile", "computer"]);
       // Started by the service, which Yam.app runs on its own Node: that Node again, never the script or the second Node.
       // Their folder is the person's, and what Yam.app starts is answered for by macOS as Yam.
       const started = mcpTestCommand({}, { entry: bin, execPath: own, platform: "darwin", home });
