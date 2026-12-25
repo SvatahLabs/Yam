@@ -23,6 +23,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   `codesign` has no such option and the script says so; an ad-hoc build, unless it is made with
   `YAM_ADHOC_NODE_CONSTRAINT=1`; and a program that can use the "Yam Local Signing" key, which is a separate, open
   item.
+- **The installed Yam.app on a Mac takes nothing it starts from its environment.** Yam.app read three environment
+  variables that choose what it starts: `YAM_CLI`, `YAM_NODE` and `YAM_MCP_TEST_COMMAND`. A program running as you
+  could set one for your login session and have Yam opened, and Yam.app then started that program itself, so macOS
+  answered for it as Yam. Measured on macOS 27 with both permissions on: the named program took a picture of the
+  screen. The packaged macOS app now drops the three before it reads anything. Yam's own test build, which has a
+  bundle id of its own and none of Yam's permissions, and a development run still read them; so do the Linux and
+  Windows builds. `yam` in a terminal still reads `YAM_NODE`. What it does not cover: a copy of Yam.app whose own
+  files were changed.
 
 ### Changed
 

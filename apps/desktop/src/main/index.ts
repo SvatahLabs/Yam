@@ -38,6 +38,7 @@ import { DEBUGGING_SWITCHES, debuggingRefusal, developerSetting, developerSettin
 import { APP_SECRET, brokerUnder, recordAppOwner, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
 import { bundleIdOf, notInstalledCopy, onceOnly, type NotInstalled } from "./installed-copy.js";
 import { refreshesAtStart } from "./setup-refresh.js";
+import { dropHarnessVariables } from "./harness-environment.js";
 import { connectClaudeCode, findClaude, type Connected, type McpServerEntry } from "@svatah/yam-service/claude-code";
 import { claudeCodeEntry } from "@svatah/yam-service/outside";
 import { installYamCommand, realEffects, type Installed } from "./yam-command.js";
@@ -96,6 +97,21 @@ import {
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_NAME: string;
 
+/*
+ * BN-3, before anything else here runs: the installed Yam takes nothing it
+ * starts from its environment. `YAM_CLI`, `YAM_NODE` and
+ * `YAM_MCP_TEST_COMMAND` are a harness's; in the packaged macOS build they are
+ * taken out of this process's environment, which every child inherits. The
+ * test build, told apart by the bundle id in its own Info.plist, keeps them
+ * (`harness-environment.ts` has the reasons).
+ */
+const ownBundle_ = bundlePathOf(process.execPath);
+const harnessDropped_ = dropHarnessVariables(process.env, {
+  packaged: app.isPackaged,
+  platform: process.platform,
+  bundleId: ownBundle_ === undefined ? undefined : bundleIdOf(ownBundle_),
+});
+
 let window_: BrowserWindow | undefined;
 let service: RunningService | undefined;
 let preferences: Preferences = DEFAULT_PREFERENCES;
@@ -122,7 +138,9 @@ let debug: DebugLog = Object.assign((): void => undefined, { enabled: false as c
  *
  * In development it is the workspace's built CLI. In a packaged build it is
  * bundled beside the app. `YAM_CLI` overrides both, which is what the tests
- * and a developer with a checkout elsewhere use.
+ * and a developer with a checkout elsewhere use: in a development run and in
+ * the test build only. The installed macOS build has dropped it from its
+ * environment by now (BN-3, `harness-environment.ts`).
  */
 function cliPath(): string {
   const configured = process.env["YAM_CLI"];
@@ -1410,6 +1428,7 @@ const firstCopy = oneCopy(
 void app.whenReady().then(() => {
   if (!firstCopy) return;
   debug = openDebugLog(app.getPath("userData"));
+  if (harnessDropped_.length > 0) debug("harness.dropped", { names: harnessDropped_.join(",") });
   debug("app.ready", {
     packaged: app.isPackaged,
     version: process.versions["electron"] ?? "",

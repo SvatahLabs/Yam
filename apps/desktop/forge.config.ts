@@ -34,7 +34,7 @@ import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import type { ForgeConfig, ForgePackagerOptions } from "@electron-forge/shared-types";
-import { TEST_PRODUCT_NAME, linuxPackageName, packagedManifest, packagerName } from "./build/packaged-name.js";
+import { TEST_BUNDLE_ID, TEST_PRODUCT_NAME, linuxPackageName, packagedManifest, packagerName } from "./build/packaged-name.js";
 import { LINUX_COMMAND, linuxYamCommand } from "./build/yam-command.js";
 
 /**
@@ -451,7 +451,7 @@ const config: ForgeConfig = {
   packagerConfig: {
     name: packaged,
     ...(packaged === productName ? {} : { executableName: packaged }),
-    appBundleId: testBuild ? "com.svatah.yam.test" : "com.svatah.yam",
+    appBundleId: testBuild ? TEST_BUNDLE_ID : "com.svatah.yam",
     /*
      * Yam's approval link, `yam://access/requests/<id>` (PA-18; CA-D08), in
      * Info.plist's URL types, so macOS hands it to the installed app. Not the

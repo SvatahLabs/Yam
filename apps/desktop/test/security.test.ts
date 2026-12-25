@@ -240,7 +240,8 @@ describe("the app's own Node starts only for Yam.app (BN-1)", () => {
 
   it("is constrained by the responsible process's signing identifier, which is the app's bundle id", () => {
     expect([...constraint.matchAll(/<key>([^<]+)<\/key>\s*<string>([^<]+)<\/string>/g)].map((one) => [one[1], one[2]])).toEqual([["signing-identifier", "com.svatah.yam"]]);
-    expect(forge).toContain('appBundleId: testBuild ? "com.svatah.yam.test" : "com.svatah.yam"');
+    // The test build's id is one constant (BN-3, harness-environment.test.ts pins its value); Yam's own stays written here.
+    expect(forge).toContain('appBundleId: testBuild ? TEST_BUNDLE_ID : "com.svatah.yam"');
   });
 
   it("applies to Resources/yam/node and no other path", () => {
