@@ -359,6 +359,52 @@ function markOwner() {
   }
   return MARK_OWNER;
 }
+// ── macOS's own mark that the screen is being captured (guest check, 2026-12-24) ──
+//
+// On macOS 27.2.1 every capture made the window server show its status indicator: two windows, 28 x 28 at (1256, 1) on
+// a 1280-wide display, above the applications, owned by WindowServer, with new ids each capture ("delaying indicator
+// removal" in its log). The table after a capture then never equalled the one before it, and every screenshot failed.
+// Such a row is marked, and the comparisons around a capture leave marked rows out.
+//
+// The mark is narrow, because that comparison is what keeps a window that appears during a capture out of a picture:
+//   - the owner is WindowServer by the kernel's word: its user id (_windowserver, 88, which no program a person starts
+//     can run as) and its path under /System. bsd() cannot read another user's process, so identity() has only its pid;
+//   - the window is above the applications (layer > 0);
+//   - it is small, INDICATOR_EDGE points a side at most;
+//   - it is at the top-right corner of a display.
+// Anything else of WindowServer's (the menu bar, a window elsewhere), and the same window from any other owner, is an
+// ordinary row and still counts as a change.
+var WINDOW_SERVER = /^\/System\/Library\/PrivateFrameworks\/SkyLight\.framework\/(?:Versions\/[A-Z]\/)?Resources\/WindowServer$/;
+var WINDOW_SERVER_UID = 88;
+var INDICATOR_EDGE = 40;
+// The short facts the kernel gives of any process, another user's too (PROC_PIDT_SHORTBSDINFO): here, whose it is.
+function shortBsd(pid) {
+  var buf = $.NSMutableData.dataWithLength(64);
+  if ($.proc_pidinfo(pid, 13, 0, buf.mutableBytes, 64) !== 64) return null;
+  var a = bytesOf(buf);
+  if (u32(a, 0) !== pid) return null;
+  return { uid: u32(a, 36) };
+}
+function isWindowServer(pid) {
+  if (!(pid > 0)) return false;
+  var facts = shortBsd(pid);
+  if (facts === null || facts.uid !== WINDOW_SERVER_UID) return false;
+  var path = pidPath(pid);
+  return path !== null && WINDOW_SERVER.test(path);
+}
+function isCaptureIndicator(w, box, layer) {
+  if (!(layer > 0) || box.width > INDICATOR_EDGE || box.height > INDICATOR_EDGE) return false;
+  // Whose it is first: one question to the kernel settles most small windows above the applications (menu bar items).
+  if (!isWindowServer(Number(w.kCGWindowOwnerPID))) return false;
+  var all = displays();
+  for (var i = 0; i < all.length; i++) {
+    var m = all[i].bounds, right = m.x + m.width;
+    if (box.y >= m.y && box.y + box.height <= m.y + INDICATOR_EDGE && box.x >= right - INDICATOR_EDGE && box.x < right) return true;
+  }
+  return false;
+}
+// A table without the marked rows: what is compared around a capture.
+function steady(rows) { return rows.filter(function (row) { return row.captureIndicator !== true; }); }
 function isYamsMark(w) {
   if (Number(w.kCGWindowSharingState) !== 0) return false;
   var mine = markOwner(), pid = Number(w.kCGWindowOwnerPID);
@@ -376,6 +422,7 @@ function table(withTitles) {
     if (alpha <= 0 || box.width <= 0 || box.height <= 0 || isYamsMark(w)) return;
     var layer = Number(w.kCGWindowLayer || 0);
     var row = { id: String(Number(w.kCGWindowNumber)), owner: identity(Number(w.kCGWindowOwnerPID)), bounds: box, overrideRedirect: layer !== 0, opaque: alpha >= 1, visible: true, layer: layer };
+    if (isCaptureIndicator(w, box, layer)) row.captureIndicator = true;
     if (withTitles && w.kCGWindowName) row.title = String(w.kCGWindowName);
     rows.push(row);
   });
@@ -1502,7 +1549,8 @@ function capture(request) {
         if (alone !== null) overlays[row.id] = alone;
       });
       after = table(false);
-      if (same(before, after)) break;
+      // macOS's own capture indicator comes with the capture and is in neither side (isCaptureIndicator).
+      if (same(steady(before), steady(after))) break;
     }
     return { ok: true, png: png, scaleFactor: monitor.scaleFactor, bounds: monitor.bounds, windows: after, overlays: overlays };
   } finally {

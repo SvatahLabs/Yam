@@ -60,8 +60,21 @@ export interface TakenFrame {
   readonly attempts: number;
 }
 
-/** Whether two window tables are the same: the same windows, owners, places, shapes, windows inside them and order. */
-export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[], options: { readonly withoutShapes?: boolean } = {}): boolean {
+/**
+ * Whether two window tables are the same: the same windows, owners, places,
+ * shapes, windows inside them and order. macOS's own capture indicator, where
+ * the helper marked it, is in neither.
+ */
+export function sameTable(listed: readonly WindowInfo[], captured: readonly WindowInfo[], options: { readonly withoutShapes?: boolean } = {}): boolean {
+  /*
+   * macOS's capture indicator is left out on both sides (guest check,
+   * 2026-12-24): the capture makes WindowServer show it, with a new id each
+   * time, so a listing before a capture never has it and the capture's table
+   * always does. Only rows the macOS helper marked; every other window that
+   * comes, goes or moves is still a change.
+   */
+  const a = listed.filter((one) => one.captureIndicator !== true);
+  const b = captured.filter((one) => one.captureIndicator !== true);
   if (a.length !== b.length) return false;
   const key = (one: WindowInfo): string =>
     JSON.stringify([

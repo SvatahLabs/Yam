@@ -46,6 +46,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   before 0.2.15 that is not moved across fails with `Killed: 9`: open the updated Yam once.
 - `yam surface doctor` on a Mac reports both Node.js copies, and no longer starts the app's own to ask its version.
 
+### Fixed
+
+- **A screenshot on macOS no longer fails because of macOS's own capture indicator.** On macOS 27.2.1 every
+  screenshot could end with "The windows on the screen kept changing while the screenshot was taken (4 tries)". The
+  capture itself made macOS show its indicator at the top-right corner of the menu bar, as two small windows of
+  WindowServer's with new ids each time, and Yam counted them as windows that changed. Yam now leaves that indicator,
+  and nothing else, out of the comparison: its owner must be WindowServer by the kernel's word, and it must be small,
+  above the applications and at a display's top-right corner. Any other window that appears, goes or moves during a
+  capture still stops the screenshot. Seen in one macOS 27.2.1 guest; the same guest took screenshots earlier that
+  day, which is not explained.
+- A Yam broker that outlived its app no longer starts the app's own Node.js when it measures the macOS permissions.
+  macOS refused each start, four times a measurement, and left a crash report for each.
+
 ### Added
 
 - **`yam setup refresh`**: unpacks the second Node.js, rewrites `~/.local/bin/yam` only when Yam wrote it, and

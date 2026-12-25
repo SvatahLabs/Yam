@@ -400,6 +400,54 @@ describe("masking's other cases (design §11.4)", () => {
     expect(call).toBe(4);
   });
 
+  /*
+   * macOS's own capture indicator (guest check, 2026-12-24): on macOS 27.2.1
+   * every capture made WindowServer add two small windows at the menu bar's
+   * top-right corner, with new ids each time, so the listing before a capture
+   * never had them and the table from the capture always did: four tries,
+   * every time. The macOS helper marks those rows (`captureIndicator`), and a
+   * marked row is not a change. Nothing else is let through.
+   */
+  const SERVER = { pid: 165 };
+  const AT_CORNER: Box = { x: 1256, y: 1, width: 28, height: 28 };
+  const indicator = (id: string): Painted => ({ window: window(id, SERVER, AT_CORNER, { overrideRedirect: true, captureIndicator: true }), colour: PURPLE });
+
+  it("takes the frame at the first try when the capture's only new windows are macOS's capture indicator", async () => {
+    const fixed = scene(RED, BLUE, 1280, 800);
+    let call = 0;
+    const withIndicator = source(1280, 800, () => {
+      call += 1;
+      return { listed: fixed, grabbed: [...fixed, indicator(`0x${String(170 + call * 2)}`), indicator(`0x${String(171 + call * 2)}`)] };
+    });
+    const taken = await takeFrame(withIndicator, {}, GUARD);
+    expect(taken.attempts).toBe(1);
+    expect(call).toBe(1);
+    // The indicator stays in the frame's table, so the mask treats it as any window the view does not cover.
+    expect(taken.record.windows.filter((one) => one.captureIndicator === true)).toHaveLength(2);
+    expect(taken.record.frame.masked.some(({ box: [x, y, w, h] }) => x <= 1260 && 1260 < x + w && y <= 5 && 5 < y + h)).toBe(true);
+  });
+
+  it("still refuses when the same small window at the corner is not marked as the indicator", async () => {
+    const fixed = scene(RED, BLUE, 1280, 800);
+    const unmarked = source(1280, 800, () => ({ listed: fixed, grabbed: [...fixed, { window: window("0xb0", SERVER, AT_CORNER, { overrideRedirect: true }), colour: PURPLE }] }));
+    await expect(takeFrame(unmarked, {}, GUARD)).rejects.toMatchObject({ name: "FrameRefused", reason: "changed during capture", attempts: 4 });
+  });
+
+  it("still refuses when another window appears with the indicator", async () => {
+    const fixed = scene(RED, BLUE, 1280, 800);
+    const appearing: Painted = { window: window("0xc3", OTHER, { x: 600, y: 100, width: 160, height: 160 }), colour: MAGENTA };
+    const both = source(1280, 800, () => ({ listed: fixed, grabbed: [...fixed, appearing, indicator("0xb0")] }));
+    await expect(takeFrame(both, {}, GUARD)).rejects.toMatchObject({ name: "FrameRefused", reason: "changed during capture", attempts: 4 });
+  });
+
+  it("sameTable leaves out marked rows on either side and nothing else", () => {
+    const a = [window("0x1", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 })];
+    expect(sameTable(a, [...a, indicator("0xb0").window])).toBe(true);
+    expect(sameTable([...a, indicator("0xb0").window], [...a, indicator("0xb2").window, indicator("0xb3").window])).toBe(true);
+    expect(sameTable(a, [...a, window("0xb0", SERVER, AT_CORNER, { overrideRedirect: true })])).toBe(false);
+    expect(sameTable(a, [window("0x1", IN_SCOPE, { x: 1, y: 0, width: 400, height: 300 }), indicator("0xb0").window])).toBe(false);
+  });
+
   it("refuses a display that is not there and a region off it", async () => {
     const fixed = scene(RED, BLUE, 1280, 800);
     const steady = source(1280, 800, () => ({ listed: fixed, grabbed: fixed }));
