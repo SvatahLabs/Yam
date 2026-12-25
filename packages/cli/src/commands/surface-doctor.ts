@@ -190,7 +190,18 @@ export async function surfaceChecks(
    * rows itself and names one holder over both, as the broker does, so the
    * helper is not started twice.
    */
-  options: { readonly quiet?: boolean; readonly screenHolder?: (() => Promise<SurfaceCheck["holder"]>) | false } = {},
+  options: {
+    readonly quiet?: boolean;
+    readonly screenHolder?: (() => Promise<SurfaceCheck["holder"]>) | false;
+    /**
+     * `false`: without the "Yam's Node.js" row. The broker's answer keeps the
+     * permission rows only, and that row may start a Node to ask its version:
+     * in a broker whose app had quit macOS refused the app's own Node, four
+     * kernel lines and four crash reports a measurement (BN-1 guest check,
+     * 2026-12-24).
+     */
+    readonly runtime?: false;
+  } = {},
 ): Promise<SurfaceCheck[]> {
   const checks: SurfaceCheck[] = [];
   checks.push({
@@ -200,7 +211,7 @@ export async function surfaceChecks(
     detail: `${process.platform} ${process.arch}, Node v${process.versions.node}`,
   });
 
-  checks.push(runtimeCheck());
+  if (options.runtime !== false) checks.push(runtimeCheck());
 
   /*
    * One `reachable` line per adapter, then that adapter's own checks — grouped,
@@ -509,7 +520,8 @@ export function accessOsRows(checks: readonly SurfaceCheck[]): AccessOsRow[] {
  * bundle for every other program. Asking the app's own Node its version from a
  * terminal would get it killed, and the row would call a healthy install
  * broken. So the doctor is on the app's own Node only when Yam.app started it,
- * and reports that Node then, as before. From anywhere else it names the app's
+ * and reports that Node then, from this process: none is started to ask, since
+ * a broker that outlives the app is refused that start too. From anywhere else it names the app's
  * Node without starting it and reports the second one, which is the Node a
  * terminal and an agent run; a missing second Node is the failure there, and
  * opening Yam once mends it.
@@ -528,10 +540,26 @@ export function runtimeCheck(at: Omit<ResolveOptions, "caller"> & { readonly exe
     }
   };
   const underApp = twoNodes && real(execPath) === real(own);
+  /*
+   * On the app's own Node already: this process is that Node, so its version
+   * is known here and none is started to ask. Starting one worked while
+   * Yam.app was this process's responsible program and was refused by macOS
+   * once the app had quit and its broker lived on (BN-1 guest check,
+   * 2026-12-24: two refused starts a call, the Node beside the CLI and then
+   * the same one as `node` on the broker's PATH).
+   */
+  if (underApp) {
+    return {
+      adapter: "app",
+      name: "node-runtime",
+      ok: true,
+      detail: describeRuntime({ runtime: { path: own, source: "resources", version: process.version }, attempts: [] }),
+    };
+  }
   const { execPath: _execPath, ...options } = at;
-  const resolution = resolveNodeRuntime({ ...options, cli, caller: underApp ? "app" : "other" });
+  const resolution = resolveNodeRuntime({ ...options, cli, caller: "other" });
   const looked = resolution.attempts.map((one) => `${one.where}${one.rejected === undefined ? "" : ` (${one.rejected})`}`).join("; ");
-  if (twoNodes && !underApp) {
+  if (twoNodes) {
     const second = outsideNodePath(at.home);
     const { runtime } = resolution;
     const usable = runtime !== undefined && (runtime.source === "outside" || runtime.source === "YAM_NODE");
@@ -1156,8 +1184,9 @@ export function brokerOsHooks(
        */
       const screened = platform === "linux" || platform === "darwin";
       // The screen's rows carry the helper's holder: not asked a second time for the adapter's (W5-110).
-      const own = await measure(adapter, { quiet: true, ...(screened ? { screenHolder: false as const } : {}) });
-      const screen = screened ? (await measure("display", { quiet: true })).filter((one) => one.adapter === "display") : [];
+      // Neither measurement has the doctor's Node row: the answer does not use it, and it may start a Node (BN-1 guest check, 2026-12-24).
+      const own = await measure(adapter, { quiet: true, runtime: false, ...(screened ? { screenHolder: false as const } : {}) });
+      const screen = screened ? (await measure("display", { quiet: true, runtime: false })).filter((one) => one.adapter === "display") : [];
       return accessOsRows(oneHolder([...own, ...screen], platform));
     },
     async requestOsPermission(check) {

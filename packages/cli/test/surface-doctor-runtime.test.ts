@@ -62,13 +62,22 @@ describe("the doctor's Node row on macOS, where the app's Node starts only for Y
     expect(check.fix).toMatch(/Open Yam once, or run `yam setup refresh`/);
   });
 
-  it("under the app, on the app's own Node: reports that Node, as before", () => {
+  /*
+   * The guest check of 2026-12-24 (steps 54, 67 and 68): a broker whose app
+   * had quit measured the macOS permission rows, this row asked the app's Node
+   * its version by starting it, twice a measurement, and macOS refused each
+   * start: four kernel lines and four crash reports every time. A process
+   * that runs on the app's own Node already knows that Node's version.
+   */
+  it("under the app, on the app's own Node: reports that Node from this process, and starts none", () => {
     const { cli, own } = app();
     const home = scratch();
     unpacked(home);
-    const check = runtimeCheck({ cli, execPath: own, platform: "darwin", home, env: { PATH: "" }, probe: () => "v22.23.2", ...QUIET });
+    const started: string[] = [];
+    const check = runtimeCheck({ cli, execPath: own, platform: "darwin", home, env: { PATH: "" }, probe: (path) => (started.push(path), "v0.0.0"), ...QUIET });
+    expect(started).toEqual([]);
     expect(check.ok).toBe(true);
-    expect(check.detail).toBe(`runtime: ${own} (v22.23.2, from resources)`);
+    expect(check.detail).toBe(`runtime: ${own} (${process.version}, from resources)`);
   });
 
   it("on Linux the app's one Node is reported from anywhere, as before", () => {

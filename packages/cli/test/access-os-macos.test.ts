@@ -196,6 +196,32 @@ describe.skipIf(windows)("the broker's rows on macOS are the doctor's (W4-142)",
 
 describe.skipIf(windows)("one holder, named one way on every row (W4-11, W4-104)", () => {
   /*
+   * The broker's answer keeps the permission rows only, so the doctor's Node
+   * row is not measured for it: that row starts a Node to ask its version,
+   * and in a broker whose app has quit macOS refuses the start of the app's
+   * own Node (BN-1 guest check, 2026-12-24, steps 54, 67 and 68).
+   */
+  it("does not measure the doctor's Node row: both measurements are asked to leave it out", async () => {
+    const asked: Array<{ only: string | undefined; runtime: unknown }> = [];
+    const measure = async (only?: string, options?: { readonly runtime?: false }): Promise<SurfaceCheck[]> => {
+      asked.push({ only, runtime: options?.runtime });
+      return [];
+    };
+    await brokerOsHooks("darwin", measure).osPermissions();
+    expect(asked).toEqual([
+      { only: "ax", runtime: false },
+      { only: "display", runtime: false },
+    ]);
+  });
+
+  it("the doctor's checks leave the Node row out when asked to, and have it otherwise", async () => {
+    const without = await surfaceChecks("http", { runtime: false });
+    expect(without.some((one) => one.name === "node-runtime")).toBe(false);
+    const withIt = await surfaceChecks("http");
+    expect(withIt.some((one) => one.name === "node-runtime")).toBe(true);
+  });
+
+  /*
    * Over SSH in the guest, `yam access os` named node — the accessibility
    * adapter asks macOS about the broker's own pid — while the doctor and
    * Access named osascript, which the screen helper is: the process that
