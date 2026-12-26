@@ -384,7 +384,16 @@ describe("after the install: the Node for a terminal and for agents, and yam set
     return { app, home, second: join(home, "Library", "Application Support", "Yam", "runtime", "node"), node };
   }
 
-  it("unpacks the second Node the app carries, for its owner only, and checks it against the app's checksum", () => {
+  /*
+   * The three cases that need the unpacking to succeed run where the script's own tools are: macOS, and Linux,
+   * which has the same `shasum`. The Windows runner's Git Bash has no `shasum` ("shasum: command not found",
+   * CI run 51900158541), keeps no owner-only mode, and is handed D:\ paths, so there the unpacking fails before
+   * it is tested. The cases about a failed unpacking still run on Windows, where they hold for that reason and
+   * prove less.
+   */
+  const UNPACKS = process.platform !== "win32";
+
+  it.runIf(UNPACKS)("unpacks the second Node the app carries, for its owner only, and checks it against the app's checksum", () => {
     const at = world();
     const ran = bash(`unpack_outside_node "${at.app}"`, { HOME: at.home });
     expect(ran.stderr).toBe("");
@@ -396,7 +405,7 @@ describe("after the install: the Node for a terminal and for agents, and yam set
     expect(readdirSync(join(at.second, ".."))).toEqual(["node"]);
   });
 
-  it("leaves the second Node alone when it is already the one the app carries, and puts it back when it is not", () => {
+  it.runIf(UNPACKS)("leaves the second Node alone when it is already the one the app carries, and puts it back when it is not", () => {
     const at = world();
     bash(`unpack_outside_node "${at.app}"`, { HOME: at.home });
     const before = statSync(at.second).ino;
@@ -415,7 +424,7 @@ describe("after the install: the Node for a terminal and for agents, and yam set
     expect(readdirSync(join(at.second, ".."))).toEqual([]);
   });
 
-  it("runs yam setup refresh on the second Node, with this app's CLI", () => {
+  it.runIf(UNPACKS)("runs yam setup refresh on the second Node, with this app's CLI", () => {
     const at = world();
     const ran = bash(`refresh_setup "${at.app}"`, { HOME: at.home });
     expect(ran.status).toBe(0);

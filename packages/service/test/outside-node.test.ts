@@ -22,7 +22,7 @@ import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 import {
   OUTSIDE_NODE_ARCHIVE,
@@ -40,6 +40,13 @@ const NODE_BYTES = Buffer.from("the official Node, byte for byte\n".repeat(64));
 const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 const scratch = (): string => mkdtempSync(join(tmpdir(), "yam-outside-node-"));
 const NOTHING_ELSE = { loginPath: () => undefined, wellKnown: () => [] } as const;
+/**
+ * Whether the computer running these cases keeps a file's owner, group and
+ * other bits. Windows does not, so the cases that read a mode read it only
+ * elsewhere. The second Node exists on macOS alone; the rest of each case
+ * (where the file is, what is in it, what is left beside it) holds on all three.
+ */
+const KEEPS_MODES = process.platform !== "win32";
 
 /** A packaged Yam's `Resources`: the CLI, its own Node, and (macOS) the compressed second one. Returns the CLI's path. */
 function app(options: { readonly archive?: boolean; readonly sum?: string } = {}): string {
@@ -56,7 +63,10 @@ function app(options: { readonly archive?: boolean; readonly sum?: string } = {}
 
 describe("where the second Node is", () => {
   it("is ~/Library/Application Support/Yam/runtime/node, whatever app unpacked it", () => {
-    expect(outsideNodePath("/Users/someone")).toBe("/Users/someone/Library/Application Support/Yam/runtime/node");
+    // Joined as this computer joins a path: the path is only ever made on a Mac, where this reads
+    // /Users/someone/Library/Application Support/Yam/runtime/node.
+    expect(outsideNodePath("/Users/someone")).toBe(join("/Users/someone", "Library", "Application Support", "Yam", "runtime", "node"));
+    expect(outsideNodePath("/Users/someone").split(sep).slice(-5)).toEqual(["Library", "Application Support", "Yam", "runtime", "node"]);
   });
 
   it("is what a program outside Yam.app starts on macOS, unpacked yet or not; elsewhere it is the app's one Node", () => {
@@ -85,8 +95,10 @@ describe("unpacking the second Node", () => {
     const done = ensureOutsideNode(app(), { platform: "darwin", home });
     expect(done).toEqual({ path: outsideNodePath(home), unpacked: true });
     expect(readFileSync(outsideNodePath(home)).equals(NODE_BYTES)).toBe(true);
-    expect(statSync(outsideNodePath(home)).mode & 0o777).toBe(0o700);
-    expect(statSync(dirname(outsideNodePath(home))).mode & 0o777).toBe(0o700);
+    if (KEEPS_MODES) {
+      expect(statSync(outsideNodePath(home)).mode & 0o777).toBe(0o700);
+      expect(statSync(dirname(outsideNodePath(home))).mode & 0o777).toBe(0o700);
+    }
     // Nothing is left beside it: the file is written under another name and moved into place.
     expect(readdirSync(dirname(outsideNodePath(home)))).toEqual(["node"]);
   });
@@ -123,7 +135,7 @@ describe("unpacking the second Node", () => {
     expect(readFileSync(elsewhere).equals(NODE_BYTES)).toBe(true);
   });
 
-  it("makes it executable again when only that was lost", () => {
+  it.runIf(KEEPS_MODES)("makes it executable again when only that was lost", () => {
     const home = scratch();
     const cli = app();
     ensureOutsideNode(cli, { platform: "darwin", home });

@@ -16,8 +16,7 @@
  *
  * Without Electron, so it is decided and tested here; `index.ts` asks it.
  */
-import { dirname, join } from "node:path";
-import { bundlePathOf } from "@svatah/yam-surface-control";
+import { posix } from "node:path";
 import { YAM_BUNDLE_ID } from "./installed-copy.js";
 
 export interface StartFacts {
@@ -35,8 +34,13 @@ export interface StartFacts {
 export function refreshesAtStart(facts: StartFacts): boolean {
   if (facts.platform !== "darwin" || !facts.packaged || !facts.ownProfile) return false;
   if (facts.bundleId !== YAM_BUNDLE_ID) return false;
-  const bundle = bundlePathOf(facts.executable);
-  if (bundle === undefined) return false;
-  const folder = dirname(bundle);
-  return folder === "/Applications" || folder === join(facts.home, "Applications");
+  /*
+   * Past the first line these are a Mac's paths, so they are read as a Mac
+   * writes them, whichever computer runs this (the tests run on Windows too,
+   * where the host's own path functions find no bundle in a Mac's path).
+   */
+  const at = facts.executable.lastIndexOf(".app/Contents/");
+  if (at < 0) return false;
+  const folder = posix.dirname(facts.executable.slice(0, at + ".app".length));
+  return folder === "/Applications" || folder === posix.join(facts.home, "Applications");
 }

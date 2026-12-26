@@ -136,7 +136,8 @@ describe("what Connect Claude Code registers", () => {
     expect(entry).toEqual({ type: "stdio", command: mcpScriptPath(home), args: ["--profile", "computer"] });
     expect(readFileSync(outsideNodePath(home)).equals(NODE_BYTES)).toBe(true);
     expect(readFileSync(mcpScriptPath(home), "utf8")).toBe(mcpScript(outsideNodePath(home), cli));
-    expect(statSync(mcpScriptPath(home)).mode & 0o777).toBe(0o700);
+    // Windows keeps no owner, group and other bits; the script is written on a Mac alone.
+    if (process.platform !== "win32") expect(statSync(mcpScriptPath(home)).mode & 0o777).toBe(0o700);
     // Nothing the registration names is inside the app: no Node of the bundle's, by any path.
     expect(JSON.stringify(entry)).not.toContain("Yam.app");
   });
@@ -205,7 +206,7 @@ describe("yam setup refresh: an existing install after an update", () => {
     expect(done.ok).toBe(true);
     expect(done).toMatchObject({ node: "unpacked", mcpScript: "written", command: "rewritten", claudeCode: "registered-again" });
     expect(readFileSync(at.target, "utf8")).toBe(commandScript(outsideNodePath(at.home), cli, true));
-    expect(statSync(at.target).mode & 0o111).toBe(0o111);
+    if (process.platform !== "win32") expect(statSync(at.target).mode & 0o111).toBe(0o111);
     expect(at.connects).toEqual([{ type: "stdio", command: mcpScriptPath(at.home), args: ["--profile", "computer"] }]);
     // Nothing a terminal or Claude Code starts names the app's own Node any more.
     expect(readFileSync(at.target, "utf8")).not.toContain(at.own);

@@ -30,7 +30,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import { fromRoot } from "../src/repo.js";
@@ -323,6 +323,12 @@ describe("macOS: the launch constraint on the app's own Node (BN-1)", () => {
     for (const one of made.splice(0)) rmSync(one, { recursive: true, force: true });
   });
 
+  /**
+   * A path as the signing step is handed it. Signing happens on a Mac alone, so the path has a Mac's separators
+   * whichever computer runs these cases; on Windows a path made with `join` would otherwise never be the Node's.
+   */
+  const asSigned = (path: string): string => path.split(sep).join("/");
+
   /** A packaged app's Resources, with the app's own Node and (unless told not) the compressed second one beside it. */
   function appWith(secondNode = true): { app: string; node: string } {
     const root = mkdtempSync(join(tmpdir(), "yam-forge-constraint-"));
@@ -335,7 +341,7 @@ describe("macOS: the launch constraint on the app's own Node (BN-1)", () => {
       writeFileSync(join(yam, "runtime-node.gz"), "");
       writeFileSync(join(yam, "runtime-node.sha256"), "");
     }
-    return { app, node: join(yam, "node") };
+    return { app, node: asSigned(join(yam, "node")) };
   }
 
   it("names the responsible process by Yam's own bundle id, and nothing else", async () => {
@@ -375,7 +381,7 @@ describe("macOS: the launch constraint on the app's own Node (BN-1)", () => {
       join(app, "Contents", "Frameworks", "Yam Helper (Plugin).app"),
       join(app, "Contents", "Frameworks", "Electron Framework.framework"),
     ]) {
-      expect(sign.optionsForFile!(path), path).not.toHaveProperty("additionalArguments");
+      expect(sign.optionsForFile!(asSigned(path)), path).not.toHaveProperty("additionalArguments");
     }
   });
 
