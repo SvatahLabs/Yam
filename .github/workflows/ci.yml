@@ -1,8 +1,15 @@
 name: CI
 
 on:
+  # A push runs CI on main only. A branch is tested by its pull request's run,
+  # or by a dispatch. A push to every branch ran each change twice, which asked
+  # GitHub for about twelve macOS runners at once: on 2026-12-14 to 12-18 they
+  # were "not acquired" in five runs. It also let a dispatch cancel the
+  # branch's push run (same ref, same concurrency group), and a cancelled run's
+  # checks still count against the "Main Rules" ruleset: PR #5 sat BLOCKED
+  # with its own run green.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
   # T3.4: the scheduled run is the one that spends. It measures grounding and the
@@ -544,6 +551,12 @@ jobs:
             if [ "$code" != "0" ]; then
               echo "::error::$flow failed (exit $code): the app no longer shows what it asks for, or the flow is stale. The run is in the uploaded artifact."
               failed="$failed $flow"
+              # Who macOS asked about, and for what: a click once waited 45 s under an unanswered
+              # "Yam wants access to control System Events" prompt (run 50468055640, attempt 2).
+              echo "::group::what macOS's privacy service decided while $flow ran"
+              /usr/bin/log show --last 5m --style compact --predicate 'subsystem == "com.apple.TCC"' 2>/dev/null \
+                | grep -iE "AppleEvents|Accessibility|prompt|AUTHREQ" | tail -60 || true
+              echo "::endgroup::"
             fi
           done
           [ -z "$failed" ] || exit 1

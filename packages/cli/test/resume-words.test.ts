@@ -30,6 +30,8 @@ interface StandIn {
   answer: { status: number; body: unknown };
   hold: boolean;
   release?: () => void;
+  /** Told when it holds a resume. */
+  holding?: () => void;
   readonly sent: unknown[];
 }
 
@@ -58,6 +60,8 @@ async function standIn(name: string): Promise<StandIn> {
           one.release = undefined;
           reply(one.answer!.status, one.answer!.body);
         };
+        one.holding?.();
+        one.holding = undefined;
         return;
       }
       reply(404, { error: "not-here" });
@@ -72,6 +76,19 @@ async function standIn(name: string): Promise<StandIn> {
   Object.assign(one, { url, server });
   standIns.push(one as StandIn);
   return one as StandIn;
+}
+
+/*
+ * The brief a broker is given ends when its stand-in holds the resume, and never for one that answers (W5-391). A
+ * brief of 200 ms let the runner decide: on a loaded macOS runner the stand-in that answers at once had the resume
+ * only as the 200 ms ran out, and was counted as waiting (CI run 49210340595, `resumed: 0`, both waiting).
+ */
+function briefEnds(url: string): Promise<void> {
+  const one = standIns.find((each) => each.url === url)!;
+  return new Promise<void>((done) => {
+    if (one.release !== undefined) done();
+    else one.holding = done;
+  });
 }
 
 beforeAll(() => {
@@ -98,7 +115,15 @@ describe("what a resume says when a broker has not answered (W5-391)", () => {
     const busy = await standIn("busy");
     busy.hold = true;
     const late: Array<{ url: string; said: string | undefined }> = [];
-    const done = await resumeEverywhere(undefined, { within: 200, onLate: (url, said) => late.push({ url, said }) });
+    let heard: () => void = () => undefined;
+    const landed = new Promise<void>((done) => (heard = done));
+    const done = await resumeEverywhere(undefined, {
+      briefEnds,
+      onLate: (url, said) => {
+        late.push({ url, said });
+        heard();
+      },
+    });
     expect(done, JSON.stringify({ done, quick: quick.sent, busy: busy.sent })).toMatchObject({ resumed: 1, waiting: [busy.url] });
     expect(done.refused).toBeUndefined();
     expect(resumeWords(done, "terminal")).toBe(
@@ -110,21 +135,20 @@ describe("what a resume says when a broker has not answered (W5-391)", () => {
     // The other answers: refused, it says why; lifted, nothing more here (the copies' own word of it is the watch's next line).
     busy.answer = { status: 409, body: { status: "failed", error: { code: "STALE_REFERENCE", message: STOPPED_AGAIN } } };
     busy.release!();
-    const until = Date.now() + 2_000;
-    while (late.length === 0 && Date.now() < until) await new Promise((wake) => setTimeout(wake, 10));
+    await landed;
     expect(late).toEqual([{ url: busy.url, said: STOPPED_AGAIN }]);
   });
 
   it("says agents stay stopped when no broker has answered, and agents may act again only when every one lifted it", async () => {
     for (const one of standIns) one.hold = true;
-    const none = await resumeEverywhere(undefined, { within: 100 });
+    const none = await resumeEverywhere(undefined, { briefEnds });
     expect(none).toMatchObject({ resumed: 0, waiting: standIns.map((one) => one.url) });
     expect(resumeWords(none, "terminal")).toBe(
       "Your resume is on its way: 2 brokers have not answered within two seconds, so agents stay stopped until they do. Yam waits here for them.",
     );
     for (const one of standIns) one.release!();
     for (const one of standIns) Object.assign(one, { hold: false, answer: { status: 200, body: { ok: true } } });
-    const all = await resumeEverywhere(undefined, { within: 1_000 });
+    const all = await resumeEverywhere(undefined, { briefEnds });
     expect(all).toMatchObject({ resumed: 2, waiting: [] });
     expect(resumeWords(all, "terminal")).toBe("Agents may act again, on 2 brokers.");
     expect(resumeWords({ resumed: 0, waiting: [], refused: STOPPED_AGAIN }, "watch")).toBe(STOPPED_AGAIN);

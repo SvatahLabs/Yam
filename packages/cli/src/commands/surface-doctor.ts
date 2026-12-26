@@ -233,8 +233,16 @@ export async function surfaceChecks(
   for (const adapter of ADAPTERS) {
     if (only !== undefined && only !== adapter) continue;
     const probe = await probeAdapter(adapter);
-    // The display's rows whatever the line above says (design §13.6): each says what is missing here.
-    const below = adapter === "display" ? await displayChecks() : [];
+    /*
+     * The display's rows whatever the line above says (design §13.6): each
+     * says what is missing here. Advisory as its `reachable` row is, unless
+     * the display was asked for by name: a server, a container or a CI runner
+     * with no `DISPLAY` is an ordinary host for everything else Yam drives,
+     * and a bare doctor that failed it on "The screen" stopped the nightly
+     * registry check of the published package (owner, 2026-12-18).
+     * `--adapter display` still fails, on the row that says why.
+     */
+    const below = adapter === "display" ? (await displayChecks()).map((row) => (only === undefined ? { ...row, advisory: true } : row)) : [];
     const pointed = probe.present ? undefined : pointAtRowsBelow(probe.reason, below);
     checks.push({
       adapter,

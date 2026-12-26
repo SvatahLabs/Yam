@@ -567,11 +567,19 @@ class KeepsOnDisconnect extends FakeDriver {
   override readonly name = "keeps keys when its owner goes";
   protected override async releaseOnDisconnect(): Promise<void> {}
 }
-/** Lets go of a hold early, at three quarters of its time. */
+/**
+ * Lets go of a hold 300 ms early. Until 2026-12-19 it held for three quarters of its time. The `hold` case judges a
+ * hold by the wall clock (at least 390 ms for 400), so a stall of 90 ms or more inside that 300 ms hold, from the five
+ * other fakes sharing the process or from a loaded runner, made the broken hold look whole, and the matrix failed (run
+ * 49389390153, attempt 2). Held for 100 ms, it would take a stall of 290 ms to hide it.
+ *
+ * It still pauses. A hold it let go at once was also caught by release-on-cancel and release-on-stop, which interrupt a
+ * 5 s hold 300 ms in, and each broken fake must fail its own case and no other.
+ */
 class ShortHold extends FakeDriver {
   override readonly name = "short hold";
   protected override async pause(index: number, type: string, ms: number, signal?: AbortSignal): Promise<void> {
-    await super.pause(index, type, type === "hold" ? Math.floor(ms * 0.75) : ms, signal);
+    await super.pause(index, type, type === "hold" ? Math.max(0, ms - 300) : ms, signal);
   }
 }
 

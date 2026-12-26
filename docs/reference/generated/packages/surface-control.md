@@ -290,8 +290,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `Principals` | class | `export class Principals` |  |
 | `principalSchema` | variable | `principalSchema: z.ZodObject<` | Who is asking. |
 | `PrincipalsOptions` | interface | `export interface PrincipalsOptions` |  |
-| `probeAdapter` | function | `export async function probeAdapter(adapter: string): Promise<AdapterProbe>` | Probe one adapter. |
-| `probeAdapters` | function | `export async function probeAdapters(registeredAdapters: string[]): Promise<AdapterReadiness[]>` | Readiness with the host actually asked (T23). |
+| `probeAdapter` | function | `export async function probeAdapter(adapter: string, options: { readonly waitMs?: number } = {}): Promise<AdapterProbe>` | Probe one adapter. |
+| `probeAdapters` | function | `export async function probeAdapters(registeredAdapters: string[], options: { readonly waitMs?: number } = {}): Promise<AdapterReadiness[]>` | Readiness with the host actually asked (T23). |
 | `ProcessFacts` | interface | `export interface ProcessFacts` |  |
 | `processStart` | function | `export async function processStart(pid: number, table: ProcessTable = processTableFor()): Promise<string \| undefined>` | When a process started, as the process table reads it — what a helper's record carries; nothing for a process that is gone, or that the table cannot read. |
 | `ProcessTable` | interface | `export interface ProcessTable` |  |

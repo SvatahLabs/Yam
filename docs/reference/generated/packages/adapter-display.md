@@ -77,6 +77,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `GuardSet` | typealias | `export type GuardSet = DisplayGuardSet;` | What the driver checks every event against, sent with each batch. |
 | `Held` | interface | `export interface Held` | A mouse button a batch left down for the next call. |
 | `HELD_IDLE_MS` | variable | `HELD_IDLE_MS = 10_000` | A button held across calls is let go after this long with no call (the owner, 2026-10-17). |
+| `HELPER_START_MS` | variable | `HELPER_START_MS = 30_000` | How long a helper may take to say its hello. |
 | `HelperGone` | class | `export class HelperGone extends Error` | The helper stopped answering, or ended, with a call waiting. |
 | `HitTest` | interface | `export interface HitTest` | What is under a display point. |
 | `holderOf` | function | `export function holderOf(hello: MacHello \| undefined): { readonly program: string; readonly isYam: boolean } \| undefined` | The program macOS holds to the permissions, and whether it is Yam; unknown before the helper has said. |

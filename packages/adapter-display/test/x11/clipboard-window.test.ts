@@ -31,7 +31,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WindowStatus } from "../../src/driver.js";
-import { ATSPI_PROBE_CHILDREN, NO_ATSPI, atspiElementAt, findPython, firstGVariantString, gvariantReferences, type X11Driver } from "../../src/drivers/x11.js";
+import { ATSPI_PROBE_CHILDREN, NO_ATSPI, atspiElementAt, type AtspiBounds, findPython, firstGVariantString, gvariantReferences, type X11Driver } from "../../src/drivers/x11.js";
 import { createDisplaySurface } from "../../src/index.js";
 import type { GuardSet } from "../../src/scope.js";
 import { windowManagerRuns, x11Bench, x11Here, xEnv } from "./bench.js";
@@ -315,7 +315,14 @@ async function surfaceOver(driver: X11Driver): Promise<{ surface: ReturnType<typ
   return { surface, state };
 }
 
-describe("reading AT-SPI's answers (CA-D06)", () => {
+describe("reading AT-SPI's answers (CA-D06)", { timeout: 30_000 }, () => {
+  /*
+   * The stand-in gdbus is a shell script run once a question, and how long a
+   * busy runner takes to start one is the runner's, not Yam's: held to the
+   * product's 1 s a question and 2.5 s a look, these tests measured the runner.
+   * They give the look bounds of their own, so only the answers decide.
+   */
+  const LOOSE: AtspiBounds = { callMs: 20_000, totalMs: 20_000 };
   it("takes the first string of a GVariant, its escapes undone", () => {
     expect(firstGVariantString("('push button',)")).toBe("push button");
     expect(firstGVariantString(`(<"it's here">,)`)).toBe("it's here");
@@ -360,9 +367,50 @@ describe("reading AT-SPI's answers (CA-D06)", () => {
       chmodSync(fake, 0o755);
       const window = { id: "0x1", bounds: { x: 0, y: 0, width: 400, height: 300 }, overrideRedirect: false, opaque: true, visible: true, owner: { pid: 4242 } };
       // A button is itself what a click acts on: it is its own actionable (W4-71).
-      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake])).toEqual({ element: { role: "push button", name: "Send report" }, actionable: { role: "push button", name: "Send report" } });
+      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake], LOOSE)).toEqual({ element: { role: "push button", name: "Send report" }, actionable: { role: "push button", name: "Send report" } });
       // Another application's pid is not this one, and nothing about the button is said.
-      expect(await atspiElementAt({ x: 100, y: 80 }, { ...window, owner: { pid: 32 } }, [fake])).toEqual({ unavailable: NO_ATSPI.application });
+      expect(await atspiElementAt({ x: 100, y: 80 }, { ...window, owner: { pid: 32 } }, [fake], LOOSE)).toEqual({ unavailable: NO_ATSPI.application });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /*
+   * CI run 49210340595 (macOS): the test above read "no accessibility bus".
+   * gdbus's answer was taken when it exited, and `exit` can come before the
+   * last of its output has been read, so GetAddress read as empty. Here each
+   * answer is written by a process of the stand-in's own once the stand-in
+   * has exited, so an answer taken at exit is always empty.
+   */
+  // The stand-in gdbus is a shell script, which Windows does not run.
+  it.skipIf(process.platform === "win32")("reads gdbus's whole answer, even what it writes after its exit has been seen", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-atspi-"));
+    try {
+      const fake = join(dir, "gdbus");
+      writeFileSync(fake, [
+        "#!/bin/sh",
+        "answer() {",
+        'case "$*" in',
+        "  *org.a11y.Bus.GetAddress*) echo \"('unix:path=/nonexistent',)\" ;;",
+        "  *GetConnectionUnixProcessID*) echo '(uint32 4242,)' ;;",
+        "  *--dest\\ org.a11y.atspi.Registry*GetChildren*) echo \"([(':1.8', objectpath '/org/a11y/atspi/accessible/root')],)\" ;;",
+        "  *GetChildren*) echo \"([(':1.8', objectpath '/w1')],)\" ;;",
+        "  *--object-path\\ /w1\\ *GetAccessibleAtPoint*) echo \"((':1.8', objectpath '/b1'),)\" ;;",
+        "  *GetAccessibleAtPoint*) echo \"((':1.8', objectpath '/org/a11y/atspi/null'),)\" ;;",
+        "  *GetRoleName*) echo \"('push button',)\" ;;",
+        "  *Name) echo \"(<'Send report'>,)\" ;;",
+        "  *Description) echo \"(<''>,)\" ;;",
+        "esac",
+        "}",
+        // Once this shell is gone and its owner has seen it go, a process it left behind writes the answer.
+        "parent=$$",
+        '( while kill -0 "$parent" 2>/dev/null; do sleep 0.01; done; answer "$@" ) &',
+        "exit 0",
+        "",
+      ].join("\n"));
+      chmodSync(fake, 0o755);
+      const window = { id: "0x1", bounds: { x: 0, y: 0, width: 400, height: 300 }, overrideRedirect: false, opaque: true, visible: true, owner: { pid: 4242 } };
+      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake], LOOSE)).toEqual({ element: { role: "push button", name: "Send report" }, actionable: { role: "push button", name: "Send report" } });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -406,11 +454,11 @@ describe("reading AT-SPI's answers (CA-D06)", () => {
       ].join("\n"));
       chmodSync(fake, 0o755);
       const window = { id: "0x1", bounds: { x: 0, y: 0, width: 400, height: 300 }, overrideRedirect: false, opaque: true, visible: true, owner: { pid: 4242 } };
-      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake])).toEqual({
+      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake], LOOSE)).toEqual({
         element: { role: "static", name: "Send report" },
         actionable: { role: "push button", name: "Send report" },
       });
-      expect(await atspiElementAt({ x: 100, y: 200 }, window, [fake])).toEqual({ element: { role: "static", name: "Monthly figures" } });
+      expect(await atspiElementAt({ x: 100, y: 200 }, window, [fake], LOOSE)).toEqual({ element: { role: "static", name: "Monthly figures" } });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -463,10 +511,10 @@ describe("reading AT-SPI's answers (CA-D06)", () => {
       chmodSync(fake, 0o755);
       const window = { id: "0x1", bounds: { x: 0, y: 0, width: 400, height: 300 }, overrideRedirect: false, opaque: true, visible: true, owner: { pid: 4242 } };
       // The tab the point is in, not the list: a tab is what a click acts on.
-      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake])).toEqual({ element: { role: "page tab", name: "Inbox" }, actionable: { role: "page tab", name: "Inbox" } });
+      expect(await atspiElementAt({ x: 100, y: 80 }, window, [fake], LOOSE)).toEqual({ element: { role: "page tab", name: "Inbox" }, actionable: { role: "page tab", name: "Inbox" } });
       // A container of 300 children, none at the point: the probe stops at its bound, and the walk ends at the container.
       writeFileSync(log, "");
-      expect(await atspiElementAt({ x: 100, y: 200 }, window, [fake])).toEqual({ element: { role: "list", name: "Tabs" } });
+      expect(await atspiElementAt({ x: 100, y: 200 }, window, [fake], LOOSE)).toEqual({ element: { role: "list", name: "Tabs" } });
       const probes = readFileSync(log, "utf8").split("\n").filter((line) => line.includes("GetExtents")).length;
       expect(probes).toBeGreaterThan(0);
       expect(probes).toBeLessThanOrEqual(ATSPI_PROBE_CHILDREN);

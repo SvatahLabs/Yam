@@ -53,3 +53,4 @@ export {
   type WindowsSpawn,
 } from "./drivers/windows.js";
 export { CONSTRAINED_LANGUAGE, WINDOWS_HELPER, WINDOWS_HELPER_SOURCE, windowsBootstrap, windowsProgramLine } from "./drivers/windows-helper.js";
+export { HELPER_START_MS } from "./drivers/helper-process.js";

@@ -257,25 +257,32 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
     page = await browser.newPage({ viewport: null });
     await page.setContent(PAGE);
     raw = await RawEvents.start();
-    // Where the page is on the screen: a move it receives says so.
+    // Where the page is on the screen: a move it receives says so. On a busy runner, headed Chromium can take seconds
+    // to map its window and start taking input. A fixed count of tries (20 × 100 ms) ran out before that once, left
+    // `offset` undefined and crashed below on `offset.x`. So the wait is on the condition itself: the page has
+    // seen a move. Each try moves to a new spot, so it is a real motion, until the hook's own budget runs low.
     const probe = new X11Driver({ display });
+    let tries = 0;
     try {
-      for (let tries = 0; tries < 20; tries += 1) {
-        await probe.run({ events: [{ type: "move", at: { x: 400 + tries, y: 400 } }], guard: GUARD });
+      await page.waitForFunction(() => (globalThis as any).document.visibilityState === "visible", undefined, { timeout: 60_000 });
+      await waitFor("the page to see the pointer move", async () => {
+        tries += 1;
+        await probe.run({ events: [{ type: "move", at: { x: 400 + (tries % 2 === 0 ? 0 : 40), y: 400 + (tries % 40) } }], guard: GUARD });
         await sleep(100);
-        if ((await page.evaluate(() => (globalThis as any).offset)) !== undefined) break;
-      }
+        return (await page.evaluate(() => (globalThis as any).offset)) !== undefined;
+      }, 90_000);
     } finally {
       await probe.close();
     }
     const offset = (await page.evaluate(() => (globalThis as any).offset)) as { x: number; y: number };
+    note(`drop page\tthe page saw the pointer after ${tries} move(s); load ${load()}`);
     const centre = async (id: string): Promise<{ x: number; y: number }> => {
       const box = (await page.locator(`#${id}`).boundingBox()) as { x: number; y: number; width: number; height: number };
       return { x: Math.round(offset.x + box.x + box.width / 2), y: Math.round(offset.y + box.y + box.height / 2) };
     };
     [src, dst, after, slow] = [await centre("src"), await centre("dst"), await centre("after"), await centre("slow")];
     note(`drop page\tthe page's top-left at ${JSON.stringify(offset)}; source ${JSON.stringify(src)}, drop zone ${JSON.stringify(dst)}, button ${JSON.stringify(after)}`);
-  }, 120_000);
+  }, 180_000);
 
   afterAll(async () => {
     raw?.end();
