@@ -47,12 +47,17 @@
  * without Node runs. Set `YAM_STAGE_NODE` to stage another (an official
  * nodejs.org build: Homebrew's links its own libraries and runs only where
  * Homebrew is).
+ *
+ * Since BN-1 (2026-12-23) Connect registers a second Node on macOS, not that
+ * one: the app's own is signed so that only Yam.app can start it, and the
+ * same Node is staged again, compressed, for Yam to unpack outside the bundle
+ * for every other program. `scripts/lib/stage-node.mjs` says why and does both.
  */
-import { chmodSync, copyFileSync, existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnPnpmSync } from "./lib/pnpm.mjs";
+import { stageNode } from "./lib/stage-node.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -142,29 +147,24 @@ function pruneLinksOut(out) {
   }
 }
 
-/** The Node for the app, beside the CLI (see the header): of a supported major, self-contained, with its licence. */
-function stageNode(to) {
-  const exe = process.platform === "win32" ? "node.exe" : "node";
+/** The Node for the app, beside the CLI (see the header), and on macOS the second one, compressed (`lib/stage-node.mjs`). */
+function stageAppNode(to) {
   const from = realpathSync(process.env["YAM_STAGE_NODE"] || process.execPath);
-  const version = spawnSync(from, ["--version"], { encoding: "utf8" }).stdout?.trim() ?? "";
-  const major = Number(/^v(\d+)\./.exec(version)?.[1] ?? 0);
-  if (major < 22) {
-    process.stderr.write(`The Node to stage, ${from}, is ${version || "not a Node"}; Yam needs 22 or newer. Set YAM_STAGE_NODE.\n`);
+  let staged;
+  try {
+    staged = stageNode(to, { from });
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(1);
   }
-  if (/[\\/](Cellar|homebrew|linuxbrew)[\\/]/.test(from)) {
-    process.stderr.write(`The Node to stage, ${from}, is Homebrew's, which needs Homebrew's libraries. Set YAM_STAGE_NODE to an official nodejs.org build.\n`);
-    process.exit(1);
+  process.stdout.write(`staged Node ${staged.version} for the app at ${staged.node}\n`);
+  if (staged.archive !== undefined) {
+    process.stdout.write(`staged the same Node, compressed, for programs outside the app at ${staged.archive} (sha256 ${staged.sha256})\n`);
   }
-  copyFileSync(from, join(to, exe));
-  chmodSync(join(to, exe), 0o755);
-  const licence = [join(dirname(from), "..", "LICENSE"), join(dirname(from), "LICENSE")].find((one) => existsSync(one));
-  if (licence !== undefined) copyFileSync(licence, join(to, "node-LICENSE"));
-  process.stdout.write(`staged Node ${version} for the app at ${join(to, exe)}\n`);
 }
 
 deploy("@svatah/yam", out);
 process.stdout.write(`staged the yam CLI for packaging at ${out}\n`);
-stageNode(out);
+stageAppNode(out);
 deploy("@svatah/yam-mcp", mcpOut);
 process.stdout.write(`staged the yam MCP server for packaging at ${mcpOut}\n`);

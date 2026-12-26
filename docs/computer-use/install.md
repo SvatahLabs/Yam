@@ -31,7 +31,9 @@ Yam has no Apple Developer ID, so the script signs Yam on your Mac instead:
 
 To update, run the same command again. It signs the new Yam with the same
 certificate, so macOS keeps the Accessibility and Screen Recording permissions
-you gave Yam. When the updated Yam first opens, macOS asks once to let it use
+you gave Yam. It ends by running `yam setup refresh`, which moves your `yam`
+command and Claude Code's entry onto the Node.js Yam keeps outside the app (see
+[the `yam` command](#the-yam-command-on-a-mac)). When the updated Yam first opens, macOS asks once to let it use
 "Yam Safe Storage" in your keychain: type your login password and choose
 Always Allow. If you delete Yam Local Signing from your keychain, the next
 install makes a new one, and macOS asks for both permissions again.
@@ -71,6 +73,14 @@ Access → Set up, beside Connect Claude Code.
 
 - It writes `~/.local/bin/yam`, a short script that runs the command line
   inside this Yam. That folder needs no administrator password.
+- The script runs it with a Node.js Yam keeps outside the app,
+  `~/Library/Application Support/Yam/runtime/node`. From 0.2.15 macOS starts
+  the Node.js inside Yam.app only for Yam.app itself, and stops anything else
+  that starts it: a shell prints `Killed: 9`. A `yam` command or an agent's
+  entry from before 0.2.15 names that file. Updating with the install script
+  mends both, and so do opening the updated Yam once and `yam setup refresh`.
+  If the Node.js outside the app is ever missing, `yam` says to open Yam once,
+  which puts it back.
 - When a new terminal would not look in `~/.local/bin`, it adds one line to
   your shell's login file (`~/.zprofile` for zsh, the Mac's default), and says
   so: `export PATH="$HOME/.local/bin:$PATH"`. Open a new terminal window

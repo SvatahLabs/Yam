@@ -1,6 +1,6 @@
 {
   "name": "@svatah/yam-service",
-  "version": "0.2.14",
+  "version": "0.2.15",
   "description": "Local HTTP and event-stream service (yam serve)",
   "license": "Apache-2.0",
   "homepage": "https://yam.svatah.com",
@@ -31,6 +31,11 @@
       "types": "./dist/claude-code.d.ts",
       "import": "./dist/claude-code.js",
       "default": "./dist/claude-code.js"
+    },
+    "./outside": {
+      "types": "./dist/outside.d.ts",
+      "import": "./dist/outside.js",
+      "default": "./dist/outside.js"
     },
     "./openapi.json": "./openapi.json"
   },

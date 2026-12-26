@@ -33,7 +33,7 @@ import { apiRequestSchema } from "@svatah/yam-schema";
 import type { ProjectHandle, ServiceApi } from "./api.js";
 import { EventBus, isAccessEvent, type ServiceEvent } from "./events.js";
 import { openApiDocument } from "./openapi.js";
-import { mcpServerCommand, mcpTestTimeout, testMcpServer, type McpTestResult } from "./agent-test.js";
+import { mcpServerCommand, mcpTestCommand, mcpTestTimeout, testMcpServer, type McpTestResult } from "./agent-test.js";
 
 export interface ServeOptions {
   /** The project directory. Everything the service reads and writes is under it. */
@@ -1389,9 +1389,10 @@ export async function createService(options: ServeOptions): Promise<RunningServi
    * Start the MCP server an agent is told to use, and complete a handshake
    * with it (T16, SF-07, SF-15).
    *
-   * The command is `mcpServerCommand`'s — the same words `GET /agents/clients`
-   * gives the panel to copy; the request carries nothing, so nothing a caller
-   * sends reaches `spawn`. One test at a time: a second press while one is
+   * The command is `mcpTestCommand`'s — the words `GET /agents/clients` gives
+   * the panel to copy, or on macOS the same server on this service's own Node
+   * (BN-1); the request carries nothing, so nothing a caller sends reaches
+   * `spawn`. One test at a time: a second press while one is
    * running waits for the same answer rather than starting a second `npx`.
    * The answer is a 200 either way — whether the handshake completed is the
    * body's `ok`, and when it did not, `stage` and `message` say where and why.
@@ -1399,7 +1400,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
   let agentTest: Promise<McpTestResult> | undefined;
   fastify.post("/agents/test", async () => {
     agentTest ??= testMcpServer({
-      command: mcpServerCommand({ env: process.env }),
+      command: mcpTestCommand(process.env),
       timeoutMs: mcpTestTimeout(process.env),
       cwd: root,
     }).finally(() => {

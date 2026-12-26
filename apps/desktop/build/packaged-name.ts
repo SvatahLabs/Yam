@@ -4,6 +4,15 @@ import { join } from "node:path";
 export const TEST_PRODUCT_NAME = "Yam Test";
 
 /**
+ * The test build's own bundle id on macOS, written into its Info.plist when it
+ * is packaged (forge.config.ts, `YAM_APP_TEST_BUILD=1`). macOS holds a build
+ * to its permissions by this id and its signature, so the test build has none
+ * of the installed Yam's, and the app tells the two apart by it (BN-3,
+ * `src/main/harness-environment.ts`).
+ */
+export const TEST_BUNDLE_ID = "com.svatah.yam.test";
+
+/**
  * The name the packager gives a build's folder and executable
  * (`<name>-<platform>-<arch>/<name>`; on macOS the bundle, `<name>.app`).
  *

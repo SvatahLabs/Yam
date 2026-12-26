@@ -870,7 +870,9 @@ Yam has no Apple Developer ID, so the script signs Yam on your Mac instead:
 
 To update, run the same command again. It signs the new Yam with the same
 certificate, so macOS keeps the Accessibility and Screen Recording permissions
-you gave Yam. When the updated Yam first opens, macOS asks once to let it use
+you gave Yam. It ends by running `yam setup refresh`, which moves your `yam`
+command and Claude Code's entry onto the Node.js Yam keeps outside the app (see
+[the `yam` command](#the-yam-command-on-a-mac)). When the updated Yam first opens, macOS asks once to let it use
 "Yam Safe Storage" in your keychain: type your login password and choose
 Always Allow. If you delete Yam Local Signing from your keychain, the next
 install makes a new one, and macOS asks for both permissions again.
@@ -910,6 +912,14 @@ Access → Set up, beside Connect Claude Code.
 
 - It writes `~/.local/bin/yam`, a short script that runs the command line
   inside this Yam. That folder needs no administrator password.
+- The script runs it with a Node.js Yam keeps outside the app,
+  `~/Library/Application Support/Yam/runtime/node`. From 0.2.15 macOS starts
+  the Node.js inside Yam.app only for Yam.app itself, and stops anything else
+  that starts it: a shell prints `Killed: 9`. A `yam` command or an agent's
+  entry from before 0.2.15 names that file. Updating with the install script
+  mends both, and so do opening the updated Yam once and `yam setup refresh`.
+  If the Node.js outside the app is ever missing, `yam` says to open Yam once,
+  which puts it back.
 - When a new terminal would not look in `~/.local/bin`, it adds one line to
   your shell's login file (`~/.zprofile` for zsh, the Mac's default), and says
   so: `export PATH="$HOME/.local/bin:$PATH"`. Open a new terminal window
@@ -933,18 +943,33 @@ the pointer and the keys, one application at a time, each asked of you first.
 ## Claude Code: one click
 
 Open **Access** in Yam and choose **Connect Claude Code** under **Set up**. Yam
-registers its own server for every project, with the Node.js and the server
-inside Yam.app, by their paths. Claude Code needs no `node` of its own, and the
-entry keeps working when you upgrade yours. What it runs:
+registers its own server for every project. Claude Code needs no `node` of its
+own, and the entry keeps working when you upgrade yours. On a Mac, what it
+registers is a short script of Yam's at a path that does not change, in your
+own home folder:
 
 ```bash
-claude mcp remove --scope user yam 2>/dev/null; claude mcp add-json --scope user yam '{"type":"stdio","command":"/Applications/Yam.app/Contents/Resources/yam/node","args":["/Applications/Yam.app/Contents/Resources/yam/dist/bin.js","mcp","--profile","computer"]}'
+claude mcp remove --scope user yam 2>/dev/null; claude mcp add-json --scope user yam '{"type":"stdio","command":"/Users/you/Library/Application Support/Yam/bin/yam-mcp","args":["--profile","computer"]}'
 ```
+
+The script starts the server inside Yam.app with the Node.js Yam keeps for
+programs outside the app, `~/Library/Application Support/Yam/runtime/node`.
+When that Node.js is missing, the script says to open Yam once, which puts it
+back. On Ubuntu the entry names the Node.js and the server inside Yam, by their
+paths.
 
 When Yam cannot find the `claude` command, it shows that line for you to copy
 into your own terminal instead. From a terminal, without the app's window,
 `yam setup claude-code` does the same. Connecting again replaces Yam's earlier
 entry, so choose it again after you move Yam.app.
+
+**If you connected before 0.2.15**, the entry names the Node.js inside Yam.app,
+`/Applications/Yam.app/Contents/Resources/yam/node`. From 0.2.15 macOS starts
+that file only for Yam.app itself, so anything else that starts it is stopped
+at once: a shell prints `Killed: 9`, and Claude Code shows the `yam` server as
+failed. Updating with the install script, or opening the updated Yam once,
+moves the entry to the script above. `yam setup refresh` does the same from a
+terminal, and so does choosing **Connect Claude Code** again.
 
 Set up also:
 
@@ -971,16 +996,14 @@ In the app, open **Session**, then **Connect an agent** in the inspector.
    any client can give."
 3. Choose **Copy configuration** and put it in your agent's settings.
 
-Before pairing, the configuration from Yam.app looks like this:
+Before pairing, the configuration from Yam.app on a Mac looks like this:
 
 ```json
 {
   "mcpServers": {
     "yam": {
-      "command": "/opt/homebrew/bin/node",
+      "command": "/Users/you/Library/Application Support/Yam/bin/yam-mcp",
       "args": [
-        "/Applications/Yam.app/Contents/Resources/yam/dist/bin.js",
-        "mcp",
         "--profile",
         "computer"
       ]
@@ -989,14 +1012,15 @@ Before pairing, the configuration from Yam.app looks like this:
 }
 ```
 
-It starts the MCP server inside Yam.app with the Node.js Yam.app ships beside
-it, so the server is the app's own version and your computer needs no Node.js.
+It names the same script as Connect Claude Code, which starts the MCP server
+inside Yam.app, so the server is the app's own version and your computer needs
+no Node.js. On Ubuntu it names the Node.js and the server inside Yam instead.
 The paths differ from computer to computer: copy the configuration from the
 panel, which fills in the right ones, rather than typing this one. **Test the
-connection** starts the same command and checks that Yam answers. Where Yam has
-no Node.js of its own beside it, a workspace build, the command uses the Node.js
-that runs Yam; where it has no server of its own, the panel copies
-`npx -y @svatah/yam-mcp --profile computer` instead.
+connection** starts the same server from inside Yam and checks that Yam
+answers. Where Yam has no Node.js of its own beside it, a workspace build, the
+command uses the Node.js that runs Yam; where it has no server of its own, the
+panel copies `npx -y @svatah/yam-mcp --profile computer` instead.
 
 To pair from a terminal of your own instead: `yam access agents --pair <name>`.
 
@@ -1288,6 +1312,8 @@ Next: [Troubleshooting](https://raw.githubusercontent.com/SvatahLabs/Yam/main/do
 | "The display changed since that screenshot was taken. Take a new screenshot and point into it." | Nothing: the agent takes a new screenshot. |
 | *Agents stopped* on the chip | A stop is in force. **Let agents act again**, or `yam access resume`. |
 | *Not answering* on the chip, and "Yam's service is running and has not answered" at the bottom of the window | Wait, or press **Ask it again**. If it still does not answer, run `yam access status` in a terminal of your own: it names the process that does not answer and how to end it, and Yam then starts a new one. Stop still stops every agent meanwhile. |
+| On a Mac, `Killed: 9` from `yam`, or Claude Code shows the `yam` server as failed, after updating to 0.2.15 or later | The command or the entry still names the Node.js inside Yam.app, which macOS now starts only for Yam.app itself. Open the updated Yam once: it moves both onto the Node.js it keeps outside the app. Then open a new terminal window or start a new agent session. If Claude Code's entry still fails, choose **Connect Claude Code** again. See [Connect your agent](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/connect.md). |
+| "the Node that Yam keeps for the command line is missing", or "Yam's MCP server did not start: the Node that Yam keeps for other programs is missing" | Open Yam once: it puts that Node.js back in `~/Library/Application Support/Yam/runtime`. Then run the command again, or start a new agent session. |
 | The agent's app gave up before you answered | The request still waits in Yam for up to ten minutes: answer it there, or ask the agent to try again. |
 
 `yam surface doctor` checks every adapter and says who holds what. The

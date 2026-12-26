@@ -201,3 +201,60 @@ describe("accessibility, because the app is the desktop conformance target", () 
     expect(main).toMatch(/if \(process\.platform !== "darwin" && app\.isPackaged\) window_\.removeMenu\(\);/);
   });
 });
+
+/**
+ * BN-1 (2026-12-23). On macOS the Node inside Yam.app is signed so that only
+ * Yam.app can start it, and every other program runs a second Node that Yam
+ * unpacks into `~/Library/Application Support/Yam/runtime/`. That folder is the
+ * person's, so another program can replace the file in it. It gains nothing by
+ * doing so only while Yam.app never starts anything from there: a child of
+ * Yam.app is answered for by macOS as Yam.
+ */
+describe("Yam.app runs its own Node, and starts nothing from the second Node's folder (BN-1)", () => {
+  it("resolves its Node as the app, in one place", () => {
+    const calls = main.match(/resolveNodeRuntime\([^)]*\)/g) ?? [];
+    expect(calls).toEqual(['resolveNodeRuntime({ cli, caller: "app" })']);
+  });
+
+  it("starts a Node only by the path that resolution gave", () => {
+    // Every spawn of the CLI in the main process names `runtime.path`; none names the second Node.
+    const spawns = main.match(/\b(?:spawn|spawnSync|execFile|execFileSync)\(\s*[^,)]+/g) ?? [];
+    expect(spawns.length).toBeGreaterThan(0);
+    for (const one of spawns) expect(one).not.toMatch(/outside|secondNode/i);
+    const service = read("src", "main", "service.ts");
+    expect(service).not.toMatch(/outsideNode|ensureOutsideNode|outsideNodePath/);
+  });
+});
+
+/**
+ * BN-1: the app's own Node is signed so that macOS starts it only when the
+ * process responsible for it is signed as Yam. The configuration is what
+ * decides it, so the configuration is what is read: the one file it applies
+ * to, the identifier it names, and that the test build never gets it.
+ * `tools/repo-checks/test/installers.test.ts` loads the configuration and
+ * signs a small app with it; `install-script.test.ts` holds the install
+ * script to the same.
+ */
+describe("the app's own Node starts only for Yam.app (BN-1)", () => {
+  const constraint = read("build", "launch-constraint.node.plist");
+
+  it("is constrained by the responsible process's signing identifier, which is the app's bundle id", () => {
+    expect([...constraint.matchAll(/<key>([^<]+)<\/key>\s*<string>([^<]+)<\/string>/g)].map((one) => [one[1], one[2]])).toEqual([["signing-identifier", "com.svatah.yam"]]);
+    // The test build's id is one constant (BN-3, harness-environment.test.ts pins its value); Yam's own stays written here.
+    expect(forge).toContain('appBundleId: testBuild ? TEST_BUNDLE_ID : "com.svatah.yam"');
+  });
+
+  it("applies to Resources/yam/node and no other path", () => {
+    expect(forge).toContain("const APPS_OWN_NODE = /\\/Contents\\/Resources\\/yam\\/node$/;");
+    // One place builds the argument, and the two signing paths are the only ones that use it.
+    expect(forge.match(/"--launch-constraint-responsible"/g)).toHaveLength(2);
+    expect(forge).toContain("...nodeConstraint(filePath)");
+  });
+
+  it("is never on the test build, whose suites start its Node from test processes", () => {
+    // With an identity: the test build has no signing options at all.
+    expect(forge).toContain('const appleIdentity = testBuild ? undefined : setting("APPLE_SIGNING_IDENTITY");');
+    // Ad hoc: only when asked, and never for the test build.
+    expect(forge).toContain('return !testBuild && setting("YAM_ADHOC_NODE_CONSTRAINT") === "1";');
+  });
+});

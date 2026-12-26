@@ -13,7 +13,8 @@
  * - **The command is fixed here** (SF-15, D8). It is worked out from this
  *   service's own install by {@link mcpServerCommand}, and the agent panel
  *   copies the same words from `GET /agents/clients`, so what is tested is
- *   what is copied. `YAM_MCP_TEST_COMMAND` in the service's environment
+ *   what is copied (on macOS, the same server on the service's own Node:
+ *   {@link mcpTestCommand} says why). `YAM_MCP_TEST_COMMAND` in the service's environment
  *   overrides it — which is how a test points it at a local build. Nothing in
  *   a request reaches `spawn`, so the route cannot be talked into running
  *   anything else.
@@ -29,9 +30,10 @@
  *   protocol implementation.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { packagedNode } from "./runtime.js";
+import { mcpScriptEntry } from "./outside.js";
+import { outsideNodePath, packagedNode, stagedOutsideNode } from "./runtime.js";
 
 /** The profile the agent panel is about: an agent that may ask to use this computer. */
 export const MCP_PROFILE: readonly string[] = ["--profile", "computer"];
@@ -64,14 +66,26 @@ export function cliBesideMcpServer(entry: string | undefined): string | undefine
   return existsSync(join(dirname(bin), "..", "..", "yam-mcp", "dist", "index.js")) ? bin : undefined;
 }
 
+/** Whether Yam's script at `script` is there and runs this copy's CLI: the folder is one per person, not one per copy. */
+function namesCli(script: string, bin: string): boolean {
+  try {
+    return readFileSync(script, "utf8").includes(bin);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The MCP server command an agent is told to use, and the one the connection
- * test starts (D8, SF-15):
+ * The MCP server command an agent is told to use (D8, SF-15):
  *
  * 1. `YAM_MCP_TEST_COMMAND`, when the service's environment sets one;
- * 2. this install's own server — the Node packaged beside the CLI in Yam.app
- *    (else the one running this service), the CLI's `bin.js`,
- *    `mcp --profile computer` — when it was staged beside the CLI;
+ * 2. this install's own server, when it was staged beside the CLI. On macOS,
+ *    where the app carries a second Node, that is Yam's script at the path
+ *    that never changes, with `--profile computer`, which runs the second Node (BN-1: the Node inside
+ *    Yam.app starts only for Yam.app, so an agent told its path would see its
+ *    server killed). While that script is missing or is another copy's, it
+ *    is the second Node with this copy's CLI. Elsewhere it is the Node packaged beside the CLI (else
+ *    the one running this service), the CLI's `bin.js`, `mcp --profile computer`;
  * 3. otherwise {@link MCP_TEST_COMMAND}, the published package through `npx`.
  *
  * `entry` and `execPath` are parameters so a test can lay out an install.
@@ -80,11 +94,19 @@ export function mcpServerCommand({
   env = process.env,
   entry = process.argv[1],
   execPath = process.execPath,
-}: { env?: NodeJS.ProcessEnv; entry?: string | undefined; execPath?: string } = {}): readonly string[] {
+  platform = process.platform,
+  home,
+}: { env?: NodeJS.ProcessEnv; entry?: string | undefined; execPath?: string; platform?: NodeJS.Platform; home?: string } = {}): readonly string[] {
   const given = overrideCommand(env);
   if (given !== undefined) return given;
   const bin = cliBesideMcpServer(entry);
-  return bin === undefined ? MCP_TEST_COMMAND : [packagedNode(bin) ?? execPath, bin, "mcp", ...MCP_PROFILE];
+  if (bin === undefined) return MCP_TEST_COMMAND;
+  if (stagedOutsideNode(bin, platform) !== undefined) {
+    const script = mcpScriptEntry(home);
+    if (namesCli(script.command, bin)) return [script.command, ...script.args];
+    return [outsideNodePath(home), bin, "mcp", ...MCP_PROFILE];
+  }
+  return [packagedNode(bin, platform) ?? execPath, bin, "mcp", ...MCP_PROFILE];
 }
 
 /** Long enough for `npx -y` to fetch the package on a first run. */
@@ -116,14 +138,26 @@ export type McpTestResult =
     };
 
 /**
- * The command the service starts: {@link mcpServerCommand}'s, for this
- * environment and this process.
+ * The command the service starts for the connection test.
+ *
+ * It is {@link mcpServerCommand}'s, the words an agent is told, with one
+ * exception (BN-1). On macOS those words are Yam's script, which runs the
+ * second Node, and both are in a folder of the person's that another program
+ * can write to. The service is started by Yam.app, and macOS answers for what
+ * Yam.app starts as Yam, so the service never starts anything from that
+ * folder: it starts the same CLI and the same server on the Node it is itself
+ * running on. That tests everything but the script's two lines.
  */
 export function mcpTestCommand(
   env: NodeJS.ProcessEnv = process.env,
-  from: { entry?: string | undefined; execPath?: string } = {},
+  from: { entry?: string | undefined; execPath?: string; platform?: NodeJS.Platform; home?: string } = {},
 ): readonly string[] {
-  return mcpServerCommand({ env, ...from });
+  const told = mcpServerCommand({ env, ...from });
+  if (overrideCommand(env) !== undefined) return told;
+  const platform = from.platform ?? process.platform;
+  const bin = cliBesideMcpServer(from.entry ?? process.argv[1]);
+  if (bin === undefined || stagedOutsideNode(bin, platform) === undefined) return told;
+  return [from.execPath ?? process.execPath, bin, "mcp", ...MCP_PROFILE];
 }
 
 /**

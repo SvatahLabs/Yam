@@ -28,14 +28,19 @@
 import { app, nativeTheme, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, screen, shell } from "electron";
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { bundlePathOf } from "@svatah/yam-surface-control";
 import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences, type Preferences, withRecentProject, writePreferences } from "./preferences.js";
 import { openDebugLog, type DebugLog } from "./debug.js";
 import { testBuildBroker } from "../../build/packaged-name.js";
 import { DEBUGGING_SWITCHES, debuggingRefusal, developerSetting, developerSettingPath } from "./debugging.js";
 import { APP_SECRET, brokerUnder, recordAppOwner, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
-import { notInstalledCopy, onceOnly, type NotInstalled } from "./installed-copy.js";
-import { connectClaudeCode, findClaude, type Connected } from "@svatah/yam-service/claude-code";
+import { bundleIdOf, notInstalledCopy, onceOnly, type NotInstalled } from "./installed-copy.js";
+import { refreshesAtStart } from "./setup-refresh.js";
+import { dropHarnessVariables } from "./harness-environment.js";
+import { connectClaudeCode, findClaude, type Connected, type McpServerEntry } from "@svatah/yam-service/claude-code";
+import { claudeCodeEntry } from "@svatah/yam-service/outside";
 import { installYamCommand, realEffects, type Installed } from "./yam-command.js";
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
@@ -81,6 +86,7 @@ import {
 import {
   describeRuntime,
   childEnvironment,
+  ensureOutsideNode,
   packagedNode,
   resolveNodeRuntime,
   runtimeNotFoundMessage,
@@ -90,6 +96,21 @@ import {
 /** Injected by Electron Forge's Vite plugin. */
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_NAME: string;
+
+/*
+ * BN-3, before anything else here runs: the installed Yam takes nothing it
+ * starts from its environment. `YAM_CLI`, `YAM_NODE` and
+ * `YAM_MCP_TEST_COMMAND` are a harness's; in the packaged macOS build they are
+ * taken out of this process's environment, which every child inherits. The
+ * test build, told apart by the bundle id in its own Info.plist, keeps them
+ * (`harness-environment.ts` has the reasons).
+ */
+const ownBundle_ = bundlePathOf(process.execPath);
+const harnessDropped_ = dropHarnessVariables(process.env, {
+  packaged: app.isPackaged,
+  platform: process.platform,
+  bundleId: ownBundle_ === undefined ? undefined : bundleIdOf(ownBundle_),
+});
 
 let window_: BrowserWindow | undefined;
 let service: RunningService | undefined;
@@ -117,7 +138,9 @@ let debug: DebugLog = Object.assign((): void => undefined, { enabled: false as c
  *
  * In development it is the workspace's built CLI. In a packaged build it is
  * bundled beside the app. `YAM_CLI` overrides both, which is what the tests
- * and a developer with a checkout elsewhere use.
+ * and a developer with a checkout elsewhere use: in a development run and in
+ * the test build only. The installed macOS build has dropped it from its
+ * environment by now (BN-3, `harness-environment.ts`).
  */
 function cliPath(): string {
   const configured = process.env["YAM_CLI"];
@@ -155,7 +178,8 @@ function cliPath(): string {
  * browser, on a machine that had Playwright and its browsers installed.
  */
 function nodeRuntime(cli: string): { runtime: NodeRuntime; env: Record<string, string | undefined> } {
-  const resolution = resolveNodeRuntime({ cli });
+  // As the app (BN-1): its own Node beside the CLI, and never one from the folder Yam keeps for other programs.
+  const resolution = resolveNodeRuntime({ cli, caller: "app" });
   if (resolution.runtime === undefined) throw new Error(runtimeNotFoundMessage(resolution.attempts));
   return { runtime: resolution.runtime, env: childEnvironment(resolution) };
 }
@@ -1088,29 +1112,35 @@ ipcMain.handle("app:openProject", async (_event, directory: unknown) => {
 
 /*
  * "Connect Claude Code" (D3): Yam's MCP server registered for Claude Code at
- * user scope, run by the Node packaged inside Yam — else the one this app runs
- * its service with — and the CLI, by their paths; or the line to copy when
- * `claude` is not found. The packaged Node needs nothing installed, and its
- * path moves only with the app, so the entry outlives a Node upgrade.
+ * user scope, or the line to copy when `claude` is not found. What is
+ * registered is `claudeCodeEntry`'s answer, the same as `yam setup claude-code`
+ * gives. On macOS it is Yam's script at a path that never changes, which runs
+ * the Node Yam keeps outside the app: the Node inside Yam.app starts only for
+ * Yam.app, so Claude Code could not start it (BN-1). Elsewhere it is the Node
+ * packaged inside Yam, else the one this app runs its service with, and the
+ * CLI, by their paths.
  */
 ipcMain.handle("app:connectClaudeCode", (): Connected => {
   let cli: string;
   let runtime: NodeRuntime;
   let env: Record<string, string | undefined>;
+  let entry: McpServerEntry;
   try {
     cli = cliPath();
     ({ runtime, env } = nodeRuntime(cli));
+    entry = claudeCodeEntry({ cli, runtime: runtime.path });
   } catch (error) {
     return { connected: false, said: error instanceof Error ? error.message : String(error) };
   }
   // The login shell's PATH, which a windowed app is not given, is where `claude` usually is.
-  return connectClaudeCode({ runtime: packagedNode(cli) ?? runtime.path, cli, find: () => findClaude(env) });
+  return connectClaudeCode({ entry, find: () => findClaude(env) });
 });
 
 /*
  * "Install the yam command" (N7, Yam 0.2.5): the CLI bundled in this Yam, on
- * the PATH a new terminal has, by the packaged Node beside it. A development
- * build has no bundled Node, and says so.
+ * the PATH a new terminal has. On macOS it runs on the Node Yam keeps outside
+ * the app, unpacked here if it is missing (BN-1); elsewhere on the packaged
+ * Node beside the CLI. A development build has no bundled Node, and says so.
  */
 ipcMain.handle("app:installYamCommand", (): Installed => {
   let cli: string | undefined;
@@ -1119,11 +1149,67 @@ ipcMain.handle("app:installYamCommand", (): Installed => {
   } catch {
     cli = undefined;
   }
-  const node = cli === undefined || !app.isPackaged ? undefined : packagedNode(cli);
-  const done = installYamCommand(cli === undefined || node === undefined ? undefined : { node, cli }, realEffects());
+  let forTerminal: { node: string; cli: string; outside: boolean } | undefined;
+  if (cli !== undefined && app.isPackaged) {
+    try {
+      const second = ensureOutsideNode(cli);
+      const node = second?.path ?? packagedNode(cli);
+      if (node !== undefined) forTerminal = { node, cli, outside: second !== undefined };
+    } catch (error) {
+      return { installed: false, said: `Yam could not put its Node for the command line in place: ${error instanceof Error ? error.message : String(error)}` };
+    }
+  }
+  const done = installYamCommand(forTerminal, realEffects());
   debug("setup.yam-command", { installed: done.installed });
   return done;
 });
+
+/*
+ * `yam setup refresh`, once at start (BN-1): an install whose `yam` command or
+ * Claude Code registration still names the Node inside this app, which macOS
+ * now starts only for Yam.app, is moved onto the Node kept outside it. On this
+ * app's own Node, without waiting for it, and only for the installed copy
+ * (`setup-refresh.ts`). What it did goes to the debug log; a registration it
+ * could not move is mended by "Connect Claude Code". It looks for `claude`
+ * where its installers put it, without the login shell's PATH, so a `claude`
+ * found only there is one such case.
+ */
+function refreshSetupAtStart(): void {
+  const bundle = bundlePathOf(process.execPath);
+  const facts = {
+    platform: process.platform,
+    packaged: app.isPackaged,
+    executable: process.execPath,
+    home: homedir(),
+    bundleId: bundle === undefined ? undefined : bundleIdOf(bundle),
+    ownProfile: !app.commandLine.hasSwitch("user-data-dir"),
+  };
+  if (!refreshesAtStart(facts)) return;
+  /*
+   * This app's own CLI and Node, by their paths inside it, and not the ones
+   * the environment names: `YAM_CLI` and `YAM_NODE` are a harness's, and this
+   * runs unasked, so a program that started Yam with either set does not get
+   * to choose what runs here.
+   */
+  const cli = join(process.resourcesPath, "yam", "dist", "bin.js");
+  const own = packagedNode(cli);
+  if (!existsSync(cli) || own === undefined) return;
+  execFile(own, [cli, "setup", "refresh", "--json"], { timeout: 120_000, encoding: "utf8" }, (error, out) => {
+    let done: { ok?: boolean; node?: string; command?: string; claudeCode?: string } = {};
+    try {
+      done = JSON.parse(out) as typeof done;
+    } catch {
+      // Nothing it printed parses: the status below is what there is to log.
+    }
+    debug("setup.refresh", {
+      ok: done.ok === true ? "yes" : "no",
+      node: done.node ?? "",
+      command: done.command ?? "",
+      claudeCode: done.claudeCode ?? "",
+      ...(error === null ? {} : { error: error.message.split("\n")[0] ?? "" }),
+    });
+  });
+}
 
 /** The setup panel's status (D3): whether Yam's broker runs under this app. */
 ipcMain.handle("app:setupStatus", () => ({ ...brokerUnder(), platform: process.platform }));
@@ -1342,6 +1428,7 @@ const firstCopy = oneCopy(
 void app.whenReady().then(() => {
   if (!firstCopy) return;
   debug = openDebugLog(app.getPath("userData"));
+  if (harnessDropped_.length > 0) debug("harness.dropped", { names: harnessDropped_.join(",") });
   debug("app.ready", {
     packaged: app.isPackaged,
     version: process.versions["electron"] ?? "",
@@ -1352,6 +1439,8 @@ void app.whenReady().then(() => {
   preferences = readPreferences(preferencesPath(app.getPath("userData")));
   // This app is here, at this path (D3): clients wait for its broker, or open it.
   owner_ = recordAppOwner({ packaged: app.isPackaged, executable: process.execPath });
+  // An install set up by an earlier Yam is moved onto the Node kept outside the app (BN-1), off the start's own path.
+  setImmediate(refreshSetupAtStart);
   // And whether it is the installed copy (YB-07): looked for now, said in the window once it asks.
   copyWarning = onceOnly(
     notInstalledCopy({ platform: process.platform, packaged: app.isPackaged, executable: process.execPath })

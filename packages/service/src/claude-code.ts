@@ -8,10 +8,12 @@
  * Claude Code" and `yam setup claude-code`, so the two never register
  * different servers.
  *
- * The server it registers runs Yam's own MCP server through the runtime that
- * is running Yam — the app's own resolved Node and its staged CLI, or the
- * terminal's Node and this CLI — each by its absolute path, so Claude Code
- * needs no `node`, `npx` or `yam` on its own `PATH`.
+ * The server it registers runs Yam's own MCP server by absolute paths, so
+ * Claude Code needs no `node`, `npx` or `yam` on its own `PATH`. Which paths
+ * is `claudeCodeEntry`'s answer (outside.ts): on macOS a script of Yam's at a
+ * path that never changes, which runs the Node Yam keeps outside the app
+ * (BN-1: the Node inside Yam.app starts only for Yam.app); elsewhere the Node
+ * packaged beside the CLI, or the terminal's Node, and this CLI.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -100,13 +102,14 @@ export interface Connected {
  * Register Yam's MCP server with Claude Code (D3): run `claude mcp add-json`
  * when `claude` is found, and otherwise say the line to copy.
  */
-export function connectClaudeCode(options: {
-  readonly runtime: string;
-  readonly cli: string;
-  readonly find?: () => string | undefined;
-  readonly run?: ClaudeRunner;
-}): Connected {
-  const entry = claudeCodeServer(options.runtime, options.cli);
+export function connectClaudeCode(
+  options: ({ readonly runtime: string; readonly cli: string } | { readonly entry: McpServerEntry }) & {
+    readonly find?: () => string | undefined;
+    readonly run?: ClaudeRunner;
+  },
+): Connected {
+  // The server to register: the one given (`claudeCodeEntry` in outside.ts works it out), else `runtime` running `cli`.
+  const entry = "entry" in options ? options.entry : claudeCodeServer(options.runtime, options.cli);
   const claude = (options.find ?? findClaude)();
   const copy = copyLine(entry);
   if (claude === undefined) {

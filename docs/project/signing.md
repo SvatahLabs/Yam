@@ -235,6 +235,87 @@ than the `certificate root` above; both pin the same certificate. `tools/repo-ch
 the script's entitlements to the files here, and
 `docs/spec/computer-control/release-0.2.9.md` says what it does step by step.
 
+### The app's own Node starts only for Yam (0.2.15)
+
+Yam.app carries a Node.js, `Contents/Resources/yam/node`, which runs Yam's
+service and its broker. It is inside the bundle and signed with it, so macOS
+takes it for part of Yam. Until 0.2.15 any program running as you could start
+that file in a way that makes the new process answer to macOS for itself, and
+macOS then answered its Screen Recording requests as Yam: with Screen Recording
+on for Yam, a script given to that Node could capture your screen without Yam
+deciding anything.
+
+From 0.2.15 the file is signed with a **launch constraint** on its responsible
+process, `apps/desktop/build/launch-constraint.node.plist`:
+
+```xml
+<key>signing-identifier</key>
+<string>com.svatah.yam</string>
+```
+
+macOS starts the file only when the process responsible for it is signed with
+that identifier, which is Yam.app. Started from anywhere else it is killed
+before it runs a line, and a shell prints `Killed: 9`. Both signing routes add
+it, for this file and no other: `forge.config.ts` (`--launch-constraint-responsible`
+in `optionsForFile`) under a local identity and under Developer ID, and
+`scripts/install-yam-macos.sh` on the person's Mac, which also stops the install
+if the signed file shows no constraint.
+
+**The second Node.** A terminal and an agent still need a Node to run `yam`
+and Yam's MCP server, and they are not Yam.app. So a macOS app carries a second
+copy of the same Node.js, compressed, as `Contents/Resources/yam/runtime-node.gz`
+with its SHA-256 beside it. Yam unpacks it to
+`~/Library/Application Support/Yam/runtime/node` when it is missing or differs:
+the app at start, the install script after an install, and `yam setup refresh`
+from a terminal. Unpacked it is Node.js's own build with Node.js's own signature,
+so it is not Yam to macOS and holds none of Yam's permissions. `~/.local/bin/yam`
+and the script Claude Code is registered with,
+`~/Library/Application Support/Yam/bin/yam-mcp`, run that one. Yam.app starts
+nothing from that folder, ever: what Yam.app starts is answered for as Yam.
+Staging refuses a Node.js whose own signature is not valid as it stands
+(`scripts/lib/stage-node.mjs`), and neither signing route constrains the app's
+Node in an app that carries no second one.
+
+Check it by hand:
+
+```bash
+node=/Applications/Yam.app/Contents/Resources/yam/node
+
+# "Launch Constraints:" and, under it, "Has Responsible Launch Constraints".
+codesign -d --verbose=4 "$node" 2>&1 | grep -A2 "Launch Constraints"
+
+# From a terminal it does not start: "Killed: 9", exit status 137.
+"$node" --version; echo "exit $?"
+
+# The kernel says why: "AMFI: Launch Constraint Violation (enforcing) ...
+# (Constraint not matched) launching proc ...: .../Resources/yam/node".
+/usr/bin/log show --last 2m --predicate 'eventMessage CONTAINS "Launch Constraint Violation"'
+
+# The second Node runs, and is Node.js's own: "Authority=Developer ID Application: Node.js Foundation".
+"$HOME/Library/Application Support/Yam/runtime/node" --version
+codesign -dv --verbose=2 "$HOME/Library/Application Support/Yam/runtime/node" 2>&1 | grep Authority
+```
+
+What this was measured on, and what it leaves open:
+
+- Measured by hand on macOS 27.2.1, under a local identity, before it was built
+  in: a Terminal window, an `ssh` shell, a launcher that gives up responsibility
+  for its child and a launchd job were each killed at launch, and Yam's own
+  service and broker ran. Not yet measured: a Developer ID build, and macOS 14,
+  15 and 26.
+- **macOS 13** has no such option in `codesign`. The install script signs the
+  Node without the constraint there and says so; the earlier behaviour stands
+  on macOS 13.
+- **An ad-hoc build** (no identity, the build CI makes and a release ships as
+  its zip) is constrained only with `YAM_ADHOC_NODE_CONSTRAINT=1`, until a run
+  shows macOS honours a constraint under an ad-hoc signature. The install
+  script signs that zip again on the person's Mac, with the constraint. The
+  test build (`YAM_APP_TEST_BUILD=1`) is never constrained: its bundle id is not
+  Yam's.
+- **The local signing key.** A program running as you that can use "Yam Local
+  Signing" can sign the Node again without the constraint, or sign something
+  else as Yam. The constraint does not close that; it is a separate, open item.
+
 ## Checking a signed build
 
 ### macOS
