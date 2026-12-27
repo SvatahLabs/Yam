@@ -26,6 +26,7 @@ import {
   type RunningService,
   type ServiceApi,
 } from "../src/index.js";
+import { mcpScript } from "../src/outside.js";
 import { fakeApi } from "./fake-api.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -235,6 +236,39 @@ describe("the MCP connection test (T16, SF-07, SF-15)", () => {
         "--profile",
         "computer",
       ]);
+    });
+
+    it("on macOS, what an agent is told is Yam's script on the second Node, and what Yam's own service starts is not (BN-1)", () => {
+      const { bin, resources } = app("Constrained.app");
+      writeFileSync(join(resources, "yam", "node"), "");
+      // A macOS app carries the second Node compressed, with its checksum.
+      writeFileSync(join(resources, "yam", "runtime-node.gz"), "");
+      writeFileSync(join(resources, "yam", "runtime-node.sha256"), `${"a".repeat(64)}  node\n`);
+      const own = join(dirname(dirname(bin)), "node");
+      const home = join(scratch, "home");
+      const script = join(home, "Library", "Application Support", "Yam", "bin", "yam-mcp");
+      const second = join(home, "Library", "Application Support", "Yam", "runtime", "node");
+      const tell = (): readonly string[] => mcpServerCommand({ env: {}, entry: bin, execPath: own, platform: "darwin", home });
+      // Before the script is written (a copy that was never set up), and while it is another copy's:
+      // the second Node with this copy's own CLI, so the agent reaches this Yam and not the other one.
+      expect(tell()).toEqual([second, bin, "mcp", "--profile", "computer"]);
+      mkdirSync(dirname(script), { recursive: true });
+      writeFileSync(script, mcpScript(second, "/Applications/Other.app/Contents/Resources/yam/dist/bin.js"));
+      expect(tell()).toEqual([second, bin, "mcp", "--profile", "computer"]);
+      // Told once the script is this copy's: the script at the path that never changes, which another
+      // program can start. The app's own Node would be killed for it.
+      writeFileSync(script, mcpScript(second, bin));
+      const told = tell();
+      expect(told).toEqual([script, "--profile", "computer"]);
+      expect(told.join(" ")).not.toContain(own);
+      // Started by the service, which Yam.app runs on its own Node: that Node again, never the script or the second Node.
+      // Their folder is the person's, and what Yam.app starts is answered for by macOS as Yam.
+      const started = mcpTestCommand({}, { entry: bin, execPath: own, platform: "darwin", home });
+      expect(started).toEqual([own, bin, "mcp", "--profile", "computer"]);
+      expect(started.join(" ")).not.toContain(join(home, "Library"));
+      // On Linux the app's one Node is both.
+      expect(mcpServerCommand({ env: {}, entry: bin, execPath: "/opt/node/bin/node", platform: "linux", home })).toEqual([own, bin, "mcp", "--profile", "computer"]);
+      expect(mcpTestCommand({}, { entry: bin, execPath: "/opt/node/bin/node", platform: "linux", home })).toEqual([own, bin, "mcp", "--profile", "computer"]);
     });
 
     it("is the published package through npx when no server is beside the CLI", () => {

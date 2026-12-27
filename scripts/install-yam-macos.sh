@@ -95,8 +95,15 @@ zip_arch() {
 
 # Which entitlements a path inside the app is signed with, as Forge signs a
 # build with a local identity (apps/desktop/forge.config.ts, macSigning).
+#
+# `node` is the app's own Node, the one file signed with a launch constraint
+# (BN-1, 2026-12-23): another program running as the person could start it so
+# that it answered to macOS for itself, and macOS then answered its Screen
+# Recording requests as Yam. With the constraint macOS starts it only when the
+# process responsible for it is signed as Yam. It takes the app's entitlements.
 entitlements_kind() {
   case "$1" in
+    "/Contents/Resources/yam/node") echo node ;;
     *"(Plugin).app"*) echo plugin ;;
     *"(GPU).app"* | *"(Renderer).app"*) echo helper ;;
     *) echo app ;;
@@ -134,9 +141,24 @@ aside_name() {
 }
 
 # The entitlements, the same keys as apps/desktop/build/entitlements.mac.local.plist,
-# entitlements.mac.local-helper.plist and @electron/osx-sign's plugin default.
+# entitlements.mac.local-helper.plist and @electron/osx-sign's plugin default;
+# and `constraint`, the launch constraint for the app's own Node, the same file
+# as apps/desktop/build/launch-constraint.node.plist: the process responsible
+# for it must be signed with Yam's identifier.
 plist_for() {
   case "$1" in
+    constraint)
+      cat <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>signing-identifier</key>
+    <string>com.svatah.yam</string>
+  </dict>
+</plist>
+PLIST
+      ;;
     app)
       cat <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -209,7 +231,7 @@ check_mac() {
   major="$(sw_vers -productVersion | cut -d. -f1)"
   [ "$major" -ge "$YAM_MIN_MACOS" ] 2>/dev/null || fail "Yam needs macOS $YAM_MIN_MACOS or newer; this Mac has $(sw_vers -productVersion)."
   local tool
-  for tool in curl shasum ditto codesign security /usr/bin/openssl xattr /usr/libexec/PlistBuddy file; do
+  for tool in curl shasum ditto codesign security /usr/bin/openssl xattr /usr/libexec/PlistBuddy file gunzip; do
     command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing, and it is part of macOS."
   done
 }
@@ -407,17 +429,54 @@ signing_order() {
   printf '%s\n' "$app"
 }
 
+macos_major() { sw_vers -productVersion | cut -d. -f1; }
+
+# Whether the app in $1 carries the second Node, which programs outside Yam.app
+# run (a release from 0.2.15 on). Only such an app has its own Node constrained:
+# an earlier one has nothing else for its yam command and Claude Code to run.
+has_outside_node() {
+  [ -f "$1/Contents/Resources/yam/runtime-node.gz" ] && [ -f "$1/Contents/Resources/yam/runtime-node.sha256" ]
+}
+
+# Whether the app's own Node is signed with the launch constraint: the app
+# carries the second Node, and this macOS has launch constraints for an app's
+# own code (14 and newer; macOS 13's codesign does not know the option).
+constrains_node() {
+  has_outside_node "$1" && [ "$(macos_major)" -ge 14 ] 2>/dev/null
+}
+
+# codesign for one path: the identity, the entitlements file, the path, then
+# any further codesign arguments.
+sign_one() {
+  local identity="$1" entitlements="$2" path="$3"
+  shift 3
+  codesign --force --sign "$identity" --options runtime --timestamp=none "$@" \
+    --entitlements "$entitlements" "$path" </dev/null
+}
+
 sign_app() {
-  local app="$1" identity="$2" kind path
+  local app="$1" identity="$2" kind path constrain=0
   step "Signing Yam $VERSION (this takes a minute)"
   for kind in app helper plugin; do plist_for "$kind" >"$YAM_WORK/entitlements.$kind.plist"; done
+  plist_for constraint >"$YAM_WORK/launch-constraint.plist"
+  if constrains_node "$app"; then
+    constrain=1
+  elif has_outside_node "$app"; then
+    say "macOS $(macos_major) cannot restrict which program starts the Node inside Yam (that needs macOS 14 or newer)."
+    say "On this Mac another program you run could start that Node and be answered by macOS as Yam."
+  fi
   signing_order "$app" >"$YAM_WORK/signing-order"
   grep -qxF "$app/Contents/MacOS/Yam" "$YAM_WORK/signing-order" ||
     fail "could not find Yam's own program in the app to sign."
   while IFS= read -r path; do
     kind="$(entitlements_kind "${path#"$app"}")"
-    codesign --force --sign "$identity" --options runtime --timestamp=none \
-      --entitlements "$YAM_WORK/entitlements.$kind.plist" "$path" </dev/null 2>"$YAM_WORK/codesign.err" || {
+    if [ "$kind" = node ] && [ "$constrain" = 1 ]; then
+      sign_one "$identity" "$YAM_WORK/entitlements.app.plist" "$path" \
+        --launch-constraint-responsible "$YAM_WORK/launch-constraint.plist"
+    else
+      if [ "$kind" = node ]; then kind=app; fi
+      sign_one "$identity" "$YAM_WORK/entitlements.$kind.plist" "$path"
+    fi 2>"$YAM_WORK/codesign.err" || {
       cat "$YAM_WORK/codesign.err" >&2
       # macOS lets codesign use the key only where it can ask: from a Terminal window on the Mac, with the login
       # keychain unlocked. Over ssh, or from a job with no window, it refuses with this and asks nothing (uat-031).
@@ -445,6 +504,11 @@ verify_app() {
     *"certificate leaf = H\"$hash\""* | *"certificate root = H\"$hash\""*) ;;
     *) fail "the signed app's requirement does not name \"$YAM_IDENTITY_NAME\": $requirement" ;;
   esac
+  # The app's own Node starts only for Yam (BN-1): codesign shows "Has Responsible Launch Constraints" for it.
+  if constrains_node "$app"; then
+    codesign -d --verbose=4 "$app/Contents/Resources/yam/node" 2>&1 </dev/null | grep -q "Responsible Launch Constraints" ||
+      fail "the Node inside Yam is not restricted to Yam: its signature carries no launch constraint."
+  fi
   say "Valid, and signed by \"$YAM_IDENTITY_NAME\"."
 }
 
@@ -500,6 +564,74 @@ install_app() {
   ASIDE="$aside"
 }
 
+# ---------------------------------------------------------------------------
+# After the install: what a terminal and an agent start (BN-1)
+# ---------------------------------------------------------------------------
+#
+# The Node inside Yam.app is signed so that macOS starts it only for Yam.app
+# (sign_app). The yam command in a terminal and the server Claude Code starts
+# run a second Node, which Yam keeps outside the app. The app carries it
+# compressed, as nodejs.org built it, so it needs no signing here.
+
+# Where Yam keeps its Node for programs outside the app.
+outside_node_path() { printf '%s\n' "$HOME/Library/Application Support/Yam/runtime/node"; }
+
+# Unpacks the second Node that the app in $1 carries, unless the one in place
+# is already it, and prints its path. The file is checked against the app's own
+# checksum before it is moved into place. Returns 2 when the app carries none
+# (a release before 0.2.15), 1 when it could not be put in place.
+unpack_outside_node() {
+  local yam="$1/Contents/Resources/yam" node dir want have
+  has_outside_node "$1" || return 2
+  node="$(outside_node_path)"
+  dir="$(dirname "$node")"
+  want="$(awk 'NR == 1 { print tolower($1) }' "$yam/runtime-node.sha256")"
+  mkdir -p "$dir" && chmod 700 "$dir" || return 1
+  have=""
+  if [ -f "$node" ] && [ ! -L "$node" ]; then
+    have="$(shasum -a 256 "$node" </dev/null | awk '{ print tolower($1) }')"
+  fi
+  if [ "$have" != "$want" ]; then
+    rm -f "$dir/.node.unpacking"
+    gunzip -c "$yam/runtime-node.gz" >"$dir/.node.unpacking" 2>/dev/null </dev/null || {
+      rm -f "$dir/.node.unpacking"
+      return 1
+    }
+    have="$(shasum -a 256 "$dir/.node.unpacking" </dev/null | awk '{ print tolower($1) }')"
+    if [ "$have" != "$want" ]; then
+      rm -f "$dir/.node.unpacking"
+      return 1
+    fi
+    chmod 700 "$dir/.node.unpacking" && mv -f "$dir/.node.unpacking" "$node" || {
+      rm -f "$dir/.node.unpacking"
+      return 1
+    }
+  fi
+  chmod 700 "$node" || return 1
+  printf '%s\n' "$node"
+}
+
+# Moves what an earlier Yam set up onto that Node: `yam setup refresh` rewrites
+# the yam command in ~/.local/bin when Yam wrote it, and connects Claude Code
+# again when its yam server names this app's own Node. It touches nothing that
+# is not Yam's. This runs in a Terminal window, where the second Node runs. A
+# failure here does not undo the install: Yam does the same when it is opened.
+refresh_setup() {
+  local app="$1" node status=0
+  node="$(unpack_outside_node "$app")" || status=$?
+  if [ "$status" = "2" ]; then return 0; fi
+  step "Setting up the yam command and agents for this Yam"
+  if [ "$status" != "0" ]; then
+    say "Yam's Node for a terminal and for agents could not be put in place."
+    say "Open Yam once: it puts it in place and finishes this itself."
+    return 0
+  fi
+  if ! "$node" "$app/Contents/Resources/yam/dist/bin.js" setup refresh </dev/null; then
+    say "That did not finish. Open Yam once: it does the same when it starts."
+  fi
+  return 0
+}
+
 usage() {
   say "Install Yam from a GitHub release, signed on this Mac so macOS keeps its permissions across updates."
   say ""
@@ -535,6 +667,7 @@ main() {
   verify_app "$APP" "$IDENTITY"
   clear_quarantine "$APP"
   install_app "$APP"
+  refresh_setup "$INSTALLED"
 
   step "Done"
   say "Yam $VERSION is in $INSTALLED, signed by \"$YAM_IDENTITY_NAME\" on this Mac."

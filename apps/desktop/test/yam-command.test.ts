@@ -150,3 +150,41 @@ describe.skipIf(process.platform === "win32")("Install the yam command (N7)", ()
     expect(homely("/opt/homebrew/bin", HOME)).toBe("/opt/homebrew/bin");
   });
 });
+
+/**
+ * BN-1 (2026-12-23). On macOS the Node inside Yam.app starts only for Yam.app,
+ * so the command a terminal runs names the Node Yam keeps outside the app, and
+ * says what to do when that one is missing. A command written before this
+ * names the app's own Node: it carries Yam's mark and this Yam's CLI, and it
+ * is not this Yam's command any more, because macOS kills it at start.
+ */
+describe.skipIf(process.platform === "win32")("the yam command on macOS runs the Node kept outside the app (BN-1)", () => {
+  const SECOND = `${HOME}/Library/Application Support/Yam/runtime/node`;
+  const OUTSIDE = { node: SECOND, cli: BUNDLED.cli, outside: true };
+
+  it("writes a script that runs the second Node and says \"Open Yam once\" when it is missing", () => {
+    const { fx, files } = world({ path: [`${HOME}/.local/bin`, "/usr/bin"] });
+    expect(installYamCommand(OUTSIDE, fx).installed).toBe(true);
+    const script = files.get(`${HOME}/.local/bin/yam`)!;
+    expect(script).toBe(commandScript(SECOND, BUNDLED.cli, true));
+    expect(script).toContain("Open Yam once");
+    expect(script).toContain(`exec '${SECOND}' '${BUNDLED.cli}' "$@"`);
+    expect(script).not.toContain(BUNDLED.node);
+  });
+
+  it("replaces a command an earlier Yam wrote, which names the app's own Node, where it used to say it was already installed", () => {
+    const old = commandScript(BUNDLED.node, BUNDLED.cli);
+    const { fx, files } = world({ path: [`${HOME}/.local/bin`, "/usr/bin"], files: { [`${HOME}/.local/bin/yam`]: old } });
+    const done = installYamCommand(OUTSIDE, fx);
+    expect(done.installed).toBe(true);
+    expect(done.said).toBe("Installed the yam command in ~/.local/bin. Open a new terminal window, then run yam ui.");
+    expect(files.get(`${HOME}/.local/bin/yam`)).toBe(commandScript(SECOND, BUNDLED.cli, true));
+  });
+
+  it("says it is already installed once the command is the one this Yam writes", () => {
+    const { fx, files } = world({ path: [`${HOME}/.local/bin`, "/usr/bin"], files: { [`${HOME}/.local/bin/yam`]: commandScript(SECOND, BUNDLED.cli, true) } });
+    const before = files.get(`${HOME}/.local/bin/yam`);
+    expect(installYamCommand(OUTSIDE, fx).said).toMatch(/already installed/);
+    expect(files.get(`${HOME}/.local/bin/yam`)).toBe(before);
+  });
+});

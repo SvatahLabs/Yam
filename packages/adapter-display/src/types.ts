@@ -138,6 +138,15 @@ export interface WindowInfo {
   readonly opaqueParts?: readonly Box[];
   /** Visible on the screen (mapped and viewable). */
   readonly visible: boolean;
+  /**
+   * macOS's own mark that the screen is being captured: a small window of
+   * WindowServer's at a display's top-right corner, which a capture itself
+   * makes appear (macOS 27.2.1, 2026-12-24). Only the macOS helper sets it,
+   * from the kernel's word on the owner (`isCaptureIndicator`). A marked row
+   * is not a change between a listing and a capture (`sameTable`); it stays
+   * in the table and is masked as any window the view does not cover.
+   */
+  readonly captureIndicator?: true;
   readonly title?: string;
   readonly focused?: boolean;
 }

@@ -6,7 +6,7 @@ Local HTTP and event-stream service (yam serve)
 
 - Source: [`packages/service`](../../../../packages/service) · README: [`packages/service/README.md`](../../../../packages/service/README.md)
 - Install: `npm install @svatah/yam-service`
-- Version 0.2.14 · Apache-2.0
+- Version 0.2.15 · Apache-2.0
 
 ## Exports
 
@@ -24,8 +24,8 @@ Local HTTP and event-stream service (yam serve)
 | `MCP_TEST_COMMAND` | variable | `MCP_TEST_COMMAND: readonly string[] = ["npx", "-y", "@svatah/yam-mcp", ...MCP_PROFILE]` | The command when this install carries no MCP server of its own: the published package (`AGENT_SERVER` in `@svatah/yam-screens`). |
 | `MCP_TEST_PROTOCOL` | variable | `MCP_TEST_PROTOCOL = "2025-11-25"` | The protocol this client asks for; the server answers with the one it speaks. |
 | `MCP_TEST_TIMEOUT_MS` | variable | `MCP_TEST_TIMEOUT_MS = 60_000` | Long enough for `npx -y` to fetch the package on a first run. |
-| `mcpServerCommand` | function | `export function mcpServerCommand(` | The MCP server command an agent is told to use, and the one the connection test starts: |
-| `mcpTestCommand` | function | `export function mcpTestCommand(` | The command the service starts: {@link mcpServerCommand}'s, for this environment and this process. |
+| `mcpServerCommand` | function | `export function mcpServerCommand(` | The MCP server command an agent is told to use: |
+| `mcpTestCommand` | function | `export function mcpTestCommand(` | The command the service starts for the connection test. |
 | `McpTestResult` | typealias | `export type McpTestResult ` |  |
 | `McpTestStage` | typealias | `export type McpTestStage = "start" \| "initialize" \| "tools/list";` | Where a failed test stopped. |
 | `mcpTestTimeout` | function | `export function mcpTestTimeout(env: NodeJS.ProcessEnv = process.env): number` | The deadline, from `YAM_MCP_TEST_TIMEOUT_MS` when the service's environment sets one. |

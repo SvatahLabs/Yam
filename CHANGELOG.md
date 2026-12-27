@@ -7,6 +7,63 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.15] — 2026-12-23
+
+0.2.15 closes one way for another program on a Mac to use the Screen Recording you gave Yam.
+
+### Security
+
+- **The Node.js inside Yam.app starts only for Yam.app.** Yam.app carries a Node.js that runs its service. It is
+  signed as part of Yam, and any program running as you could start it so that macOS answered its Screen Recording
+  requests as Yam: a script given to it could capture your screen with no decision of Yam's. That file is now signed
+  with a launch constraint, and macOS stops it at launch unless Yam.app itself is responsible for it. Both signing
+  routes add it: the build, under a local identity or a Developer ID, and `install-yam-macos.sh` on your Mac, which
+  stops the install if the signed file shows no constraint. `docs/project/signing.md` says how to check it by hand.
+  Measured by hand on macOS 27 under a local identity before it was built in. What it does not cover: macOS 13, where
+  `codesign` has no such option and the script says so; an ad-hoc build, unless it is made with
+  `YAM_ADHOC_NODE_CONSTRAINT=1`; and a program that can use the "Yam Local Signing" key, which is a separate, open
+  item.
+- **The installed Yam.app on a Mac takes nothing it starts from its environment.** Yam.app read three environment
+  variables that choose what it starts: `YAM_CLI`, `YAM_NODE` and `YAM_MCP_TEST_COMMAND`. A program running as you
+  could set one for your login session and have Yam opened, and Yam.app then started that program itself, so macOS
+  answered for it as Yam. Measured on macOS 27 with both permissions on: the named program took a picture of the
+  screen. The packaged macOS app now drops the three before it reads anything. Yam's own test build, which has a
+  bundle id of its own and none of Yam's permissions, and a development run still read them; so do the Linux and
+  Windows builds. `yam` in a terminal still reads `YAM_NODE`. What it does not cover: a copy of Yam.app whose own
+  files were changed.
+
+### Changed
+
+- **A terminal and an agent run Yam on a second Node.js, outside the app.** A macOS app carries a second copy of the
+  same Node.js, compressed, and unpacks it to `~/Library/Application Support/Yam/runtime/node`. It keeps Node.js's own
+  signature, so macOS does not take it for Yam. The `yam` command in `~/.local/bin` runs on it, and says to open Yam
+  once when it is missing. Yam.app itself starts nothing from that folder.
+- **Claude Code is registered with a script of Yam's**, `~/Library/Application Support/Yam/bin/yam-mcp`, at a path
+  that does not change, instead of the Node.js inside Yam.app. Connect Claude Code, `yam setup claude-code` and the
+  configuration the agent panel copies all name it. Linux is unchanged.
+- **After an update, nothing is left naming the app's own Node.js.** `install-yam-macos.sh` ends by running
+  `yam setup refresh`, and the installed Yam runs it each time it starts. A `yam` command or a Claude Code entry from
+  before 0.2.15 that is not moved across fails with `Killed: 9`: open the updated Yam once.
+- `yam surface doctor` on a Mac reports both Node.js copies, and no longer starts the app's own to ask its version.
+
+### Fixed
+
+- **A screenshot on macOS no longer fails because of macOS's own capture indicator.** On macOS 27.2.1 every
+  screenshot could end with "The windows on the screen kept changing while the screenshot was taken (4 tries)". The
+  capture itself made macOS show its indicator at the top-right corner of the menu bar, as two small windows of
+  WindowServer's with new ids each time, and Yam counted them as windows that changed. Yam now leaves that indicator,
+  and nothing else, out of the comparison: its owner must be WindowServer by the kernel's word, and it must be small,
+  above the applications and at a display's top-right corner. Any other window that appears, goes or moves during a
+  capture still stops the screenshot. Seen in one macOS 27.2.1 guest; the same guest took screenshots earlier that
+  day, which is not explained.
+- A Yam broker that outlived its app no longer starts the app's own Node.js when it measures the macOS permissions.
+  macOS refused each start, four times a measurement, and left a crash report for each.
+
+### Added
+
+- **`yam setup refresh`**: unpacks the second Node.js, rewrites `~/.local/bin/yam` only when Yam wrote it, and
+  registers Claude Code again only when its `yam` server names this app's own Node.js. `--json` for a program.
+
 ## [0.2.14] — 2026-12-09
 
 Yam 0.2.14 is the first release on GitHub since 0.2.0, and Yam is now in **Beta**. This part sums up what changed from
@@ -5624,6 +5681,7 @@ hosted Windows runner in CI and is conformant, 10 cases across variants 0, 1
 and 2, and so is the macOS one on a hosted macOS runner. The reports attached to
 the release, and `reports/adapter-uia.md`, predate those runs.
 
+[0.2.15]: https://github.com/SvatahLabs/Yam/releases/tag/v0.2.15
 [0.2.14]: https://github.com/SvatahLabs/Yam/releases/tag/v0.2.14
 [0.2.1]: https://github.com/SvatahLabs/Yam/releases/tag/v0.2.1
 [0.2.0]: https://github.com/SvatahLabs/Yam/releases/tag/v0.2.0

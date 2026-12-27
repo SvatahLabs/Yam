@@ -19,7 +19,10 @@ pnpm --filter @svatah/yam-desktop start
 ```
 
 Set `YAM_APP_PROJECT=<dir>` to open a project at start, and `YAM_NODE` to name
-the Node runtime the packaged app should use when none of Node 22 is on `PATH`.
+the Node runtime the app should use when none of Node 22 is on `PATH`. The
+packaged macOS app reads neither `YAM_NODE` nor `YAM_CLI`: it runs on the Node
+and the CLI inside it, and nothing set in its environment chooses a program for
+it to start.
 
 With no project named, the app starts a service on a private workspace of its
 own and comes up on Session. That workspace is not a project: nothing is

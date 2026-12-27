@@ -6,18 +6,33 @@ the pointer and the keys, one application at a time, each asked of you first.
 ## Claude Code: one click
 
 Open **Access** in Yam and choose **Connect Claude Code** under **Set up**. Yam
-registers its own server for every project, with the Node.js and the server
-inside Yam.app, by their paths. Claude Code needs no `node` of its own, and the
-entry keeps working when you upgrade yours. What it runs:
+registers its own server for every project. Claude Code needs no `node` of its
+own, and the entry keeps working when you upgrade yours. On a Mac, what it
+registers is a short script of Yam's at a path that does not change, in your
+own home folder:
 
 ```bash
-claude mcp remove --scope user yam 2>/dev/null; claude mcp add-json --scope user yam '{"type":"stdio","command":"/Applications/Yam.app/Contents/Resources/yam/node","args":["/Applications/Yam.app/Contents/Resources/yam/dist/bin.js","mcp","--profile","computer"]}'
+claude mcp remove --scope user yam 2>/dev/null; claude mcp add-json --scope user yam '{"type":"stdio","command":"/Users/you/Library/Application Support/Yam/bin/yam-mcp","args":["--profile","computer"]}'
 ```
+
+The script starts the server inside Yam.app with the Node.js Yam keeps for
+programs outside the app, `~/Library/Application Support/Yam/runtime/node`.
+When that Node.js is missing, the script says to open Yam once, which puts it
+back. On Ubuntu the entry names the Node.js and the server inside Yam, by their
+paths.
 
 When Yam cannot find the `claude` command, it shows that line for you to copy
 into your own terminal instead. From a terminal, without the app's window,
 `yam setup claude-code` does the same. Connecting again replaces Yam's earlier
 entry, so choose it again after you move Yam.app.
+
+**If you connected before 0.2.15**, the entry names the Node.js inside Yam.app,
+`/Applications/Yam.app/Contents/Resources/yam/node`. From 0.2.15 macOS starts
+that file only for Yam.app itself, so anything else that starts it is stopped
+at once: a shell prints `Killed: 9`, and Claude Code shows the `yam` server as
+failed. Updating with the install script, or opening the updated Yam once,
+moves the entry to the script above. `yam setup refresh` does the same from a
+terminal, and so does choosing **Connect Claude Code** again.
 
 Set up also:
 
@@ -44,16 +59,14 @@ In the app, open **Session**, then **Connect an agent** in the inspector.
    any client can give."
 3. Choose **Copy configuration** and put it in your agent's settings.
 
-Before pairing, the configuration from Yam.app looks like this:
+Before pairing, the configuration from Yam.app on a Mac looks like this:
 
 ```json
 {
   "mcpServers": {
     "yam": {
-      "command": "/opt/homebrew/bin/node",
+      "command": "/Users/you/Library/Application Support/Yam/bin/yam-mcp",
       "args": [
-        "/Applications/Yam.app/Contents/Resources/yam/dist/bin.js",
-        "mcp",
         "--profile",
         "computer"
       ]
@@ -62,14 +75,15 @@ Before pairing, the configuration from Yam.app looks like this:
 }
 ```
 
-It starts the MCP server inside Yam.app with the Node.js Yam.app ships beside
-it, so the server is the app's own version and your computer needs no Node.js.
+It names the same script as Connect Claude Code, which starts the MCP server
+inside Yam.app, so the server is the app's own version and your computer needs
+no Node.js. On Ubuntu it names the Node.js and the server inside Yam instead.
 The paths differ from computer to computer: copy the configuration from the
 panel, which fills in the right ones, rather than typing this one. **Test the
-connection** starts the same command and checks that Yam answers. Where Yam has
-no Node.js of its own beside it, a workspace build, the command uses the Node.js
-that runs Yam; where it has no server of its own, the panel copies
-`npx -y @svatah/yam-mcp --profile computer` instead.
+connection** starts the same server from inside Yam and checks that Yam
+answers. Where Yam has no Node.js of its own beside it, a workspace build, the
+command uses the Node.js that runs Yam; where it has no server of its own, the
+panel copies `npx -y @svatah/yam-mcp --profile computer` instead.
 
 To pair from a terminal of your own instead: `yam access agents --pair <name>`.
 

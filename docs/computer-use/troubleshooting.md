@@ -8,6 +8,8 @@
 | "The display changed since that screenshot was taken. Take a new screenshot and point into it." | Nothing: the agent takes a new screenshot. |
 | *Agents stopped* on the chip | A stop is in force. **Let agents act again**, or `yam access resume`. |
 | *Not answering* on the chip, and "Yam's service is running and has not answered" at the bottom of the window | Wait, or press **Ask it again**. If it still does not answer, run `yam access status` in a terminal of your own: it names the process that does not answer and how to end it, and Yam then starts a new one. Stop still stops every agent meanwhile. |
+| On a Mac, `Killed: 9` from `yam`, or Claude Code shows the `yam` server as failed, after updating to 0.2.15 or later | The command or the entry still names the Node.js inside Yam.app, which macOS now starts only for Yam.app itself. Open the updated Yam once: it moves both onto the Node.js it keeps outside the app. Then open a new terminal window or start a new agent session. If Claude Code's entry still fails, choose **Connect Claude Code** again. See [Connect your agent](connect.md). |
+| "the Node that Yam keeps for the command line is missing", or "Yam's MCP server did not start: the Node that Yam keeps for other programs is missing" | Open Yam once: it puts that Node.js back in `~/Library/Application Support/Yam/runtime`. Then run the command again, or start a new agent session. |
 | The agent's app gave up before you answered | The request still waits in Yam for up to ten minutes: answer it there, or ask the agent to try again. |
 
 `yam surface doctor` checks every adapter and says who holds what. The
