@@ -5,8 +5,10 @@ them for you.
 
 **On a Mac:**
 
-1. **Installing**: macOS asks for your password to trust **Yam Local Signing**,
-   and may ask once more when the key is first used: choose **Always Allow**.
+1. **Installing**: the install script asks you, in Terminal, to choose a
+   passphrase for Yam's signing keychain (three times in all), and macOS asks
+   for your login password to trust **Yam Local Signing**. **At every update**
+   the script asks for that passphrase once. It is asked for nowhere else.
    [Install the Yam app](install.md)
 2. **Set up → Try it**: macOS's two first-use questions, for **Accessibility**
    and **Screen Recording**, one at a time. Choose **Allow** for each.

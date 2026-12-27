@@ -55,8 +55,9 @@ curl -fsSL https://github.com/SvatahLabs/Yam/releases/latest/download/install-ya
 \`\`\`
 
 Yam has no Apple Developer ID, so \`install-yam-macos.sh\` installs the app and signs it on your Mac. It checks the
-app against \`SHA256SUMS\`, signs it with "Yam Local Signing", an identity it makes once in your login keychain (macOS
-asks for your password to trust it), and installs it in /Applications. Signing on your own Mac is what lets macOS keep
+app against \`SHA256SUMS\`, signs it with "Yam Local Signing", an identity it makes once, and installs it in
+/Applications. The identity's key is kept in a keychain of its own that stays locked: you choose its passphrase the
+first time, in Terminal, and the script asks for it at each update. Signing on your own Mac is what lets macOS keep
 Yam's permissions across updates. Run the same command again to update; when Yam first opens after an update, macOS
 asks once to let it use "Yam Safe Storage" in your keychain: type your login password and choose Always Allow.
 
