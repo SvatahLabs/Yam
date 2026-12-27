@@ -26,6 +26,17 @@ identity (the workflow's trusted-publishing token, or `NPM_TOKEN` as a fallback)
 all hold. The first release needs `NPM_TOKEN`: npm lets a package trust a
 workflow only once the package exists, and uses the token for any package that
 does not trust it yet. A publish that stops partway can be run again, because it
-skips every version already on the registry. `pnpm quick-start:registry`
-verifies a publish afterwards by installing the module (a) packages by name into
-an empty project.
+skips every version already on the registry.
+
+When npm refuses a package, its answer is a bare `E404` whatever the cause. The
+script then prints what npm's own debug log says about the identity it used: the
+lines of npm's trusted-publishing code and the requests the registry refused,
+and nothing else from that log.
+
+A publish is accepted before it can be installed: the registry listed the last
+package of 0.2.15 about six minutes after it was published. So the release job
+waits (`scripts/registry-wait.mjs`, 20 minutes at most) until every package is
+listed at the new version, and only then checks the registry:
+`pnpm quick-start:registry` installs the module (a) packages by name into an
+empty project, and `scripts/registry-mcp-smoke.mjs` starts the MCP server with
+`npx` from an empty directory.
