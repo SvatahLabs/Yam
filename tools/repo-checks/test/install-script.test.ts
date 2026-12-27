@@ -334,7 +334,9 @@ describe("signing, as Forge signs a build with a local identity", () => {
     expect(noWindow.stderr).not.toContain("choose Always Allow");
     const denied = sign("The user canceled the operation.");
     expect(denied.status).not.toBe(0);
-    expect(denied.stderr).toContain("run this again and choose Always Allow");
+    // the key's keychain is unlocked by its passphrase, in Terminal: no dialog offers Always Allow any more (BN-2)
+    expect(denied.stderr).toContain("If macOS asked for a password and it was not given, run this again.");
+    expect(denied.stderr).not.toContain("Always Allow");
   });
 
   it("makes the identity's key unexportable, lets codesign use it, and trusts it for code signing only", () => {
@@ -600,5 +602,183 @@ describe("signing the app's own Node with a launch constraint (BN-1)", () => {
     } finally {
       rmSync(app, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the signing key's own keychain, locked except while an install signs (BN-2)", () => {
+  const LOGIN = "/Users/someone/Library/Keychains/login.keychain-db";
+  const OLD = "7923EF6F18FC92420AC74814675D4678853FD4C0";
+  const NEW = "A45DE0519886C5F68B6FDD705ECBE960B09458D3";
+
+  /**
+   * Runs `body` with a `security` and a `tccutil` that record their arguments, one call a line. `own` and `login`
+   * are the valid "Yam Local Signing" identities each keychain answers with; `unlocks` is the exit of each
+   * unlock in turn. A prompt goes through `on_tty`, which here runs its command with no terminal.
+   */
+  function withKeychains(
+    body: string,
+    options: { exists: boolean; own?: string; login?: string; unlocks?: number[]; listed?: boolean; tty?: boolean },
+  ): { status: number | null; stdout: string; stderr: string; calls: string[] } {
+    const work = mkdtempSync(join(tmpdir(), "yam-keychain-"));
+    const keychain = join(work, "yam-signing.keychain-db");
+    if (options.exists) writeFileSync(keychain, "");
+    const listing = (sha: string | undefined) => (sha ? `  1) ${sha} \\"Yam Local Signing\\"\\n     1 valid identities found` : "     0 valid identities found");
+    const list = [LOGIN, ...(options.listed ? [keychain] : [])].map((one) => `    \\"${one}\\"`).join("\\n");
+    try {
+      const ran = bash(
+        `YAM_WORK="${work}"; export YAM_SIGNING_KEYCHAIN="${keychain}"; UNLOCKS="${(options.unlocks ?? [0]).join(" ")}"; ` +
+          `has_tty() { return ${options.tty === false ? "1" : "0"}; }; press_return() { :; }; on_tty() { "$@"; }; ` +
+          `login_keychain() { echo "${LOGIN}"; }; ` +
+          `make_identity() { echo made-identity >>"${work}/calls"; MADE=1; }; ` +
+          `tccutil() { echo "tccutil $*" >>"${work}/calls"; }; ` +
+          `security() { echo "security $*" >>"${work}/calls"; case "$1" in ` +
+          `list-keychains) case "$*" in *" -s "*) :;; *) printf '${list}\\n';; esac;; ` +
+          `create-keychain) : >"${keychain}";; ` +
+          `unlock-keychain) set -- $UNLOCKS; code="$1"; shift; UNLOCKS="\${*:-0}"; return "$code";; ` +
+          `find-identity) case "$*" in *"${keychain}"*) if [ -n "\${MADE:-}" ]; then printf '  1) ${NEW} "Yam Local Signing"\\n'; else printf '${listing(options.own)}\\n'; fi;; ` +
+          `*) printf '${listing(options.login)}\\n';; esac;; esac; }; ` +
+          body,
+      );
+      const calls = existsSync(join(work, "calls")) ? readFileSync(join(work, "calls"), "utf8").trim().split("\n").map((one) => one.split(keychain).join("<own>").split(LOGIN).join("<login>")) : [];
+      return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, calls };
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  it("is a file of its own beside the login keychain, and YAM_SIGNING_KEYCHAIN names another", () => {
+    expect(out("signing_keychain", { HOME: "/Users/someone" })).toBe("/Users/someone/Library/Keychains/yam-signing.keychain-db");
+    expect(out("signing_keychain", { HOME: "/Users/someone", YAM_SIGNING_KEYCHAIN: "/elsewhere/k.keychain-db" })).toBe("/elsewhere/k.keychain-db");
+  });
+
+  it("never holds the passphrase: macOS's own security tool asks for it on the terminal, and no command line carries it", () => {
+    const calls = source.split("\n").filter((line) => /\bsecurity (create-keychain|unlock-keychain|set-key-partition-list)\b/.test(line) && !line.trim().startsWith("#"));
+    expect(calls.map((line) => /security ([a-z-]+)/.exec(line)![1]).sort()).toEqual(["create-keychain", "set-key-partition-list", "unlock-keychain"]);
+    for (const line of calls) {
+      expect(line, line).toMatch(/^\s*(if ! )?on_tty security /);
+      expect(line, line).not.toMatch(/ -[pkP] /);
+    }
+    expect(source).toMatch(/on_tty\(\) \{ "\$@" <\/dev\/tty; \}/);
+    expect(source).not.toMatch(/read -r?s/);
+  });
+
+  it("locks itself when the Mac sleeps and after five minutes", () => {
+    expect(source).toContain('security set-keychain-settings -l -u -t 300 "$KEYCHAIN" </dev/null');
+  });
+
+  it("with the keychain there: puts it on the search list, unlocks it by asking, and signs with the identity in it", () => {
+    const ran = withKeychains(`ensure_identity && echo "IDENTITY=$IDENTITY OLD=$OLD_IDENTITY"`, { exists: true, own: NEW });
+    expect(ran.stderr).toBe("");
+    expect(ran.status).toBe(0);
+    expect(ran.stdout).toContain(`IDENTITY=${NEW} OLD=`);
+    expect(ran.calls).toEqual([
+      "security list-keychains -d user",
+      "security list-keychains -d user -s <login> <own>",
+      "security unlock-keychain <own>",
+      "security find-identity -v -p codesigning <own>",
+      "security find-identity -v -p codesigning <login>",
+    ]);
+  });
+
+  it("with no keychain yet: makes it by asking, sets its lock, and makes the identity in it", () => {
+    const ran = withKeychains(`ensure_identity && echo "IDENTITY=$IDENTITY KEYCHAIN=$KEYCHAIN"`, { exists: false });
+    expect(ran.stderr).toBe("");
+    expect(ran.status).toBe(0);
+    expect(ran.stdout).toContain(`IDENTITY=${NEW}`);
+    expect(ran.stdout).toContain("choose a passphrase");
+    expect(ran.calls).toEqual([
+      "security find-identity -v -p codesigning <login>",
+      "security create-keychain <own>",
+      "security set-keychain-settings -l -u -t 300 <own>",
+      "security list-keychains -d user",
+      "security list-keychains -d user -s <login> <own>",
+      "made-identity",
+      "security find-identity -v -p codesigning <own>",
+    ]);
+  });
+
+  it("puts the identity into that keychain and lets codesign use the key there without a dialog", () => {
+    expect(source).toMatch(/security import "\$dir\/identity\.p12" -k "\$KEYCHAIN" -f pkcs12 -P "\$pass" -x -T \/usr\/bin\/codesign/);
+    expect(source).toContain('on_tty security set-key-partition-list -S apple-tool:,apple:,codesign: -s "$KEYCHAIN"');
+    expect(source).not.toContain("choose Always Allow. It may");
+  });
+
+  it("signs from that keychain only", () => {
+    const work = mkdtempSync(join(tmpdir(), "yam-sign-from-"));
+    try {
+      const ran = bash(
+        `YAM_WORK="${work}"; VERSION=0.2.16; KEYCHAIN=/k/yam-signing.keychain-db; signing_order() { printf '%s\\n' "$1/Contents/MacOS/Yam"; }; macos_major() { echo 27; }; has_outside_node() { return 0; }; ` +
+          `codesign() { echo "$*"; }; sign_app /nowhere/Yam.app ${NEW}`,
+      );
+      expect(ran.status).toBe(0);
+      expect(ran.stdout).toContain(`--force --sign ${NEW} --options runtime --timestamp=none --keychain /k/yam-signing.keychain-db`);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it("says before anything is made that the old key in the login keychain is replaced, and that macOS asks for Yam's permissions once more", () => {
+    const ran = withKeychains(`ensure_identity && echo "OLD=$OLD_IDENTITY"`, { exists: false, login: OLD });
+    expect(ran.status).toBe(0);
+    expect(ran.stdout).toContain(`OLD=${OLD}`);
+    expect(ran.stdout).toMatch(/until now Yam's signing key was in your login keychain/i);
+    expect(ran.stdout).toMatch(/macOS will ask for Yam's permissions once more/);
+    expect(ran.stdout.indexOf("once more")).toBeLessThan(ran.stdout.indexOf("choose a passphrase"));
+    // the old one is still there while the new app is not installed
+    expect(ran.calls.filter((one) => one.includes("delete-identity") || one.startsWith("tccutil"))).toEqual([]);
+  });
+
+  it("after the install, deletes the old key from the login keychain and resets what macOS recorded for Yam under it", () => {
+    const retire = (set: string) => withKeychains(`KEYCHAIN="$(signing_keychain)"; LOGIN_KEYCHAIN="${LOGIN}"; ${set} retire_old_identity`, { exists: true, own: NEW, login: OLD });
+    const moved = retire(`OLD_IDENTITY=${OLD}; IDENTITY_IS_NEW=1;`);
+    expect(moved.status).toBe(0);
+    expect(moved.calls).toEqual([`security delete-identity -Z ${OLD} <login>`, "tccutil reset All com.svatah.yam"]);
+    // a new key with nothing to delete (the passphrase was lost): what macOS recorded is still reset
+    expect(retire(`OLD_IDENTITY=""; IDENTITY_IS_NEW=1;`).calls).toEqual(["tccutil reset All com.svatah.yam"]);
+    // an old key left behind by an install that stopped: deleted, and the permissions Yam already has again are kept
+    expect(retire(`OLD_IDENTITY=${OLD}; IDENTITY_IS_NEW="";`).calls).toEqual([`security delete-identity -Z ${OLD} <login>`]);
+    expect(retire(`OLD_IDENTITY=""; IDENTITY_IS_NEW="";`).calls).toEqual([]);
+  });
+
+  it("locks the keychain and takes it off the search list again, also when the install stops early", () => {
+    const ran = withKeychains(`ensure_identity && close_signing_keychain && close_signing_keychain`, { exists: true, own: NEW });
+    expect(ran.status).toBe(0);
+    expect(ran.calls.slice(-2)).toEqual(["security lock-keychain <own>", "security list-keychains -d user -s <login>"]);
+    // closed as soon as the app is signed and checked, and again by the trap whatever happened
+    const main = source.slice(source.indexOf("\nmain() {"));
+    expect(main.indexOf("close_signing_keychain", main.indexOf("verify_app"))).toBeLessThan(main.indexOf("install_app"));
+    expect(main).toMatch(/trap 'close_signing_keychain; rm -rf "\$YAM_WORK"' EXIT/);
+  });
+
+  it("takes a keychain a stopped install left on the search list off it again, and does not list it twice", () => {
+    const ran = withKeychains(`ensure_identity && close_signing_keychain`, { exists: true, own: NEW, listed: true });
+    expect(ran.status).toBe(0);
+    expect(ran.calls.filter((one) => one.includes(" -s "))).toEqual(["security list-keychains -d user -s <login> <own>", "security list-keychains -d user -s <login>"]);
+  });
+
+  it("asks three times for the passphrase, then stops and says how to start again with a new key", () => {
+    const second = withKeychains(`ensure_identity && echo "IDENTITY=$IDENTITY"`, { exists: true, own: NEW, unlocks: [1, 0] });
+    expect(second.status).toBe(0);
+    expect(second.calls.filter((one) => one.includes("unlock-keychain"))).toHaveLength(2);
+    const never = withKeychains(`ensure_identity`, { exists: true, own: NEW, unlocks: [1, 1, 1, 1] });
+    expect(never.status).not.toBe(0);
+    expect(never.calls.filter((one) => one.includes("unlock-keychain"))).toHaveLength(3);
+    expect(never.stderr).toMatch(/move .*yam-signing\.keychain-db to the Trash and run this again/);
+    expect(never.stderr).toMatch(/permissions once more/);
+    expect(never.calls.at(-1)).toBe("security list-keychains -d user -s <login>");
+  });
+
+  it("stops before it makes anything when there is no terminal to ask on", () => {
+    const ran = withKeychains(`ensure_identity`, { exists: false, tty: false });
+    expect(ran.status).not.toBe(0);
+    expect(ran.stderr).toMatch(/Terminal window on this Mac/);
+    expect(ran.calls.filter((one) => one.includes("create-keychain"))).toEqual([]);
+  });
+
+  it("stops when the keychain holds no valid identity, or more than one, without touching the login keychain's", () => {
+    const empty = withKeychains(`ensure_identity`, { exists: true, login: OLD });
+    expect(empty.status).not.toBe(0);
+    expect(empty.stderr).toMatch(/holds no "Yam Local Signing" that can sign/);
+    expect(empty.calls.filter((one) => one.includes("delete-identity"))).toEqual([]);
   });
 });
