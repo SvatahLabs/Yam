@@ -7,9 +7,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
-## [0.2.15] — 2026-12-23
+## [0.2.15] — 2026-12-27
 
-0.2.15 closes one way for another program on a Mac to use the Screen Recording you gave Yam.
+0.2.15 closes one way for another program on a Mac to use the Screen Recording you gave Yam. It also carries the
+fixes made since 0.2.14, among them a `yam surface doctor` that no longer fails on a computer with no screen.
 
 ### Security
 
@@ -58,6 +59,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   day, which is not explained.
 - A Yam broker that outlived its app no longer starts the app's own Node.js when it measures the macOS permissions.
   macOS refused each start, four times a measurement, and left a crash report for each.
+- **`yam surface doctor` no longer fails on a computer with no screen.** In 0.2.14 a bare `yam surface doctor`
+  marked "The screen", "Mouse, keys" and "App windows" as failed when `DISPLAY` was not set, and exited 1 on every
+  server and CI runner. Those three rows are now warnings there and the doctor exits 0.
+  `yam surface doctor --adapter display` still exits 1 and says why.
+- **On Linux (X11), a window with a shape of its own could be read as a plain rectangle**, so a screenshot showed
+  what lay under the window's hole. The helper read the window's shape flag after it had freed the X server's
+  answer; about one start of the helper in 256 was affected.
+- **The screen helper is no longer stopped while it is still starting.** Its watchdog stopped a helper that had not
+  answered in 2 seconds, which a busy computer can take, most of all on Windows. A start now has 30 seconds. While
+  the helper starts, a list of targets waits 5 seconds for the screen and then says the helper is still starting,
+  instead of failing after 10.
+- On Linux, the accessibility bus is no longer reported missing when `gdbus` ended before its answer was read.
 
 ### Added
 
