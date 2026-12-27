@@ -7,6 +7,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Security
+
+- **Yam's signing key on a Mac is kept in a keychain of its own, which stays locked.** `install-yam-macos.sh` signs
+  Yam on your Mac with a certificate it makes, "Yam Local Signing", and macOS records Yam's permissions against it.
+  Until now its key was in your login keychain with a standing permission for `codesign`, so any program running as
+  you could sign a program of its own as Yam, without a question, and macOS answered it as Yam: measured on macOS
+  27.2.1, such a program got a picture of the screen. The key is now in
+  `~/Library/Keychains/yam-signing.keychain-db`. You choose a passphrase for it at the first install, and each
+  update asks for it once, in Terminal; macOS's own `security` tool asks, and the script never sees it. The keychain
+  is unlocked only while the app is signed and checked, and locks itself when the Mac sleeps and after five minutes.
+  **The first install of this version asks for Accessibility and Screen Recording once more**: the old key cannot be
+  moved, so Yam is signed with a new one, the old one is deleted from your login keychain, and what macOS recorded
+  for Yam is reset. Later updates keep the permissions. What it does not cover: for the minute an install signs, the
+  keychain is unlocked for your whole login session, and a program already running there could sign too; and a
+  passphrase typed into a prompt you did not start gives the key away. Measured on macOS 27.2.1 with the script's
+  own functions; the trust step and the change of permissions were not measured there.
+
 ## [0.2.15] — 2026-12-27
 
 0.2.15 closes one way for another program on a Mac to use the Screen Recording you gave Yam. It also carries the
