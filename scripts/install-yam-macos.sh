@@ -424,8 +424,9 @@ make_identity() {
   say ""
   say "Making \"$YAM_IDENTITY_NAME\". It is made once; its private key cannot be exported, and it is trusted"
   say "for code signing by you only. Later installs use it again, so macOS keeps Yam's permissions."
-  say "Two more questions follow: the keychain's passphrase once more, here, so that signing asks nothing;"
-  say "then macOS asks for your login password in a window, to trust the certificate for code signing."
+  say "Two more questions follow. First the keychain's passphrase once more, here, so that signing asks"
+  say "nothing: macOS words that one \"(deprecated) password to unlock\", and it is the right question."
+  say "Then macOS asks for your login password in a window, to trust the certificate for code signing."
   (
     umask 077
     mkdir -p "$dir"

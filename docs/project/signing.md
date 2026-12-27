@@ -260,11 +260,30 @@ bundle of its own as `com.svatah.yam` and get a screen picture as Yam (measured
   (`security delete-identity -Z`, which asks nothing) and runs
   `tccutil reset All com.svatah.yam`.
 
-Measured on macOS 27.2.1 with a test identity (2026-12-27): with the keychain
-locked, `codesign` in a Terminal window is held by macOS's unlock prompt and
-signs nothing; unlocked in that login session it signs and asks nothing; an ssh
-shell cannot use the key either way (`errSecInternalComponent`); the keychain
-locked itself after its timer.
+Measured on macOS 27.2.1 (2026-12-27), first with a test identity, then with
+the script's own functions run in a Terminal window with their input on a pipe,
+as under `curl … | bash`, and a made-up passphrase fed to the terminal:
+
+- `security create-keychain` asks "password for new keychain:" and "retype
+  password for new keychain:" on the terminal; `set-key-partition-list` asks
+  "(deprecated) password to unlock <keychain>:"; at an update
+  `unlock-keychain` asks "password to unlock <keychain>:". Three questions the
+  first time, one at each update.
+- Unlocked in that login session, `codesign --keychain` signs and asks nothing.
+  Locked, it is held by macOS's unlock prompt and signs nothing. An ssh shell
+  cannot use the key either way (`errSecInternalComponent`).
+- After `close_signing_keychain` the search list is as it was, and a `codesign`
+  that names the keychain is held again.
+- The keychain locked itself after its timer.
+- `security delete-identity` removed the old identity from the login keychain
+  and asked nothing.
+
+Not measured: trusting the new certificate (that asks for the login password in
+a window) and the install from end to end with it; what macOS shows for Yam's
+permissions after the change of certificate; macOS 15 and 26. `codesign
+--keychain` also found the identity with the keychain off the search list on
+27.2.1; the script lists it all the same while it signs, which is the known way
+on every macOS.
 
 What this does not cover: the unlocked state belongs to the whole login session,
 so for the minute an install signs, a program already running there can sign
