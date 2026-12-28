@@ -62,9 +62,10 @@
  * is there, and skips it when it is. The dry run still contacts nothing.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { devNull } from "node:os";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { devNull, homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { identityLines, newestDebugLog } from "./lib/npm-debug-log.mjs";
 import { ROOT, publishablePackages, tarballName, workspacePackages } from "./lib/release-packages.mjs";
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -226,6 +227,32 @@ function onTheRegistry(one) {
   );
 }
 
+/**
+ * What npm's own debug log says about the identity the failed publish used.
+ *
+ * npm's answer to a publish it does not accept is a bare E404. Whether the
+ * registry refused the workflow's OIDC identity, and in what words, is only in
+ * npm's debug log, which is lost with the runner (0.2.15, 2026-12-27: two
+ * packages refused, the reason never seen). The log of the command that just
+ * failed is the newest one. Only the lines about the identity and the requests
+ * the registry refused are repeated (scripts/lib/npm-debug-log.mjs).
+ */
+function whatNpmLogged() {
+  const cache = process.env["npm_config_cache"] ?? process.env["NPM_CONFIG_CACHE"] ?? join(homedir(), ".npm");
+  const dir = join(cache, "_logs");
+  try {
+    const newest = newestDebugLog(readdirSync(dir));
+    if (newest === undefined) return `npm left no debug log in ${dir}.`;
+    const lines = identityLines(readFileSync(join(dir, newest), "utf8"));
+    if (lines.length === 0) {
+      return `npm's debug log (${newest}) has no line about the workflow's identity and no refused request.`;
+    }
+    return `What npm's debug log (${newest}) says about the identity it used:\n  ${lines.join("\n  ")}`;
+  } catch (error) {
+    return `npm's debug log could not be read from ${dir}: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
 process.stderr.write(`publishing ${commands.length} package(s) at ${released}…\n`);
 let skipped = 0;
 for (const one of commands) {
@@ -243,7 +270,8 @@ for (const one of commands) {
     die(
       `npm publish failed for ${one.name}. The ${commands.indexOf(one)} package(s) before it are ` +
         "on the registry and the rest are not. Fix the cause and run the publish again: it " +
-        "skips every version that is already there and carries on from this one.",
+        "skips every version that is already there and carries on from this one.\n" +
+        whatNpmLogged(),
     );
   }
 }
