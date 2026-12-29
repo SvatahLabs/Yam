@@ -271,6 +271,18 @@ check(up([seen(other, y: 120, height: 600), seen()]), "nor does one below the wo
 check(up([seen(other, x: 1280), seen()]), "nor one on the display beside")
 check(up([seen(other, system: true, x: 600, y: 10, width: 24, height: 24), seen()]), "nor the pointer")
 
+// The wait for it, before the clip.
+func waits(_ reads: [(Double, Bool)]) -> [SignWait.Step] {
+  var wait = SignWait()
+  return reads.map { wait.step(at: $0.0, up: $0.1) }
+}
+equal(waits([(5, true)]), [.up], "a sign that is up at the first read is not waited for")
+equal(waits([(5, true), (5.03, false)]), [.up, .up], "once the clip may begin the wait is over: a sign that goes then ends the clip")
+equal(waits([(5, false), (5.2, true), (5.6, true), (5.7, true)]), [.wait, .wait, .wait, .up], "a late sign is up for half a second first")
+equal(waits([(5, false), (5.2, true), (5.5, false), (5.6, true), (6, true), (6.1, true)]), [.wait, .wait, .wait, .wait, .wait, .up], "and without a break")
+equal(waits([(5, false), (7.4, false), (7.5, false)]), [.wait, .wait, .late], "a sign that never comes")
+equal(waits([(5, false), (7.3, true), (7.5, true)]), [.wait, .wait, .late], "nor soon enough")
+
 // MARK: - The answer
 
 func object(_ answer: Answer) -> NSDictionary {

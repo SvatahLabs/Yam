@@ -757,7 +757,7 @@ describe("the sign that an agent is watching (LV-05)", () => {
     (await nth(1)).end({ kind: "ended", reason: "mark" });
     const answer = await answering;
     noPicture(answer);
-    expect(answer.error?.message).toMatch(/sign .* not on the screen, or something covered it/);
+    expect(answer.error?.message).toMatch(/sign .* not on the screen, or something covered it, such as .* macOS's own message .* Ask for the clip again once the top of the screen is clear\.$/);
   });
   it("with no app open refuses before the person is asked, and counts no clip", async () => {
     const { clip, granted } = await ready();

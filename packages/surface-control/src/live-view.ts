@@ -113,7 +113,7 @@ const ENDED_WORDS: Readonly<Record<CaptureEnded, string>> = {
   "secure-input": "a password field was in use",
   locked: "the screen was locked, or another person's session came up",
   display: "the display slept or changed",
-  mark: "Yam's sign that says who is watching was not on the screen, or something covered it",
+  mark: "Yam's sign that says who is watching was not on the screen, or something covered it, such as a notification or macOS's own message about recording the screen. Ask for the clip again once the top of the screen is clear",
   window: "one of the windows changed owner, or may not be shared",
   stream: "macOS ended it",
   stopped: "it was stopped",

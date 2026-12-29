@@ -156,7 +156,9 @@ nothing moves, take a screenshot instead.
 - **A handover never gives it.** The person is asked for `screen.live` on its
   own, for the applications you name. Never name `*` or a display.
 - The person sees a sign on the screen for as long as you watch. If the sign
-  goes or is covered, the clip ends and you get no pictures.
+  goes or is covered, the clip ends and you get no pictures. The first time,
+  macOS may cover it with its own message about recording the screen: ask the
+  person to answer that message, then ask for the clip again.
 - One clip at a time, six a minute. A lasting permission gives thirty clips,
   then the person is asked again.
 

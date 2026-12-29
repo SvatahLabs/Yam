@@ -26,6 +26,10 @@ enum Limit {
   static let readsPerSecond = 30.0
   /// The longest time between two reads. After more, nobody can say what happened in between (the Mac slept).
   static let blindSeconds = 2.0
+  /// How long the sign may take to be up before the clip begins: macOS zooms its window open, and a busy Mac is slow at it.
+  static let signWaitSeconds = 2.5
+  /// How long a sign that was late stays up before anything is captured, so its words can be read.
+  static let signUpSeconds = 0.5
 }
 
 // MARK: - The request
@@ -187,6 +191,33 @@ func outputSize(pointsWide: Double, pointsHigh: Double, pixelsPerPoint: Double, 
   let height = Int((high * ratio + 1e-6).rounded(.down))
   guard width >= 1, height >= 1 else { return nil }
   return OutputSize(width: width, height: height, scale: Double(width) / pointsWide)
+}
+
+// MARK: - The sign, before the clip
+
+/// Whether the clip may begin. Until it may, nothing is asked of ScreenCaptureKit; after that the sign has no second chance.
+struct SignWait {
+  enum Step { case wait, up, late }
+  private var began: Double?
+  private var upSince: Double?
+  private(set) var over = false
+
+  /// Up at the first read, it has been up for the broker's lead already. Late, it has to stay up for as long here.
+  mutating func step(at: Double, up: Bool) -> Step {
+    if over { return .up }
+    if began == nil, up {
+      over = true
+      return .up
+    }
+    let began = self.began ?? at
+    self.began = began
+    upSince = up ? (upSince ?? at) : nil
+    if let upSince, at - upSince >= Limit.signUpSeconds {
+      over = true
+      return .up
+    }
+    return at - began >= Limit.signWaitSeconds ? .late : .wait
+  }
 }
 
 // MARK: - The pace

@@ -122,6 +122,7 @@ final class Clip: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendabl
 
   private var display: DisplaySeen?
   private var before: Reading?
+  private var sign = SignWait()
   /// The windows the filter holds: the listed ones the system knew.
   private var captured: Set<WindowRef> = []
   private var size: OutputSize?
@@ -146,10 +147,12 @@ final class Clip: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendabl
       display: display, markUp: markUp(request.mark, above: markSeen(request.mark), over: display))
   }
 
-  /// Reads once and ends the clip if the read says so.
+  /// Reads once and ends the clip if the read says so. Before the clip begins, a sign that is not up yet is waited for.
   private func check() -> Reading? {
     let reading = read()
-    if let display, let reason = endReason(reading, before: before, display: display, listed: request.windows) {
+    if let display, let reason = endReason(reading, before: before, display: display, listed: request.windows),
+      reason != .mark || sign.over
+    {
       voice.close(.ended(reason))
       return nil
     }
@@ -175,7 +178,6 @@ final class Clip: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendabl
     timer.setEventHandler { [self] in tick() }
     self.timer = timer
     timer.resume()
-    Task { await self.open() }
   }
 
   private func fail(_ step: String, _ error: Error) {
@@ -265,6 +267,14 @@ final class Clip: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendabl
   /// Thirty times a second: read, end the clip if need be, and only then look at the picture.
   private func tick() {
     guard let reading = check() else { return }
+    if !sign.over {
+      switch sign.step(at: reading.at, up: reading.markUp) {
+      case .wait: break
+      case .late: voice.close(.ended(.mark))
+      case .up: Task { await self.open() }
+      }
+      return
+    }
     switch pace.step(at: reading.at) {
     case .wait: return
     case .look, .last: look(reading)
