@@ -58,7 +58,7 @@ import {
 } from "@svatah/yam-bindings-cli";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
 import type { LaunchPolicy } from "@svatah/yam-surface-control";
-import { HANDOVER_KEEPS, HANDOVER_WORDS, PERMISSION_NAMES, TERMINAL_NOTE, permissionByName, yourTerminal, type Permission } from "@svatah/yam-contract";
+import { LIVE_CLIP_LIMITS, LIVE_CLIP_OPERATION, liveClipResultSchema, type LiveClip, HANDOVER_KEEPS, HANDOVER_WORDS, PERMISSION_NAMES, TERMINAL_NOTE, permissionByName, yourTerminal, type Permission } from "@svatah/yam-contract";
 import {
   DECIDED_ELSEWHERE,
   accessBroker,
@@ -363,6 +363,7 @@ const RISK_BECAUSE: Readonly<Record<Permission, string>> = {
   "project.run": "running a project starts its programs, which can do anything your account can",
   "project.edit": "it can change a project's files",
   "screen.view": "it can see everything shown there, private things included",
+  "screen.live": "it can see what happens there as it happens, private things included",
   "input.pointer": "it can click anything there as if it were you",
   "input.keyboard": "it can type anything there as if it were you",
   "input.system": "system keys can reach any application, not only the one asked for",
@@ -370,6 +371,34 @@ const RISK_BECAUSE: Readonly<Record<Permission, string>> = {
   "clipboard.write": "what you paste next would be its text, not yours",
   "window.manage": "it can move, resize or close your windows",
 };
+
+const plural = (count: number, one: string): string => `${String(count)} ${one}${count === 1 ? "" : "s"}`;
+const LOWERED_WORDS = { seconds: "seconds", fps: "pictures a second", maxLongEdge: "pixels on the longest edge" } as const;
+
+/**
+ * A live clip as an agent reads it: one line on the whole clip, then each
+ * picture after a line that says which it is and when, and nothing after the
+ * last. In the answer alone, and in no file.
+ */
+export function clipContent(clip: LiveClip): Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> {
+  const count = clip.frames.length;
+  const first = [
+    `${plural(count, "picture")} of ${clip.applications.join(", ")} over ${(clip.ranMs / 1_000).toFixed(1)} seconds.`,
+    clip.reason === "full" ? "The clip ended because it was full." : "The clip ended because its time was up.",
+    ...(clip.changed ? [] : ["Nothing in it changed."]),
+    ...(clip.lowered.length === 0 ? [] : [`You asked for more than Yam gives, so it gave ${clip.lowered.map((one) => `${String(clip.given[one])} ${LOWERED_WORDS[one]}`).join(", ")}.`]),
+    ...(clip.notShown.length === 0 ? [] : [`Not shown, with no window you may see: ${clip.notShown.join(", ")}.`]),
+    "A window that opened during the clip is not in it.",
+    "Take a new screenshot before you click: these pictures are not for choosing a point.",
+  ].join(" ");
+  return [
+    { type: "text", text: first },
+    ...clip.frames.flatMap((frame, index) => [
+      { type: "text" as const, text: `Picture ${String(index + 1)} of ${String(count)}, at ${(frame.t / 1_000).toFixed(2)} seconds.` },
+      { type: "image" as const, data: frame.jpeg, mimeType: "image/jpeg" },
+    ]),
+  ];
+}
 
 /** The risk line (HX-04): the level, and why, from the ask that carries it. */
 function riskLine(ask: AskerView): string {
@@ -2559,6 +2588,45 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           }),
         ),
     );
+    /*
+     * Live view (the first clip), over this server's own standard input and
+     * output alone: an HTTP server keeps its answers to send them again, and
+     * a clip is kept nowhere. The broker refuses one asked for over HTTP too.
+     */
+    if ((options.transport ?? "stdio") === "stdio") {
+      const live = LIVE_CLIP_OPERATION;
+      const shape = live.inputSchema.shape;
+      server.registerTool(
+        live.mcp.toolName,
+        {
+          title: live.mcp.annotations.title,
+          description: live.description,
+          annotations: live.mcp.annotations,
+          inputSchema: {
+            session: shape.session.describe("A display session from surface_connect"),
+            applications: shape.applications.describe('The applications to see, by name, such as "TextEdit": one to five'),
+            seconds: shape.seconds.describe(`How long: ${String(LIVE_CLIP_LIMITS.defaultSeconds)} seconds by default, ${String(LIVE_CLIP_LIMITS.seconds)} at most`),
+            fps: shape.fps.describe(`Pictures a second, ${String(LIVE_CLIP_LIMITS.fps)} at most; a clip holds ${String(LIVE_CLIP_LIMITS.frames)} pictures at most`),
+            maxLongEdge: shape.maxLongEdge.describe(`The longest edge of each picture in pixels: ${String(LIVE_CLIP_LIMITS.maxLongEdge)} by default, which is also the most`),
+            intent: OPTIONAL_INTENT,
+          },
+        },
+        async ({ session, applications, seconds, fps, maxLongEdge, intent }) => {
+          const answer = await call("live_clip", {
+            session,
+            applications,
+            ...(seconds === undefined ? {} : { seconds }),
+            ...(fps === undefined ? {} : { fps }),
+            ...(maxLongEdge === undefined ? {} : { maxLongEdge }),
+            ...(intent === undefined ? {} : { intent }),
+          });
+          const given = liveClipResultSchema.safeParse(answer["result"]);
+          // Anything but a whole clip is said in words, and never with a picture's bytes in them.
+          if (answer["status"] === "succeeded" && !given.success) throw new Error("Yam's broker sent a clip this server cannot read, so there are no pictures.");
+          return given.success && answer["status"] === "succeeded" ? { content: clipContent(given.data.clip) } : text(answer);
+        },
+      );
+    }
     server.registerTool(
       "surface_window",
       {

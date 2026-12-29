@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Linked into yam-capture as its __TEXT,__info_plist section (scripts/build-capture-helper.mjs).
+
+  A bare program has no bundle to read an identifier from, and codesign would name it after its file
+  ("yam-capture"). With this section every signer, Forge's and scripts/install-yam-macos.sh's, gives it the
+  identifier below without being told to. It is deliberately not the app's identifier: the app's Screen
+  Recording grant is recorded against "com.svatah.yam" and the certificate, and a second program that met
+  that requirement by itself would be the capture service LV-16 rules out.
+-->
+<plist version="1.0">
+  <dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.svatah.yam.capture</string>
+    <key>CFBundleName</key>
+    <string>yam-capture</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.2</string>
+  </dict>
+</plist>

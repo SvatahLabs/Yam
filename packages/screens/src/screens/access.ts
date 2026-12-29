@@ -680,7 +680,7 @@ function stoppedIn(stop: AccessState["stop"], agents: AccessState["agents"]): St
 }
 
 /** The permissions whose why a request says, the riskiest first. */
-const RISKIEST_FIRST = ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "input.keyboard", "input.pointer", "screen.view"] as const;
+const RISKIEST_FIRST = ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "input.keyboard", "input.pointer", "screen.live", "screen.view"] as const;
 
 /**
  * What a take-back took, in the fewest words (W5-1002): an app's seeing,

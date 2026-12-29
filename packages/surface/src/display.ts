@@ -77,6 +77,18 @@ export interface DisplayGuardSet {
   readonly windows?: AppMatcher;
 }
 
+/**
+ * The windows a live clip may show on a display session (macOS): the display
+ * by the number the window system gives it, and each window the guard set's
+ * `view` shows on it, the front-most first, with the process that owns it. The
+ * broker decides which of them `screen.live` allows; none of this is an answer
+ * to an agent.
+ */
+export interface LiveWindows {
+  readonly display: number;
+  readonly windows: ReadonlyArray<{ readonly id: number; readonly owner: PlannedApplication }>;
+}
+
 /** A process that owns something a batch would touch, as the window system and the OS say who it is. */
 export interface PlannedApplication {
   readonly pid: number;

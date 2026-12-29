@@ -31,7 +31,8 @@ const args = process.argv.slice(2);
 const test = args.includes("--test");
 const command = args.includes("--make") ? "make" : "package";
 
-for (const step of [["ensure-electron"], ["stage-cli"]]) {
+// `stage-capture-helper` builds the macOS capture helper Forge puts in Contents/Helpers; off macOS it does nothing.
+for (const step of [["ensure-electron"], ["stage-cli"], ["stage-capture-helper"]]) {
   const ran = spawnPnpmSync(["run", ...step], { cwd: APP_DIR, stdio: "inherit" });
   if (ran.status !== 0) process.exit(ran.status ?? 1);
 }

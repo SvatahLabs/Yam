@@ -536,6 +536,11 @@ export class Principals {
     void job.finally(() => this.pending.delete(job));
   }
 
+  /** The program each connected agent runs in, and its MCP server, by pid: what live view never shows (nor what they run under). */
+  liveHosts(): number[] {
+    return [...new Set([...this.agents.values()].filter((one) => one.live).flatMap((one) => [one.host?.pid, one.server?.pid]))].filter((pid): pid is number => pid !== undefined && pid > 1);
+  }
+
   /** Every program the broker launched for any agent, by pid and start: what a session started is not Yam's (CA-K05). */
   launchedAll(): Array<{ pid: number; start: string }> {
     return [...this.agents.values()].flatMap((one) =>

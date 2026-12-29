@@ -45,6 +45,7 @@ import {
   type AgentSurface,
   type ClipboardAnswer,
   type DisplayGuardSet,
+  type LiveWindows,
   type DisplayNamed,
   type DisplayRefusal,
   type DisplayOpen,
@@ -623,6 +624,34 @@ export class DisplaySurface implements AgentSurface {
     }
     const text = lines.join("\n");
     return { ref: "s0", nodes: [], text, tokensEstimate: Math.ceil(text.length / 4), hash: displayConfiguration(monitors) };
+  }
+
+  /**
+   * The windows a live clip may show: on the one display the session holds, or
+   * the primary one, each window the guard set's `view` covers, front-most
+   * first. A window whose owner is known only by its pid is left out, though
+   * `*` covers it for a screenshot: live view shows only what is positively
+   * known to be an allowed application.
+   */
+  async liveWindows(guard: DisplayGuardSet): Promise<LiveWindows | undefined> {
+    const driver = this.ready();
+    if ((this.platform ?? process.platform) !== "darwin") return undefined;
+    const own = this.ownMonitors(await this.monitorsOf(driver));
+    const on = own.find((one) => one.id === "primary") ?? own[0];
+    // macOS's main display is "primary" here, with the window system's number for it as its other name.
+    const display = Number((on?.id === "primary" ? on.alias : on?.id) ?? Number.NaN);
+    if (on === undefined || !Number.isSafeInteger(display) || display < 0) return undefined;
+    const held = on.bounds;
+    const shows = (b: WindowInfo["bounds"]): boolean => b.x < held.x + held.width && b.x + b.width > held.x && b.y < held.y + held.height && b.y + b.height > held.y;
+    const windows: Array<LiveWindows["windows"][number]> = [];
+    for (const window of [...(await driver.windows())].reverse()) {
+      const id = Number(window.id);
+      const owner = window.owner;
+      if (!window.visible || !shows(window.bounds) || !Number.isSafeInteger(id) || id <= 0) continue;
+      if (owner?.executable === undefined || owner.executable === "" || revealable(window, guard) !== undefined) continue;
+      windows.push({ id, owner });
+    }
+    return { display, windows };
   }
 
   /** Without a guard set, nothing is shared: the broker hands one to `displaySnapshot`. */

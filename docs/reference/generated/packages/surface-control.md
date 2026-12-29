@@ -82,9 +82,17 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `capabilitiesInputSchema` | variable | `capabilitiesInputSchema: z.ZodObject<` |  |
 | `capabilitiesOutputSchema` | variable | `capabilitiesOutputSchema: z.ZodObject<` |  |
 | `capPolicy` | function | `export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPolicy` |  |
+| `Capture` | interface | `export interface Capture` | One clip being taken. |
+| `CaptureEnded` | typealias | `export type CaptureEnded = (typeof ENDED_REASONS)[number];` |  |
+| `CaptureFrame` | typealias | `export type CaptureFrame = z.infer<typeof frameSchema>;` |  |
+| `captureHelperPath` | function | `export function captureHelperPath(execPath: string = process.execPath): string \| undefined` | Where the capture helper is for a broker running on `execPath`: in the same application bundle, or nowhere. |
+| `CaptureOutcome` | typealias | `export type CaptureOutcome ` |  |
+| `CaptureRequest` | interface | `export interface CaptureRequest` | The one line the helper is given, less its `format`. |
+| `CaptureSource` | interface | `export interface CaptureSource` |  |
 | `catalogueFingerprint` | function | `declare function catalogueFingerprint(): string;` | A fingerprint of the contract this build serves (T18). |
 | `Check` | interface | `export interface Check` | What one operation needs, against what. |
 | `checkAdapterReadiness` | function | `export function checkAdapterReadiness(` |  |
+| `checkedClip` | function | `export function checkedClip(request: CaptureRequest, outcome: CaptureOutcome): CaptureOutcome` | An outcome held to what was asked: a clip that is not what was asked is an error, with none of its frames. |
 | `checkInputSchema` | variable | `checkInputSchema: z.ZodObject<` |  |
 | `checkoutOf` | function | `export function checkoutOf(executable: string): string \| undefined` | Electron run from a checkout of this repository, as the desktop package's own `start` script runs it (`pnpm --filter` with its name). |
 | `checkOutputSchema` | variable | `checkOutputSchema: z.ZodObject<` |  |
@@ -93,6 +101,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `CLI_EXIT_CODES` | variable | `CLI_EXIT_CODES:` |  |
 | `CLIENT_STALE_MS` | variable | `CLIENT_STALE_MS = 30_000` | How long a record may go unrefreshed before a reader stops believing it. |
 | `CliFlag` | interface | `interface CliFlag` |  |
+| `clipShape` | function | `export function clipShape(input: Pick<LiveClipInput, "seconds" \| "fps" \| "maxLongEdge">): ClipShape` | The numbers an agent gave, each lowered to its limit, and which were. |
 | `closeInputSchema` | variable | `closeInputSchema: z.ZodObject<` |  |
 | `closeOutputSchema` | variable | `closeOutputSchema: z.ZodObject<` |  |
 | `codeSigner` | variable | `codeSigner: SignerOf = async (path) =>` | An executable's code signature on macOS: `team:<team>/<identifier>` for a developer's signature, `cdhash:<hash>` for one signed ad hoc — which pins its contents — and nothing for one unsigned or whose signature does not verify. |
@@ -202,6 +211,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `HelloDeclaration` | interface | `export interface HelloDeclaration` | What a client says about itself at `POST /hello`. |
 | `HelperRecord` | interface | `export interface HelperRecord` | A live driver helper, as it registers itself. |
 | `helpersDir` | function | `export function helpersDir(stateDir: string): string` | The helper registry: one file per live driver helper, so a stop can reach it without the broker. |
+| `helperSource` | function | `export function helperSource(options: HelperOptions = {}): CaptureSource` | The app's capture helper as a source: one process for each clip, started with pipes and an empty environment. |
 | `IdempotencyRecord` | interface | `export interface IdempotencyRecord` |  |
 | `inertRefusal` | function | `export function inertRefusal(drivers: readonly string[]): Record<string, unknown>` | The app's raising call, refused while an agent may drive Yam. |
 | `INSTALLED_YAM_APP` | variable | `INSTALLED_YAM_APP = "/Applications/Yam.app"` | Where macOS installs an app a person dragged in from the disk image. |
@@ -231,6 +241,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `launchRefusal` | function | `export function launchRefusal(` | Why an agent may not open this session, or `undefined` when it may. |
 | `Lease` | interface | `export interface Lease` |  |
 | `linuxProcessTable` | variable | `linuxProcessTable: ProcessTable ` |  |
+| `LiveClips` | class | `export class LiveClips` | How many clips an agent may ask for: one at a time, and six in any minute. |
 | `looksLikeYamApp` | function | `export function looksLikeYamApp(executable: string): boolean` | Whether a real executable path names Yam's app by its shape alone — the executable, or anything inside its bundle, its renderer helpers included. |
 | `makeRequestId` | function | `export function makeRequestId(): string` |  |
 | `NetstatRow` | interface | `export interface NetstatRow` | One row of `netstat -ano -p TCP`. |

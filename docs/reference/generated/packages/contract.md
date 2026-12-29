@@ -95,6 +95,16 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `linuxNamesFor` | function | `export function linuxNamesFor(entry: string): string[]` | Every executable name a person's name for an application stands for on Linux, lower case: what a scope entry matches. |
 | `linuxScriptName` | function | `export function linuxScriptName(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): string \| undefined` | The name a process is known by beside its executable's and its process's, lower case, by the script it runs: `desktop icons` for GNOME's desktop. |
 | `linuxScriptRow` | function | `export function linuxScriptRow(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): LinuxApplication \| undefined` | The row a process is by the script it runs: its interpreter, by executable file name or process name, is one the row names, and its script is an absolute path that ends as the row says. |
+| `LIVE_CLIP_LIMITS` | variable | `LIVE_CLIP_LIMITS ` | What one clip may be, at most, and what it is when the agent names nothing. |
+| `LIVE_CLIP_OPERATION` | variable | `LIVE_CLIP_OPERATION ` | The operation, as the broker, the MCP server and the fingerprint read it. |
+| `LIVE_VIEW_APPLICATIONS` | variable | `LIVE_VIEW_APPLICATIONS = 5` | The most applications one request, or one clip, may name. |
+| `LIVE_VIEW_SWITCH` | variable | `LIVE_VIEW_SWITCH = "ask" as const` | Live view's own switch, and the one value that turns it on: `"liveView": "ask"` in the person's policy. |
+| `LiveClip` | typealias | `export type LiveClip = z.infer<typeof liveClipSchema>;` |  |
+| `LiveClipInput` | typealias | `export type LiveClipInput = z.infer<typeof liveClipInputSchema>;` |  |
+| `liveClipInputSchema` | variable | `liveClipInputSchema = z.object(` |  |
+| `liveClipResultSchema` | variable | `liveClipResultSchema = z.object({ clip: liveClipSchema })` | The `result` of the broker's envelope, when a clip is given. |
+| `liveClipSchema` | variable | `liveClipSchema = z.object(` | A clip as the broker answers it: the frames are in the answer, and in no file. |
+| `LiveViewSwitch` | typealias | `export type LiveViewSwitch = typeof LIVE_VIEW_SWITCH;` |  |
 | `LOADER_EXECUTABLE` | variable | `LOADER_EXECUTABLE = /^ld(64\|-[\w.-]+)?\.so(\.\d+)*$/i` | The dynamic loader run as a program (`ld-linux-x86-64.so.2 /usr/bin/node …`): it runs whatever program it is handed, so it is never *Allow* either (the wave 4 verification's re-check of; an application was judged so already). |
 | `macApplication` | function | `export function macApplication(owner: { readonly executable?: string; readonly name?: string; readonly bundle?: string }):` | What a process is as an application on macOS: the names a scope may name it by (its executable's file name, the system's name for the process, its bundle identifier, and a person's name for it), the name a person reads, and whether it is in the sensitive set or never driven. |
 | `MacApplication` | interface | `export interface MacApplication` | How an application is known on macOS. |

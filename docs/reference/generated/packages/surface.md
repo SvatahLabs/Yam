@@ -81,6 +81,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `LifecycleStep` | interface | `export interface LifecycleStep` | What ran, so a caller can say what it did and a test can see it. |
 | `linkLocalAllowedByPerson` | function | `export function linkLocalAllowedByPerson(): boolean` | What the person's switch says now. |
 | `listAdapters` | function | `export function listAdapters(): string[]` | Every registered adapter name, sorted. |
+| `LiveWindows` | interface | `export interface LiveWindows` | The windows a live clip may show on a display session (macOS): the display by the number the window system gives it, and each window the guard set's `view` shows on it, the front-most first, with the process that owns it. |
 | `LOCATE_RETURN_MARGIN_MS` | variable | `LOCATE_RETURN_MARGIN_MS = 250` | How long an adapter's `locate` may keep asking. |
 | `locateDeadline` | function | `export function locateDeadline(candidateTimeoutMs: number \| undefined, now = Date.now()): number` | The instant an adapter's retrying `locate` must answer by, given the resolver's per-candidate budget. |
 | `LocateError` | class | `export class LocateError extends SurfaceError` | A candidate matched no element, or matched more than one where exactly one was required. |

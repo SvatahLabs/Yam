@@ -23,7 +23,7 @@
  * loads this file under each environment and holds it to that.
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MakerDeb } from "@electron-forge/maker-deb";
@@ -180,6 +180,17 @@ const macEntitlementsLocalHelper = resolve(here, "build", "entitlements.mac.loca
 const macNodeLaunchConstraint = resolve(here, "build", "launch-constraint.node.plist");
 const APPS_OWN_NODE = /\/Contents\/Resources\/yam\/node$/;
 
+/*
+ * The capture helper, `Contents/Helpers/yam-capture` (live view; built by
+ * `scripts/build-capture-helper.mjs` from `native/yam-capture`). It is signed
+ * with a set of its own, under every identity, and that set is empty: the file
+ * says why each of the app's exceptions is left out.
+ */
+const macEntitlementsCapture = resolve(here, "build", "entitlements.mac.capture.plist");
+const CAPTURE_HELPER = "yam-capture";
+const CAPTURE_HELPER_IN_APP = /\/Contents\/Helpers\/yam-capture$/;
+const stagedCaptureHelper = resolve(here, ".stage", "helpers", CAPTURE_HELPER);
+
 /** The codesign arguments that constrain `filePath`, when it is the app's own Node beside a second one. */
 function nodeConstraint(filePath: string): { additionalArguments: string[] } | Record<string, never> {
   if (!APPS_OWN_NODE.test(filePath)) return {};
@@ -224,7 +235,7 @@ function macSigning(identity: string): MacSignOptions {
     return listed.stdout ?? "";
   });
   const app = strict ? macEntitlements : macEntitlementsLocal;
-  for (const file of strict ? [macEntitlements] : [macEntitlementsLocal, macEntitlementsLocalHelper]) {
+  for (const file of strict ? [macEntitlements, macEntitlementsCapture] : [macEntitlementsLocal, macEntitlementsLocalHelper, macEntitlementsCapture]) {
     if (!existsSync(file)) {
       throw new Error(
         `APPLE_SIGNING_IDENTITY is set, but ${file} does not exist. ` +
@@ -249,11 +260,13 @@ function macSigning(identity: string): MacSignOptions {
      */
     ...(strict ? {} : { identityValidation: false }),
     optionsForFile: (filePath: string) =>
-      /\(Plugin\)\.app/.test(filePath) || (strict && /\((GPU|Renderer)\)\.app/.test(filePath))
-        ? { hardenedRuntime: true }
-        : /\((GPU|Renderer)\)\.app/.test(filePath)
-          ? { hardenedRuntime: true, entitlements: macEntitlementsLocalHelper }
-          : { hardenedRuntime: true, entitlements: app, ...nodeConstraint(filePath) },
+      CAPTURE_HELPER_IN_APP.test(filePath)
+        ? { hardenedRuntime: true, entitlements: macEntitlementsCapture }
+        : /\(Plugin\)\.app/.test(filePath) || (strict && /\((GPU|Renderer)\)\.app/.test(filePath))
+          ? { hardenedRuntime: true }
+          : /\((GPU|Renderer)\)\.app/.test(filePath)
+            ? { hardenedRuntime: true, entitlements: macEntitlementsLocalHelper }
+            : { hardenedRuntime: true, entitlements: app, ...nodeConstraint(filePath) },
     continueOnError: false,
   };
   return options;
@@ -495,6 +508,31 @@ const config: ForgeConfig = {
      * for Yam in its dock. macOS and Windows take theirs from the bundle.
      */
     extraResource: [".stage/yam", ".stage/yam-mcp", ...(process.platform === "linux" ? [`${appIcon}.png`] : [])],
+    /*
+     * The capture helper, into `Contents/Helpers` (see `macEntitlementsCapture`
+     * above). After the packager has renamed the app and copied the resources,
+     * and before it signs, so the helper is signed with the bundle and sealed
+     * in it as nested code. Not an `extraResource`: those go to `Resources`,
+     * and a helper program's place in a bundle is `Helpers`. A macOS build
+     * without the staged file stops here; `scripts/package-app.mjs` stages it.
+     */
+    afterCopyExtraResources: [
+      (buildPath, _electronVersion, platform, _arch, done) => {
+        if (platform !== "darwin" && platform !== "mas") return done();
+        try {
+          if (!existsSync(stagedCaptureHelper)) {
+            throw new Error(`${stagedCaptureHelper} does not exist. Run \`pnpm --filter @svatah/yam-desktop run stage-capture-helper\` first.`);
+          }
+          const helpers = join(buildPath, `${packaged}.app`, "Contents", "Helpers");
+          mkdirSync(helpers, { recursive: true });
+          copyFileSync(stagedCaptureHelper, join(helpers, CAPTURE_HELPER));
+          chmodSync(join(helpers, CAPTURE_HELPER), 0o755);
+          done();
+        } catch (error) {
+          done(error as Error);
+        }
+      },
+    ],
     /*
      * Present only when the environment asked for them (see "Signing" above).
      * Spread rather than set to `undefined`, so an unsigned configuration has no

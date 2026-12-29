@@ -26,7 +26,7 @@ import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
 import { DISPLAY_ADAPTER, type DecidedAgain } from "./dispatcher.js";
 import { inputRequestSchema, windowRequestSchema } from "@svatah/yam-schema";
-import type { DisplayGuardSet, DisplayNamed, InputPlan } from "@svatah/yam-surface";
+import type { DisplayGuardSet, DisplayNamed, InputPlan, LiveWindows } from "@svatah/yam-surface";
 import {
   NOT_SHARED_WINDOW,
   USE_APPLICATION,
@@ -61,8 +61,8 @@ import {
   type JudgedApplication,
   type NotificationInTheWay,
 } from "./display-access.js";
-import { CONFIRMED_ONLY, UNCONFIRMED, decide, displayWords, heldUntilConfirmed, keptOnce, knownGrants, normalizeScope, primaryDisplay, YAM_NAMES, type Check, type Decision } from "./decide.js";
-import { CAPABILITY_PERMISSIONS, linuxApplication, macApplication, windowsApplication, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
+import { askedName, CONFIRMED_ONLY, LIVE_VIEW_CLOSED, LIVE_VIEW_OFF, UNCONFIRMED, decide, displayWords, heldUntilConfirmed, keptOnce, knownGrants, normalizeScope, primaryDisplay, scopeCovers, scopeNeverHolds, YAM_NAMES, type Check, type Decision } from "./decide.js";
+import { CAPABILITY_PERMISSIONS, LIVE_CLIP_LIMITS, LIVE_VIEW_SWITCH, liveClipInputSchema, type LiveViewSwitch, linuxApplication, macApplication, windowsApplication, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
 import { codeSigner, knownFor, type SignerOf } from "./known-programs.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
 import type { Connection, Principals } from "./principals.js";
@@ -73,6 +73,8 @@ import { withheldAt, withoutSecrets } from "./redaction.js";
 import { ASK_WAIT_MS, askingHarness, batchOf, grantAsMade, HARNESS_WAIT_MS, PREVIEW_CAP, withHandedShell, type AccessRequests, type AskerSees } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
 import type { AuditLog } from "./audit.js";
+import type { CaptureSource } from "./capture-source.js";
+import { CLIP_BUSY, clipEnded, clipShape, tooManyClips, type ClipLoss, type LiveAccess, type LiveClips } from "./live-view.js";
 import { targetIdFor, type SessionEntry, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { CoordinationStore } from "./coordination.js";
 
@@ -131,6 +133,12 @@ export interface AccessPointContext {
   /** The processes no agent may reach as hosts of a person's view: the terminals a live cockpit or `yam access watch` runs in (§10.2). */
   readonly viewHosts?: () => Promise<number[]>;
   /**
+   * Live view: where a clip's frames come from, how many clips each agent has
+   * asked for, and the processes connected agents run in, up to their
+   * terminals, which no clip shows. Absent, no clip is taken.
+   */
+  readonly liveView?: { readonly source: CaptureSource; readonly clips: LiveClips; readonly agentHosts: () => Promise<number[]> };
+  /**
    * Where a request was answered in a live person view in a terminal: `yam
    * access watch` (W5-1126; the owner, 2026-11-04: "Cover the watch too") or
    * the cockpit (W5-1171; the coordinator's call that day). Which view, and
@@ -163,6 +171,8 @@ export interface AccessPointContext {
 export interface Controls {
   readonly switches: Partial<Record<Capability, SwitchState>>;
   readonly known?: KnownProgram;
+  /** Live view's switch, when the policy turns it on; absent, it is off. */
+  readonly liveView?: LiveViewSwitch;
 }
 
 /**
@@ -173,12 +183,13 @@ export interface Controls {
  */
 export async function controlsFor(ctx: AccessPointContext, connection: Connection): Promise<Controls> {
   const policy = readPolicy(ctx.stateDir);
-  if (connection.principal.kind === "person" || policy.known.length === 0) return { switches: policy.switches };
+  const live = policy.liveView === undefined ? {} : { liveView: policy.liveView };
+  if (connection.principal.kind === "person" || policy.known.length === 0) return { switches: policy.switches, ...live };
   // A command-line program is a known program by the program it runs under (0.2.13), by that program's executable.
   if (connection.principal.kind === "unattributed") {
     const host = connection.principal.program === undefined ? undefined : connection.principal.host?.executable;
     const known = host === undefined ? undefined : await knownFor(policy.known, { host }, ctx.signerOf ?? codeSigner);
-    return { switches: policy.switches, ...(known === undefined ? {} : { known }) };
+    return { switches: policy.switches, ...live, ...(known === undefined ? {} : { known }) };
   }
   const agent = ctx.principals.agentOf(connection);
   const known = await knownFor(
@@ -190,7 +201,7 @@ export async function controlsFor(ctx: AccessPointContext, connection: Connectio
     },
     ctx.signerOf ?? codeSigner,
   );
-  return { switches: policy.switches, ...(known === undefined ? {} : { known }) };
+  return { switches: policy.switches, ...live, ...(known === undefined ? {} : { known }) };
 }
 
 /** Who a connection is, as the audit records it (design §9). */
@@ -1060,6 +1071,7 @@ async function judge(ctx: AccessPointContext, connection: Connection, check: Che
     harnessAsks: harnessAsks(connection),
     now: (ctx.now ?? Date.now)(),
     switches: controls.switches,
+    ...(controls.liveView === undefined ? {} : { liveView: controls.liveView }),
     ...(off.length === 0 ? {} : { denyDefaultsOff: off }),
     ...(controls.known === undefined ? {} : { known: { id: controls.known.id, effect: controls.known.effect, label: controls.known.label } }),
     ...(stop === undefined ? {} : { stopped: { global: stop.global, agents: stop.agents } }),
@@ -1212,6 +1224,7 @@ const EVERY_ONE: Partial<Record<Permission, string>> = {
   "web.script": "page",
   "app.drive": "app",
   "screen.view": "app",
+  "screen.live": "app",
   "input.pointer": "app",
   "input.keyboard": "app",
   "window.manage": "app",
@@ -1259,6 +1272,8 @@ export function previewOf(check: Check): string {
       // Each permission in its own verb, as screens' access-words says it (W5-1222): a request
       // for screen.view and input.pointer read "use TextEdit; use TextEdit".
       return `see the windows of ${check.target}`;
+    case "screen.live":
+      return `see ${check.target} live for a few seconds at a time`;
     case "app.drive":
     case "input.pointer":
     case "input.keyboard":
@@ -2753,6 +2768,284 @@ function displayCallAgain(ctx: AccessPointContext, connection: Connection, opera
   return async () => await decideCallAgain(ctx, connection, args, [again], spent === undefined ? [] : [spent], async () => ({ guard: await guarded() }));
 }
 
+/** An application a clip was asked for: by the name the agent gave, and as a grant would name it. */
+interface LiveApplication {
+  readonly asked: string;
+  readonly check: Check;
+}
+
+/** The application a live view entry names: by its name, or for `exe:` by the program at that path. */
+function liveApplication(ctx: AccessPointContext, entry: string, display: string, names: readonly string[]): LiveApplication {
+  const platform = ctx.platform ?? process.platform;
+  if (!entry.startsWith("exe:")) return { asked: entry, check: applicationCheck("screen.live", judgeNamedApplication(entry, platform), display, names) };
+  const [app] = judgeApplications({ applications: [{ pid: 0, executable: entry.slice(4).trim() }] } as unknown as InputPlan, ctx.yam ?? new YamIdentity(ctx.stateDir), [], platform);
+  // Asked, and granted, by its path: never by the name of whatever lies there.
+  return { asked: entry, check: { ...applicationCheck("screen.live", app!, display, names), target: entry } };
+}
+
+const NO_CLIP = "Nothing was done.";
+
+/**
+ * A live clip, decided (live view, the first clip). In this order, and nothing
+ * is asked of the person before the last step:
+ *
+ * 1. only a connected agent, over its own standard input and output, and not
+ *    during a stop;
+ * 2. live view's switch, which is off unless the policy says `ask`;
+ * 3. a session on this Mac's display, one to five applications by name, one
+ *    clip at a time and six a minute;
+ * 4. `screen.live` for each application: a denial, or a closed application,
+ *    refuses the clip;
+ * 5. the windows: those of the applications asked for that `screen.view` shows
+ *    this agent too, and whose owner is positively known and not closed — with
+ *    none, there is nothing to ask about;
+ * 6. what is left to ask is asked, once, for all of them together.
+ *
+ * Every window's owner is then judged itself, by its executable and its names,
+ * as `screen.live` and as `screen.view`: a person's denial by either holds.
+ */
+async function admitLiveClip(ctx: AccessPointContext, connection: Connection, args: Record<string, unknown>): Promise<Admission> {
+  const session = sessionOf(args);
+  const refuse = (code: Parameters<typeof refusedEnvelope>[2], message: string, next?: ErrorNext, details?: Record<string, unknown>): Admission => {
+    const envelope = refusedEnvelope(makeRequestId(), session, code, message, details) as { error: Record<string, unknown> } & Record<string, unknown>;
+    return { refused: { ...envelope, error: { ...envelope.error, ...(next === undefined ? {} : { next }) } } };
+  };
+  const never: ErrorNext = { kind: "do-not-retry" };
+  const agent = ctx.principals.agentOf(connection);
+  if (connection.principal.kind !== "agent" || agent === undefined) {
+    return refuse("PERMISSION_REQUIRED", `Only a connected agent may use live view. ${NO_CLIP}`, never, { kind: "grant", permissions: ["screen.live"] });
+  }
+  const stop = ctx.stop?.();
+  if (stop !== undefined && (isStopped(stop, agent.id, agent.configuration) || (agent.paired !== undefined && stop.agents.includes(agent.paired)))) return { refused: stoppedRefusal(session) };
+  if (readPolicy(ctx.stateDir).liveView !== LIVE_VIEW_SWITCH) {
+    return refuse("PERMISSION_REQUIRED", LIVE_VIEW_OFF, never, { kind: "off", permissions: ["screen.live"] });
+  }
+  // An HTTP server keeps its answers to send them again; a clip is never kept.
+  if (connection.principal.transport === "http") return refuse("UNSUPPORTED_OPERATION", `Live view works only for an agent that runs Yam's MCP server itself, not over HTTP. ${NO_CLIP}`, never);
+
+  const parsed = liveClipInputSchema.safeParse(args);
+  if (!parsed.success) {
+    return refuse("INVALID_ARGUMENT", `A live clip needs a session and one to five applications by name; seconds, fps and maxLongEdge (64 or more) are numbers above zero. ${NO_CLIP}`);
+  }
+  const input = parsed.data;
+  const entries = [...new Map(input.applications.map((one) => [(normalizeScope("screen.live", one) ?? "").toLowerCase(), normalizeScope("screen.live", one)] as const)).values()];
+  if (entries.some((one) => one === undefined || one === "")) return refuse("INVALID_ARGUMENT", `Name each application a live clip is for. ${NO_CLIP}`);
+  const wrong = (entries as string[]).map((one) => scopeNeverHolds("screen.live", one)).find((why) => why !== undefined);
+  if (wrong !== undefined) return refuse("INVALID_ARGUMENT", `${wrong} ${NO_CLIP}`, never);
+
+  const entry = ctx.sessions.get(input.session);
+  if (entry === undefined) return refuse("SESSION_NOT_FOUND", `There is no session ${input.session}. ${NO_CLIP}`);
+  if (!isDisplaySession(entry)) return refuse("UNSUPPORTED_OPERATION", `Live view works on a display session: connect with display "primary" first. ${NO_CLIP}`, never);
+  const mac = (ctx.platform ?? process.platform) === "darwin";
+  if (!mac || typeof entry.surface.liveWindows !== "function") return refuse("UNSUPPORTED_OPERATION", `Live view works only on macOS for now. Take screenshots instead. ${NO_CLIP}`, never);
+  // Whose session it is, before anything is asked about it.
+  const notYours = await sessionUse(ctx, connection, "live_clip", args);
+  if (notYours !== undefined) return { refused: notYours };
+  const live = ctx.liveView;
+  const missing = live === undefined ? "Live view is not part of this Yam." : live.source.unavailable();
+  if (live === undefined || missing !== undefined) return refuse("ADAPTER_UNAVAILABLE", `${missing!} ${NO_CLIP}`, never);
+  if (live.clips.busy(agent.configuration)) return refuse("CONTROL_BUSY", CLIP_BUSY);
+  const limited = live.clips.count(agent.configuration, (ctx.now ?? Date.now)());
+  if (limited !== undefined) return refuse("CONTROL_BUSY", tooManyClips(limited.wait), undefined, { kind: "live-view-limit", waitSeconds: limited.wait });
+
+  const display = entry.surface.displayName?.() ?? "primary";
+  const names = entry.surface.displayNames?.() ?? [display];
+  const batch = batchOf(agent.id, "live_clip", args);
+  const applications = (entries as string[]).map((one) => liveApplication(ctx, one, display, names)).map((one) => ({ ...one, check: { ...one.check, batch } }));
+
+  /** Every process no clip shows, whoever may see it: those connected agents run in, and what Yam started for them. */
+  const closedNow = async (): Promise<(owner: LiveOwner) => boolean> => {
+    const hosts = new Set(await live.agentHosts());
+    const started = (await ctx.launchedForSessions?.()) ?? [];
+    return (owner) =>
+      hosts.has(owner.pid) ||
+      started.some((one) => one.pid === owner.pid || (owner.ancestors ?? []).some((up) => (one.start === undefined ? up.startsWith(`${String(one.pid)}@`) : up === `${String(one.pid)}@${one.start}`)));
+  };
+  const allowedNow = async (check: Check, spent: readonly Grant[]): Promise<boolean> => (await judge(ctx, connection, check, spent)).decision.effect === "allow";
+  type LiveOwner = LiveWindows["windows"][number]["owner"];
+  interface Shown { readonly id: number; readonly owner: LiveOwner; readonly application: LiveApplication; readonly live: Check; readonly view: Check }
+
+  /** The windows of the applications asked for that this agent may see, and the applications left out because they are closed. */
+  const listed = async (): Promise<{ display: number; shown: Shown[]; closed: Set<LiveApplication> } | undefined> => {
+    const guard = await guardOf(ctx, connection, display, { names });
+    const now = await entry.surface.liveWindows!(guard);
+    if (now === undefined) return undefined;
+    const isClosed = await closedNow();
+    const closed = new Set<LiveApplication>();
+    const shown: Shown[] = [];
+    const judged = new Map<string, { app: JudgedApplication; view: boolean }>();
+    for (const { id, owner } of now.windows) {
+      // Positively known: its executable, when it started, and what it descends from.
+      if (owner.executable === undefined || owner.start === undefined || (owner.ancestors ?? []).length === 0) continue;
+      const key = `${String(owner.pid)}@${owner.start}`;
+      let known = judged.get(key);
+      if (known === undefined) {
+        const [app] = judgeApplications({ applications: [owner] } as unknown as InputPlan, ctx.yam ?? new YamIdentity(ctx.stateDir), (await ctx.launchedForSessions?.()) ?? [], ctx.platform ?? process.platform);
+        // Never by an Allow once: that was for another call.
+        known = { app: app!, view: await allowedNow(applicationCheck("screen.view", app!, display, names), []) };
+        judged.set(key, known);
+      }
+      const own = { ...applicationCheck("screen.live", known.app, display, names), batch };
+      const application = applications.find((one) => scopeCovers("screen.live", normalizeScope("screen.live", one.check.target) ?? one.check.target, own));
+      if (application === undefined) continue;
+      if (isClosed(owner) || known.app.excluded !== undefined || askedName(known.app.name)) {
+        closed.add(application);
+        continue;
+      }
+      if (!known.view) continue;
+      shown.push({ id, owner, application, live: own, view: applicationCheck("screen.view", known.app, display, names) });
+    }
+    return { display: now.display, shown, closed };
+  };
+
+  const spent: Grant[] = [];
+  let access: { request: AccessRequest; decision: "approved" } | undefined;
+  // Asked at most once, and decided again after the answer; a grant another call spent meanwhile takes one more turn.
+  for (let turn = 0; turn < 4; turn += 1) {
+    const decisions: Array<{ application: LiveApplication; decision: Decision }> = [];
+    for (const application of applications) {
+      const { decision, record } = await judge(ctx, connection, application.check, spent);
+      ctx.audit?.append({ kind: "decision", principal: auditPrincipal(connection), decision: record });
+      // Refused for good, a denial or a closed application: the whole clip is.
+      if (decision.effect === "deny" && decision.asked !== true) return { refused: refusal(decision, application.check, session) };
+      decisions.push({ application, decision });
+    }
+    const windows = await listed();
+    if (windows === undefined) return refuse("UNSUPPORTED_OPERATION", `Live view cannot tell which display this session is on. ${NO_CLIP}`);
+    if (windows.closed.size > 0) return refuse("PERMISSION_REQUIRED", LIVE_VIEW_CLOSED, never, { kind: "excluded", permissions: ["screen.live"] });
+    const having = new Set(windows.shown.map((one) => one.application));
+    if (having.size === 0) {
+      return refuse(
+        "OUT_OF_SCOPE",
+        `None of these applications has a window on this display that you may see. Live view shows only what you may already see with a screenshot (screen.view). ${NO_CLIP}`,
+        undefined,
+        { kind: "nothing-to-show", permissions: ["screen.live", "screen.view"] },
+      );
+    }
+    const waiting = decisions.filter((one) => one.decision.effect !== "allow" && having.has(one.application));
+    if (waiting.length > 0) {
+      const asked = await askForLive(ctx, connection, waiting, args, batch);
+      if ("refused" in asked) return { refused: asked.refused };
+      access = { request: asked.approved, decision: "approved" };
+      continue;
+    }
+    // Everything it needs is allowed: what was allowed once is spent here, with nothing awaited since it was decided but the listing.
+    const once = [...new Map(decisions.filter((one) => having.has(one.application)).flatMap((one) => (one.decision.grant?.lifetime.kind === "once" ? [[one.decision.grant.id, one.decision.grant] as const] : []))).values()].filter(
+      (one) => !spent.some((had) => had.id === one.id),
+    );
+    if (once.some((one) => ctx.requests?.consume(one) === false)) continue;
+    spent.push(...once);
+
+    const shown: Shown[] = [];
+    for (const one of windows.shown) if (await allowedNow(one.live, spent)) shown.push(one);
+    const listedWindows = shown.slice(0, LIVE_CLIP_LIMITS.windows);
+    if (listedWindows.length === 0) return refuse("OUT_OF_SCOPE", `None of these applications has a window you may see live. ${NO_CLIP}`, undefined, { kind: "nothing-to-show", permissions: ["screen.live"] });
+    const seen = new Set(listedWindows.map((one) => one.application));
+    const shape = clipShape(input);
+    const checks = [...new Map(listedWindows.flatMap((one) => [[`live ${String(one.owner.pid)}`, one.live] as const, [`view ${String(one.owner.pid)}`, one.view] as const])).values()];
+    const again = async (whole: boolean): Promise<ClipLoss | undefined> => {
+      if (ctx.sessions.get(input.session) !== entry) return { code: "SESSION_CLOSED", reason: "session-closed", message: clipEnded("the session was closed") };
+      for (const check of [...applications.filter((one) => seen.has(one)).map((one) => one.check), ...checks]) {
+        const changed = await changedSince(ctx, connection, [check], check.permission === "screen.live" ? spent : []);
+        if (changed !== undefined) return lostTo(changed);
+      }
+      if (whole && listedWindows.some(((isClosed) => (one: Shown) => isClosed(one.owner))(await closedNow()))) {
+        return { code: "PERMISSION_REQUIRED", reason: "closed", message: clipEnded("one of its applications may no longer be shown live"), next: never };
+      }
+      return undefined;
+    };
+    const principal = auditPrincipal(connection);
+    const handed: LiveAccess = {
+      shape,
+      request: { display: windows.display, windows: listedWindows.map((one) => ({ id: one.id, pid: one.owner.pid })), seconds: shape.seconds, fps: shape.fps, frames: shape.frames, longEdge: shape.maxLongEdge, maxPixels: LIVE_CLIP_LIMITS.maxPixels },
+      source: live.source,
+      applications: applications.filter((one) => seen.has(one)).map((one) => one.asked),
+      notShown: applications.filter((one) => !seen.has(one)).map((one) => one.asked),
+      again,
+      enter: () => live.clips.enter(agent.configuration),
+      record: (clip, outcome) => {
+        // No record, no clip.
+        if (ctx.audit === undefined) throw new Error("There is no record to write this clip in.");
+        ctx.audit.append({ kind: "operation", principal, operation: { name: "live_clip", session: input.session, ...clip }, outcome });
+      },
+    };
+    const admitted = { session: input.session, live: handed };
+    return access === undefined ? { args: admitted, ...spentOf(spent) } : { args: admitted, access, ...spentOf(spent) };
+  }
+  return refuse("PERMISSION_REQUIRED", `What you were allowed changed while Yam was deciding. ${NO_CLIP}`, undefined, { kind: "grant", permissions: ["screen.live"] });
+}
+
+/** A clip's access gone, from what the decision point now says: a stop, or what the person changed. */
+function lostTo(changed: Extract<DecidedAgain, { refused: unknown }>): ClipLoss {
+  const { code, next, retryable } = changed.refused;
+  if (code === "ACCESS_STOPPED") return { code, reason: "stop", message: clipEnded("agents were stopped by a person"), next: { kind: "do-not-retry" } };
+  return { code: "PERMISSION_REQUIRED", reason: "access-changed", message: clipEnded("what the person allows changed"), next, retryable };
+}
+
+/**
+ * The person asked for live view of every application that still needs it, in
+ * one request (live view). Nothing is asked with nobody to ask, and the answer
+ * is not taken for the decision: the caller decides again.
+ */
+async function askForLive(
+  ctx: AccessPointContext,
+  connection: Connection,
+  waiting: ReadonlyArray<{ readonly application: LiveApplication; readonly decision: Decision }>,
+  args: Record<string, unknown>,
+  batch: string,
+): Promise<{ readonly approved: AccessRequest } | { readonly refused: Record<string, unknown> }> {
+  const session = sessionOf(args);
+  const agent = ctx.principals.agentOf(connection)!;
+  const { check } = waiting[0]!.application;
+  const decision = waiting[0]!.decision;
+  if (ctx.requests === undefined) return { refused: refusal(asDeny(decision), check, session) };
+  const scope = [...new Set(waiting.map((one) => normalizeScope("screen.live", one.application.check.target) ?? one.application.check.target))];
+  const refusedLate = ctx.requests.takeRefusal(agent.id, [{ permission: "screen.live", scope }], batch);
+  if (refusedLate !== undefined) return { refused: askRefusal(session, saidNo(agent.name, refusedLate), check, { kind: "do-not-retry" }, refusedLate, false) };
+  await letGoBeforeAsking(ctx, session);
+  const line = requestPreviewOf("screen.live", scope);
+  const made = ctx.requests.ask(
+    {
+      agent: agent.id,
+      configuration: agent.configuration,
+      label: agent.label,
+      ...(agent.paired === undefined ? {} : { paired: agent.paired }),
+      ...(agent.server === undefined ? {} : { server: agent.server }),
+      ...(agent.process === undefined ? {} : { process: agent.process }),
+    },
+    {
+      asks: [{ permission: "screen.live", scope }],
+      batch,
+      preview: [line],
+      ...(typeof args["intent"] === "string" ? { reason: args["intent"] } : {}),
+      ...(harnessAsks(connection) ? { askedIn: agent.name } : {}),
+    },
+  );
+  const request = "request" in made ? made.request : undefined;
+  if (decision.effect === "deny") return { refused: askRefusal(session, `This needs a person's permission: ${line}.`, check, decision.next, request, true) };
+  if ("refused" in made) return { refused: askRefusal(session, made.refused, check, quotaNext(made), undefined, made.why === "quota") };
+  const held = await holdForAnswer(ctx, connection, made.request);
+  const answered = held.answered;
+  if (answered.status === "approved") return { approved: answered };
+  if (answered.status === "denied") return { refused: askRefusal(session, saidNo(agent.name, answered), check, { kind: "do-not-retry" }, answered, false) };
+  if (answered.status === "cancelled") {
+    const { decision: now } = await judge(ctx, connection, check);
+    if (now.effect === "deny" && now.asked !== true) return { refused: refusal(now, check, session) };
+  }
+  const unanswered = answered.status === "pending" ? harnessUnanswered(agent.name, answered, held, ctx.personViewLive()) : undefined;
+  if (unanswered !== undefined) return { refused: askRefusal(session, unanswered.message, check, unanswered.next, answered, true) };
+  return {
+    refused: askRefusal(
+      session,
+      `Yam asked the person to let ${agent.name} ${line} (request ${answered.id}). ${NO_CLIP} ${callAgainWords(answered)}`,
+      check,
+      { kind: "wait-for-person", request: answered.id, checkWith: "access_status" },
+      answered,
+      true,
+    ),
+  };
+}
+
 /** Whether an operation may go ahead, and with what arguments (design §1, §4, §18). */
 export async function admit(
   ctx: AccessPointContext,
@@ -2762,8 +3055,10 @@ export async function admit(
 ): Promise<Admission> {
   const principal: Principal = connection.principal;
   // What only the broker hands the dispatcher — the guard set, how a display opens — never comes from a caller.
-  const { guard: _guard, displayOpen: _displayOpen, person: _person, notifications: _notifications, ...clean } = args;
+  const { guard: _guard, displayOpen: _displayOpen, person: _person, notifications: _notifications, live: _live, ...clean } = args;
   args = clean;
+  // A clip is decided by rules of its own, all of them (live view).
+  if (operation === "live_clip") return await admitLiveClip(ctx, connection, args);
   const session = sessionOf(args);
 
   /*

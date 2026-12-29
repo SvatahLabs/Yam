@@ -24,10 +24,11 @@ import {
 import { z } from "zod";
 
 describe("the permission catalogue (design §4)", () => {
-  it("has the seventeen permissions the design names, once each", () => {
+  it("has the seventeen permissions the design names and live view's, once each", () => {
     const names = PERMISSIONS.map((one) => one.name);
-    expect(names).toHaveLength(17);
-    expect(new Set(names).size).toBe(17);
+    expect(names).toHaveLength(18);
+    expect(new Set(names).size).toBe(18);
+    expect(names).toContain("screen.live");
   });
 
   it("gives every permission a sentence a person reads and a risk", () => {
@@ -41,7 +42,7 @@ describe("the permission catalogue (design §4)", () => {
   it("marks exactly the screen, pointer, keyboard, clipboard and window permissions as computer control", () => {
     const control = PERMISSIONS.filter((one) => one.computerControl).map((one) => one.name).sort();
     expect(control).toEqual(
-      ["clipboard.read", "clipboard.write", "input.keyboard", "input.pointer", "input.system", "screen.view", "window.manage"],
+      ["clipboard.read", "clipboard.write", "input.keyboard", "input.pointer", "input.system", "screen.live", "screen.view", "window.manage"],
     );
     // And every one of them asks by default: nothing reaches the screen unasked.
     expect(PERMISSIONS.filter((one) => one.computerControl).every((one) => one.defaultForAgents === "ask")).toBe(true);

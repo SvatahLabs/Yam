@@ -101,8 +101,11 @@ zip_arch() {
 # that it answered to macOS for itself, and macOS then answered its Screen
 # Recording requests as Yam. With the constraint macOS starts it only when the
 # process responsible for it is signed as Yam. It takes the app's entitlements.
+#
+# `capture` is the capture helper, which gets a set of its own, an empty one.
 entitlements_kind() {
   case "$1" in
+    "/Contents/Helpers/yam-capture") echo capture ;;
     "/Contents/Resources/yam/node") echo node ;;
     *"(Plugin).app"*) echo plugin ;;
     *"(GPU).app"* | *"(Renderer).app"*) echo helper ;;
@@ -141,12 +144,22 @@ aside_name() {
 }
 
 # The entitlements, the same keys as apps/desktop/build/entitlements.mac.local.plist,
-# entitlements.mac.local-helper.plist and @electron/osx-sign's plugin default;
+# entitlements.mac.local-helper.plist, @electron/osx-sign's plugin default and
+# entitlements.mac.capture.plist, which has none and says why;
 # and `constraint`, the launch constraint for the app's own Node, the same file
 # as apps/desktop/build/launch-constraint.node.plist: the process responsible
 # for it must be signed with Yam's identifier.
 plist_for() {
   case "$1" in
+    capture)
+      cat <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict/>
+</plist>
+PLIST
+      ;;
     constraint)
       cat <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -420,11 +433,15 @@ describe_files() {
 }
 
 # Every Mach-O file under Contents and every bundle, deepest first, then the app.
+# A file built for two architectures is one file to sign: `file` names it once
+# and then once more for each architecture, as "<path> (for architecture arm64):",
+# and those lines are not paths (the capture helper was the first such file in
+# the app, and codesign was sent to a path that did not exist).
 signing_order() {
   local app="$1"
   {
     find "$app/Contents" -type d \( -name '*.app' -o -name '*.framework' \)
-    describe_files "$app/Contents" | awk -F '\t' '$2 ~ /Mach-O/ { print $1 }'
+    describe_files "$app/Contents" | awk -F '\t' '$2 ~ /Mach-O/ && $1 !~ / \(for architecture [^)]*\):$/ { print $1 }'
   } | by_depth
   printf '%s\n' "$app"
 }
@@ -457,7 +474,7 @@ sign_one() {
 sign_app() {
   local app="$1" identity="$2" kind path constrain=0
   step "Signing Yam $VERSION (this takes a minute)"
-  for kind in app helper plugin; do plist_for "$kind" >"$YAM_WORK/entitlements.$kind.plist"; done
+  for kind in app helper plugin capture; do plist_for "$kind" >"$YAM_WORK/entitlements.$kind.plist"; done
   plist_for constraint >"$YAM_WORK/launch-constraint.plist"
   if constrains_node "$app"; then
     constrain=1

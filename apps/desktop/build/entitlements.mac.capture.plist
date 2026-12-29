@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  yam-capture's entitlements, under every identity: none.
+
+  The helper (apps/desktop/native/yam-capture) is one compiled program that links Apple's frameworks and the
+  system's Swift libraries and nothing else. It is signed with this set and not the app's, which is what both
+  signers gave it before they were told otherwise, because each of the app's exceptions would be a thing the
+  helper can do and has no use for:
+
+  - com.apple.security.cs.allow-jit: the app has V8. The helper runs no generated code.
+  - com.apple.security.automation.apple-events: the app sends Apple events. The helper sends none.
+  - com.apple.security.cs.disable-library-validation (the local sets only): the app loads Electron's
+    framework, which under a local identity has no Team ID to match. The helper loads only platform
+    libraries, which library validation always allows, so it keeps library validation on under a local
+    identity too. Nothing that is not Apple's can be loaded into the one process that reads the screen.
+
+  Screen Recording is not an entitlement. It is a permission the person gives in System Settings, and macOS
+  holds it against the program responsible for this one, which is Yam.app when Yam's broker starts it.
+
+  scripts/install-yam-macos.sh carries the same set (`plist_for capture`); a test compares the two.
+-->
+<plist version="1.0">
+  <dict/>
+</plist>

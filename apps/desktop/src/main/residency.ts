@@ -32,6 +32,7 @@ export const STOP_CHORD_SHOWN = stopChordShown(process.platform);
 /** The permissions that touch the screen (design §4): what "computer control" means for residency. */
 export const COMPUTER_CONTROL = new Set([
   "screen.view",
+  "screen.live",
   "input.pointer",
   "input.keyboard",
   "input.system",

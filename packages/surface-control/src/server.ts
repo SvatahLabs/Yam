@@ -96,7 +96,7 @@ import {
 } from "./access-point.js";
 import { isRemoteLoginReason } from "./remote-login.js";
 import { notATerminalInstead } from "./windows-console.js";
-import { exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, rulesStoppingNothing, scopeNeverHolds, terminalName } from "./decide.js";
+import { LIVE_VIEW_OFF, exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, rulesStoppingNothing, scopeNeverHolds, terminalName } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, denyDefaultsOff, setDenyDefault, forgetKnown, forgetPaired, pairAgent, pairedByCredential, policyPath, policyWrittenHere, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
@@ -109,11 +109,13 @@ import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
 import type { Capability, DenyDefaultId, Grant, KnownIdentity, KnownProgram, Permission } from "@svatah/yam-contract";
-import { ASKED_CATEGORIES, ASK_SET_SENTENCE, CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, DENY_DEFAULTS, HARD_EXCLUSIONS, HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, RUNS_CODE_NOT_ALLOWED, SWITCH_WORDS, accessOperationByName, permissionByName, runsAnyCode } from "@svatah/yam-contract";
+import { LIVE_VIEW_APPLICATIONS, LIVE_VIEW_SWITCH, ASKED_CATEGORIES, ASK_SET_SENTENCE, CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, DENY_DEFAULTS, HARD_EXCLUSIONS, HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, RUNS_CODE_NOT_ALLOWED, SWITCH_WORDS, accessOperationByName, permissionByName, runsAnyCode } from "@svatah/yam-contract";
 import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
+import { helperSource, type CaptureSource } from "./capture-source.js";
+import { LiveClips, clipRecorded, dispatchLiveClip } from "./live-view.js";
 
 /** One operation, by the name the catalogue gives it. */
 export type BrokerOperation =
@@ -134,7 +136,8 @@ export type BrokerOperation =
   | "input"
   | "clipboard"
   | "window"
-  | "point";
+  | "point"
+  | "live_clip";
 
 /**
  * The configuration a paired agent is given (PA-16, design §16.5): the server
@@ -313,6 +316,8 @@ export interface BrokerOptions {
    * take the banner away or keep it; a stop ends a wait where it is sent at once.
    */
   readonly waitOutNotification?: (ms: number) => Promise<void>;
+  /** Where a live clip's frames come from: the app's own capture helper, unless a test hands in its own. */
+  readonly captureSource?: CaptureSource;
   /**
    * Take `SIGUSR2` as a stop of every agent (design §8). Only a broker that is
    * its own process: a test that starts one in its own process does not want
@@ -449,6 +454,7 @@ const DISPATCH: Record<BrokerOperation, DispatchFn> = {
   clipboard: (context, args) => dispatchClipboard(context, args as never),
   window: (context, args) => dispatchWindow(context, args as never),
   point: (context, args) => dispatchPoint(context, args as never),
+  live_clip: (context, args) => dispatchLiveClip(context, args as never),
 };
 
 /** Read a whole request body, refusing one that is implausibly large. */
@@ -875,8 +881,11 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   };
   // The deny list's first entry, as the HTTP adapter enforces it too (0.2.13): the person's switch, read at each request.
   allowLinkLocalWhen(() => denyDefaultsOff(readPolicy(options.stateDir ?? brokerStateDir()).settings).includes("metadata"));
+  // On its own: `ViewHosts` keeps the last answer for one list of processes, and the views' is another.
+  const agentHostsOf = new ViewHosts({ table });
   const access: AccessPointContext = {
     principals,
+    liveView: { source: options.captureSource ?? helperSource(), clips: new LiveClips(), agentHosts: async () => await agentHostsOf.hosts(principals.liveHosts()) },
     yam,
     launchedForSessions,
     viewHosts,
@@ -1865,6 +1874,22 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const never = asks.flatMap((one) => one.scope.map((entry) => scopeNeverHolds(one.permission, entry!))).find((why) => why !== undefined);
       if (never !== undefined) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${never} Nothing was asked.`)];
       // Nor one whose exe: names no program (W5-78): denied for good, it would be a person's denial that stops nothing.
+      /*
+       * Live view: nothing is asked while its switch is off, no more than five
+       * applications are asked for at once, and never in a handover, which the
+       * person reads as one answer about everything else.
+       */
+      const live = asks.filter((one) => one.permission === "screen.live");
+      if (live.length > 0 || (asked.asks ?? []).some((one) => one.permission === "screen.live")) {
+        if (readPolicy(stateDir).liveView !== LIVE_VIEW_SWITCH) {
+          const off = refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", LIVE_VIEW_OFF, { kind: "off", permissions: ["screen.live"] });
+          return [403, { ...off, error: { ...off.error, next: { kind: "do-not-retry" } } }];
+        }
+        if (handover) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A handover never gives live view. Ask for screen.live on its own. Nothing was asked.")];
+        if (new Set(live.flatMap((one) => one.scope)).size > LIVE_VIEW_APPLICATIONS) {
+          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `A request for live view names one to ${String(LIVE_VIEW_APPLICATIONS)} applications. Nothing was asked.`)];
+        }
+      }
       const nothing = asks.flatMap((one) => one.scope.map((entry) => exeNamesNoProgram(one.permission, entry!, "request"))).find((why) => why !== undefined);
       if (nothing !== undefined) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${nothing} Nothing was asked.`)];
       /*
@@ -3177,6 +3202,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           const now = Date.now();
           endedStopped = [...endedStopped.filter((one) => now - one.ended < 10_000), { owner, configuration: principals.agentOfId(owner)?.configuration ?? owner, began, ended: now }];
         }
+        const wroteItself = clipRecorded(answer);
         answer = visibleOnly(connection, operation as BrokerOperation, args, answer);
         // What an agent would be told about each target now (I6), decided quietly.
         if (operation === "targets" && connection.principal.kind === "agent") answer = await withAccess(connection, answer);
@@ -3206,7 +3232,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         if (approved !== undefined && answer !== null && typeof answer === "object") {
           answer = { ...(answer as Record<string, unknown>), access: { request: approved.request.id, decision: approved.decision } };
         }
-        recordOperation(connection, operation as string, body.args ?? {}, answer, admitted.audit);
+        // A clip wrote its own entry before its pictures were in the answer.
+        if (!wroteItself) recordOperation(connection, operation as string, body.args ?? {}, answer, admitted.audit);
         // What a person view shows as it happens (design §16.4): who holds what, and a screen captured.
         const succeeded = (answer as { status?: string } | null)?.status === "succeeded";
         if (succeeded && operation === "control" && (args["action"] === "take" || args["action"] === "release")) {

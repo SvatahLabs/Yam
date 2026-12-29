@@ -404,3 +404,5 @@ export {
 } from "./policy.js";
 export { remoteLoginCheck, remoteLoginOf, isRemoteLoginReason, REMOTE_LOGIN_INSTEAD, UNREAD_OPENER } from "./remote-login.js";
 export { notATerminalInstead } from "./windows-console.js";
+export { captureHelperPath, checkedClip, helperSource, type Capture, type CaptureEnded, type CaptureFrame, type CaptureOutcome, type CaptureRequest, type CaptureSource } from "./capture-source.js";
+export { LiveClips, clipShape } from "./live-view.js";

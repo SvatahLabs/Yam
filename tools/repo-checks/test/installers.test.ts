@@ -28,7 +28,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -75,6 +75,7 @@ interface Maker {
 interface LoadedConfig {
   outDir?: string;
   packagerConfig: Record<string, unknown> & {
+    afterCopyExtraResources?: ((buildPath: string, version: string, platform: string, arch: string, done: (error?: Error | null) => void) => void)[];
     osxSign?: {
       identity?: string;
       keychain?: string;
@@ -166,6 +167,11 @@ describe("macOS: Developer ID and notarization", () => {
     const renderer = sign.optionsForFile!("/out/Yam.app/Contents/Frameworks/Yam Helper (Renderer).app");
     expect(renderer.hardenedRuntime).toBe(true);
     expect(renderer).not.toHaveProperty("entitlements");
+    // The capture helper has a set of its own, never the app's.
+    expect(sign.optionsForFile!("/out/Yam.app/Contents/Helpers/yam-capture")).toEqual({
+      hardenedRuntime: true,
+      entitlements: fromRoot("apps/desktop/build/entitlements.mac.capture.plist"),
+    });
 
     expect(config.packagerConfig.osxNotarize).toEqual({
       appleId: APPLE_ID_ENV.APPLE_ID,
@@ -252,6 +258,38 @@ describe("macOS: a local signing identity (not Developer ID)", () => {
     }
     // The plugin helper's default already turns library validation off.
     expect(sign.optionsForFile!("/out/Yam.app/Contents/Frameworks/Yam Helper (Plugin).app")).toEqual({ hardenedRuntime: true });
+  });
+
+  it("signs the capture helper with a set of its own, which has no entitlement, and only the file at the helper's own place", async () => {
+    const sign = (await configWith(LOCAL)).packagerConfig.osxSign!;
+    const capture = { hardenedRuntime: true, entitlements: fromRoot("apps/desktop/build/entitlements.mac.capture.plist") };
+    expect(sign.optionsForFile!("/out/Yam.app/Contents/Helpers/yam-capture")).toEqual(capture);
+    expect(sign.optionsForFile!("/out/Yam Test.app/Contents/Helpers/yam-capture")).toEqual(capture);
+    const app = { hardenedRuntime: true, entitlements: fromRoot("apps/desktop/build/entitlements.mac.local.plist") };
+    expect(sign.optionsForFile!("/out/Yam.app/Contents/Resources/yam/yam-capture")).toEqual(app);
+    expect(sign.optionsForFile!("/out/Yam.app/Contents/Helpers/yam-capture-other")).toEqual(app);
+    expect(plistKeys("apps/desktop/build/entitlements.mac.capture.plist")).toEqual([]);
+  });
+
+  it("copies the staged capture helper into Contents/Helpers on macOS, stops the build when it is not staged, and does nothing elsewhere", async () => {
+    const copy = (await configWith({})).packagerConfig.afterCopyExtraResources![0]!;
+    const staged = fromRoot("apps/desktop/.stage/helpers/yam-capture");
+    const root = mkdtempSync(join(tmpdir(), "yam-forge-helper-"));
+    const copied = (platform: string): Promise<Error | undefined> =>
+      new Promise((done) => copy(root, "0", platform, "arm64", (error) => done(error ?? undefined)));
+    try {
+      expect(await copied("linux")).toBeUndefined();
+      expect(readdirSync(root)).toEqual([]);
+      const error = await copied("darwin");
+      if (existsSync(staged)) {
+        expect(error).toBeUndefined();
+        expect(readFileSync(join(root, "Yam.app", "Contents", "Helpers", "yam-capture")).equals(readFileSync(staged))).toBe(true);
+      } else {
+        expect(error?.message).toContain("stage-capture-helper");
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("does not ask `security find-identity -v` about it, whose basic policy a certificate trusted for code signing alone does not pass", async () => {
@@ -438,6 +476,16 @@ describe("macOS: the launch constraint on the app's own Node (BN-1)", () => {
       const { app, node } = smallApp();
       (await forgeWith({})).signAdHoc(app);
       expect(shown(node)).not.toContain("Launch Constraints");
+      expect(spawnSync("codesign", ["--verify", "--deep", "--strict", app]).status).toBe(0);
+    });
+
+    it("signs the capture helper with the app, as code of its own", async () => {
+      const { app } = smallApp();
+      const helper = join(app, "Contents", "Helpers", "yam-capture");
+      mkdirSync(join(app, "Contents", "Helpers"), { recursive: true });
+      copyFileSync("/bin/echo", helper);
+      (await forgeWith({})).signAdHoc(app);
+      expect(shown(helper)).toContain("Signature=adhoc");
       expect(spawnSync("codesign", ["--verify", "--deep", "--strict", app]).status).toBe(0);
     });
 

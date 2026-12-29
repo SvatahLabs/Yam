@@ -143,6 +143,22 @@ export const PERMISSIONS = [
     computerControl: true,
   },
   {
+    /*
+     * Live view, the first clip: what a person allows to be seen moving, for a
+     * few seconds, one application at a time. Apart from `screen.view`, and
+     * never in place of it: a clip shows only what both allow. Under a switch
+     * of its own, which is off until the person's policy says `ask`
+     * (`LIVE_VIEW_SWITCH`), and never in a handover, `*` or a whole display.
+     */
+    name: "screen.live",
+    scope: "application",
+    defaultForAgents: "ask",
+    defaultRule: "only while live view is set to Ask, and only for applications named one by one",
+    risk: "high",
+    sentence: "See these applications live for a few seconds at a time.",
+    computerControl: true,
+  },
+  {
     name: "input.pointer",
     scope: "application",
     defaultForAgents: "ask",
@@ -299,6 +315,8 @@ export function applicationSentence(name: string, application: string | undefine
   switch (name) {
     case "screen.view":
       return `See ${windows} on your screen.`;
+    case "screen.live":
+      return `See ${app} live for a few seconds at a time.`;
     case "input.pointer":
       return `Move and click your pointer ${placeOf(app)}.`;
     case "input.keyboard":
@@ -1237,7 +1255,9 @@ export const capabilitySchema = z.enum(CAPABILITIES);
 
 /**
  * Which permissions each switch covers (design §5.4). Every permission that
- * reaches what is on the person's computer belongs to exactly one switch, and
+ * reaches what is on the person's computer belongs to exactly one switch
+ * (`screen.live` to one of its own, `LIVE_VIEW_SWITCH`, which is off until
+ * the person turns it on), and
  * the rest — a page in a browser Yam starts, a file put into a page, a
  * request to a host, a project's flows — to none, because none of them reaches
  * the screen, the pointer, the keyboard, the clipboard or a program.
@@ -1259,6 +1279,19 @@ export const CAPABILITY_PERMISSIONS: Readonly<Record<Capability, readonly Permis
   programs: ["program.start"],
   apps: ["app.drive", "web.attach"],
 };
+
+/**
+ * Live view's own switch, and the one value that turns it on: `"liveView":
+ * "ask"` in the person's policy. It is not one of `CAPABILITIES`, because
+ * those mean *Ask* when nothing is written, and this one means *Off*: a file
+ * that is missing or damaged, a missing key and any other value (`allowed`
+ * among them) all leave live view off. No screen shows it yet.
+ */
+export const LIVE_VIEW_SWITCH = "ask" as const;
+export type LiveViewSwitch = typeof LIVE_VIEW_SWITCH;
+
+/** The most applications one request, or one clip, may name. */
+export const LIVE_VIEW_APPLICATIONS = 5;
 
 /** The switch a permission is under, or none. */
 export function capabilityOf(permission: string): Capability | undefined {

@@ -26,6 +26,7 @@
     "package:test": "node ../../scripts/package-app.mjs --test",
     "smoke": "pnpm run ensure-electron && node ../../scripts/app-smoke.mjs",
     "smoke:windowed": "pnpm run ensure-electron && node ../../scripts/app-smoke.mjs --windowed-path",
+    "stage-capture-helper": "node ../../scripts/build-capture-helper.mjs",
     "stage-cli": "node ../../scripts/stage-app-cli.mjs",
     "start": "pnpm run ensure-electron && electron-forge start",
     "test": "vitest run && playwright test",

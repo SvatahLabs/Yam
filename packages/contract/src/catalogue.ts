@@ -25,6 +25,7 @@ import {
 import { SURFACE_ACTIONS, canonicalHash } from "@svatah/yam-schema";
 import { errorNextSchema, type Permission } from "./access.js";
 import { ACCESS_OPERATIONS } from "./access-operations.js";
+import { LIVE_CLIP_LIMITS, LIVE_CLIP_OPERATION } from "./live-view.js";
 
 const sessionIdSchema = z.string().min(1);
 
@@ -1243,7 +1244,9 @@ export function catalogueFingerprint(): string {
   }));
   // And the `computer` tool map (design §14.3), which the MCP server generates its tools from.
   const computer = COMPUTER_TOOLS.map((tool) => `${tool.name}:${tool.maps}:${tool.parameters.join(",")}`);
-  return canonicalHash({ operations: shape, access, computer }).slice(0, 16);
+  // And the live clip, which is beside the catalogue: a broker that does not know it must not be asked for one.
+  const live = { name: LIVE_CLIP_OPERATION.name, mcp: LIVE_CLIP_OPERATION.mcp.toolName, permissions: [...LIVE_CLIP_OPERATION.permissions].sort(), limits: LIVE_CLIP_LIMITS };
+  return canonicalHash({ operations: shape, access, computer, live }).slice(0, 16);
 }
 
 /** The operations an MCP profile lists as tools (design §14.2). */

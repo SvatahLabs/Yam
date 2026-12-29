@@ -7,7 +7,7 @@ What Yam's MCP server offers an agent, read from the server's own `tools/list`. 
 | Profile | Started with | Tools |
 |---|---|---|
 | `surface` | `yam mcp` or `npx -y @svatah/yam-mcp` | 16 |
-| `computer` | `yam mcp --profile computer` | 16 + 21 |
+| `computer` | `yam mcp --profile computer` | 16 + 22 |
 | `automation` | `yam mcp <project>` | 16 + 8 |
 
 ## What the server tells every agent
@@ -223,6 +223,19 @@ No inputs.
 | `action` | `read` \\| `write` | yes | read the clipboard's text, or write text to it |
 | `text` | string |  | A write: the text the clipboard is to hold |
 | `secrets` | string[] |  | Values that must never be echoed or recorded, such as a password |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_live_clip`
+
+**See applications live for a few seconds.** See applications live: a clip of a few seconds, as pictures in order. Name one to five applications; never * or a display. It works on a display session on macOS, and only when the person has turned live view on and allows each application. One clip at a time, six a minute. Windows that open during a clip are not in it.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | A display session from surface_connect |
+| `applications` | string[] | yes | The applications to see, by name, such as "TextEdit": one to five |
+| `seconds` | number |  | How long: 3 seconds by default, 10 at most |
+| `fps` | number |  | Pictures a second, 5 at most; a clip holds 12 pictures at most |
+| `maxLongEdge` | integer |  | The longest edge of each picture in pixels: 1280 by default, which is also the most |
 | `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
 
 ### `surface_window`
