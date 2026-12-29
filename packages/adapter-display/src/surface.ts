@@ -64,6 +64,7 @@ import { WindowsDriver } from "./drivers/windows.js";
 import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, monitorCalled, toDisplay, toFrame, windowAt, windowMeant, type FrameRecord } from "./frames.js";
 import { EventRate, asFramed, lookThrough, placePoint, planBatch, runInput } from "./resolve.js";
 import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
+import { clocked, clockedAsync } from "./clocks.js";
 import { stopRegistryDir } from "./stop-registry.js";
 import type { Box, DisplayPoint, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
 import { NOT_ON_THIS_COMPUTER } from "./words.js";
@@ -766,7 +767,7 @@ export class DisplaySurface implements AgentSurface {
       };
     }
     const heldBefore = driver.held() !== undefined;
-    const run = await runInput(driver, request.events, { monitors: this.ownMonitors(monitors), ...(this.platform === undefined ? {} : { platform: this.platform }), ...(this.monitor === undefined ? {} : { holds: this.monitor }), ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal);
+    const run = await clockedAsync("input.dispatch", () => runInput(driver, request.events, { monitors: this.ownMonitors(monitors), ...(this.platform === undefined ? {} : { platform: this.platform }), ...(this.monitor === undefined ? {} : { holds: this.monitor }), ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal), (done) => ({ events: request.events.length, outcomes: done.outcomes.length }));
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
     // Not the desktop's own layer over the point (W5-866), which no hand holds: its words say what helps, and no wait for a release.
     const byHand = (one: InputRun["outcomes"][number]): boolean => one.code === OUTCOME_CODES.person && one.details?.["kind"] !== "notification";
@@ -836,7 +837,7 @@ export class DisplaySurface implements AgentSurface {
     let taken: Frame | undefined;
     try {
       taken = await unlessEnded(options.signal, async () => {
-        await this.settle(driver);
+        await clockedAsync("settle", () => this.settle(driver));
         return options.signal?.aborted === true ? undefined : await this.frame(path, { maxLongEdge: DEFAULT_MAX_LONG_EDGE, maxPixels: DEFAULT_MAX_PIXELS }, guard);
       });
     } catch {
@@ -851,7 +852,7 @@ export class DisplaySurface implements AgentSurface {
   /** The screen settles (design §12.5): two looks 100 ms apart that are the same, for at most a second. */
   private async settle(driver: DisplayDriver): Promise<void> {
     const look = async (): Promise<string> => {
-      const { image } = await driver.capture("primary");
+      const { image } = await clockedAsync("settle.look", () => driver.capture("primary"));
       let sum = 0;
       for (let at = 0; at < image.data.length; at += 97) sum = (sum * 31 + image.data[at]!) >>> 0;
       return `${String(image.width)}x${String(image.height)}:${String(sum)}`;
@@ -882,7 +883,7 @@ export class DisplaySurface implements AgentSurface {
     }
     try {
       const taken = await takeFrame(driver, request, guard);
-      writeFileSync(path, taken.png, { mode: 0o600 });
+      clocked("frame.write", () => writeFileSync(path, taken.png, { mode: 0o600 }));
       this.frames.add(taken.record);
       return taken.record.frame;
     } catch (error) {

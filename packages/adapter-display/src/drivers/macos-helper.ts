@@ -1530,10 +1530,14 @@ function capture(request) {
   try {
     // No grab of the window server on macOS: the table is read before and after the capture, and a capture the table
     // changed around is taken again, up to three times.
-    var before, after, png, overlays;
+    var before, after, png, overlays, clocks = { table: 0, screencapture: 0, overlays: 0, overlayCount: 0, attempts: 0 }, mark;
     for (var attempt = 0; attempt < 3; attempt++) {
+      clocks.attempts += 1;
+      mark = now();
       before = table(false);
+      clocks.table += (now() - mark) * 1000; mark = now();
       png = captureTo(folder, 'display', ['-D' + monitor.index]);
+      clocks.screencapture += (now() - mark) * 1000; mark = now();
       if (png === null) return { ok: false, error: 'capture', message: noImage() };
       // A window above the applications that covers most of the display paints only part of it (the Dock's), and a
       // window the frame shows may paint only part of its box (a transparent part shows what is below): the shape of
@@ -1546,13 +1550,16 @@ function capture(request) {
         var overlay = row.layer > 0 && area >= display / 4;
         if (!overlay && shown.indexOf(row.id) < 0) return;
         var alone = captureTo(folder, 'window-' + row.id, ['-o', '-l' + row.id]);
+        clocks.overlayCount += 1;
         if (alone !== null) overlays[row.id] = alone;
       });
+      clocks.overlays += (now() - mark) * 1000; mark = now();
       after = table(false);
+      clocks.table += (now() - mark) * 1000;
       // macOS's own capture indicator comes with the capture and is in neither side (isCaptureIndicator).
       if (same(steady(before), steady(after))) break;
     }
-    return { ok: true, png: png, scaleFactor: monitor.scaleFactor, bounds: monitor.bounds, windows: after, overlays: overlays };
+    return { ok: true, png: png, scaleFactor: monitor.scaleFactor, bounds: monitor.bounds, windows: after, overlays: overlays, clocks: clocks };
   } finally {
     FM.removeItemAtPathError($(folder), null);
   }

@@ -27,6 +27,7 @@ export { scaleImage, cropImage } from "./scale.js";
 export { encodePng, decodePng, UnsupportedPng } from "./png.js";
 export { MASK_COLOUR, MASKED_CELL_MIN, MASKED_REGIONS_MAX, countColour, frameMasked, maskImage, rectangles, type Masked, type MaskedRegion } from "./mask.js";
 export { NOTHING, covers, isExcluded, matches, namesOf, revealable, type AppMatcher, type Exclusions, type GuardSet, type Refusal } from "./scope.js";
+export { clocked, clockedAsync, clocking, setClockSink, tick, type ClockSink } from "./clocks.js";
 export { CAPTURE_RETRIES, FrameRefused, sameTable, takeFrame, type FrameSource, type TakenFrame } from "./capture.js";
 export { MODIFIER_KEYSYMS, KEYSYM_NAMES, KEY_ALIASES, STOP_CHORD_KEY, UnknownKey, chordKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys, suggestionsFor, type Chord, type ModifierName } from "./keys.js";
 export { OUTCOME_CODES, PHYSICAL_GRACE_MS, type PhysicalInput, type PhysicalWatch, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type Held, type HitTest, type PointerButtonName, type Released, type StopChord } from "./driver.js";

@@ -34,6 +34,7 @@ import { linuxApplication } from "@svatah/yam-contract";
 import { OUTCOME_CODES, type ClipboardOp, type ClipboardState, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PhysicalInput, type PhysicalWatch, type PointerButtonName, type Released, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "../driver.js";
 import type { GuardSet } from "../scope.js";
 import type { DisplayPoint, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
+import { clocked, clockedAsync, helperClocks } from "../clocks.js";
 import { Helper, HelperGone } from "./helper-process.js";
 import { desktopOverRoot } from "./x11-desktop.js";
 import { X11_HELPER } from "./x11-helper.js";
@@ -350,8 +351,9 @@ export class X11Driver implements DisplayDriver {
 
   /** One monitor's image, its top-left at the monitor's origin (CA-D07). */
   async capture(monitor?: string): Promise<{ image: RawImage; windows: WindowInfo[] }> {
-    const answer = await this.ask({ op: "capture", ...(monitor === undefined ? {} : { monitor }) });
-    const data = new Uint8Array(Buffer.from(String(answer["rgba"]), "base64"));
+    const answer = await clockedAsync("capture.ask", () => this.ask({ op: "capture", ...(monitor === undefined ? {} : { monitor }) }), (got) => ({ chars: String(got["rgba"] ?? "").length }));
+    helperClocks("helper", answer["clocks"]);
+    const data = clocked("capture.decode", () => new Uint8Array(Buffer.from(String(answer["rgba"]), "base64")));
     return { image: { width: Number(answer["width"]), height: Number(answer["height"]), data }, windows: desktopOverRoot(answer["windows"] as WindowInfo[]) };
   }
 

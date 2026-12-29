@@ -45,6 +45,7 @@ import {
   type WindowStatus,
 } from "../driver.js";
 import type { GuardSet } from "../scope.js";
+import { clocked, clockedAsync, helperClocks } from "../clocks.js";
 import { decodePng } from "../png.js";
 import { rectangles } from "../mask.js";
 import type { Box, DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
@@ -370,12 +371,14 @@ export class MacDriver implements DisplayDriver {
    * at once, from a folder only this account can open (D8).
    */
   async capture(monitor = "primary", options: { readonly revealed?: readonly string[] } = {}): Promise<{ image: RawImage; windows: WindowInfo[] }> {
-    const answer = await this.ask({ op: "capture", monitor, ...(options.revealed === undefined ? {} : { revealed: options.revealed }) });
+    const answer = await clockedAsync("capture.ask", () => this.ask({ op: "capture", monitor, ...(options.revealed === undefined ? {} : { revealed: options.revealed }) }), (got) => ({ chars: String(got["png"] ?? "").length, overlays: Object.keys((got["overlays"] ?? {}) as object).length }));
+    helperClocks("helper", answer["clocks"]);
     const bounds = answer["bounds"] as Box;
     const scale = Number(answer["scaleFactor"] ?? 1);
-    const image = toPoints(decodePng(Buffer.from(String(answer["png"]), "base64")), bounds.width, bounds.height, scale);
+    const decoded = clocked("capture.decode", () => decodePng(Buffer.from(String(answer["png"]), "base64")), (got) => ({ width: got.width, height: got.height }));
+    const image = clocked("capture.points", () => toPoints(decoded, bounds.width, bounds.height, scale));
     const overlays = (answer["overlays"] ?? {}) as Record<string, string>;
-    const windows = (answer["windows"] as WindowInfo[]).map((row) => {
+    const windows = clocked("capture.shapes", () => (answer["windows"] as WindowInfo[]).map((row) => {
       const alone = overlays[row.id];
       if (alone === undefined) return row;
       try {
@@ -384,7 +387,7 @@ export class MacDriver implements DisplayDriver {
       } catch {
         return row; // unreadable: the whole box hides what is below, as before
       }
-    });
+    }));
     return { image, windows };
   }
 

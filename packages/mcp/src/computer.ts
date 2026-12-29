@@ -16,7 +16,8 @@
  * share listed in words beside it; that screenshot becomes the frame the next
  * coordinates are in. No screenshot is kept after it is returned (D8).
  */
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { performance } from "node:perf_hooks";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { COMPUTER_TOOLS, type ComputerTool } from "@svatah/yam-contract";
@@ -289,6 +290,24 @@ function sessionGoneRefusal(envelope: Record<string, unknown>): Record<string, u
   };
 }
 
+/**
+ * Step clocks (the speed study, 2026-12-18): off unless `YAM_CLOCKS` names a
+ * file, as in `@svatah/yam-adapter-display`'s clocks.ts, which this package
+ * does not depend on. Only names, sizes and times are written.
+ */
+const CLOCKS = process.env["YAM_CLOCKS"];
+async function clockedMcp<T>(stage: string, run: () => Promise<T> | T, detail?: (value: T) => Record<string, unknown>): Promise<T> {
+  if (CLOCKS === undefined || CLOCKS === "") return await run();
+  const started = performance.now();
+  const value = await run();
+  try {
+    appendFileSync(CLOCKS, `${JSON.stringify({ t: Date.now(), pid: process.pid, stage, ms: Math.round((performance.now() - started) * 100) / 100, ...detail?.(value) })}\n`);
+  } catch {
+    // A clock never fails a step.
+  }
+  return value;
+}
+
 /** The broker's frame, as this server keeps it. */
 function frameIn(result: Record<string, unknown> | undefined): FrameSeen | undefined {
   const frame = result?.["frame"] as FrameSeen | undefined;
@@ -324,7 +343,7 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): Co
   };
   /** A broker call on the session, which forgets it when the broker says it is gone (YB-16). */
   const onSession = async (id: string, operation: BrokerOperation, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
-    const answered = await deps.call(operation, { session: id, ...args });
+    const answered = await clockedMcp(`mcp.broker.${operation}`, () => deps.call(operation, { session: id, ...args }));
     if (sessionGone(answered)) forget(id);
     return answered;
   };
@@ -342,7 +361,9 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): Co
   const answer = (envelope: Record<string, unknown>, frame: FrameSeen | undefined, path: unknown): ToolResult => {
     if (sessionGone(envelope)) return deps.text(sessionGoneRefusal(envelope));
     const result = deps.text(envelope);
+    const read = performance.now();
     const image = imageOf(path);
+    if (CLOCKS !== undefined && CLOCKS !== "" && image !== undefined) void clockedMcp("mcp.image", () => undefined, () => ({ readMs: Math.round((performance.now() - read) * 100) / 100, base64Chars: image.data.length }));
     const words = maskedWords(frame);
     const hidden = image === undefined ? undefined : hiddenWords(frame);
     // Only a call that succeeded leaves a button down: any refusal let go of it first (W4-02).
