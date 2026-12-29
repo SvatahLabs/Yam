@@ -119,6 +119,32 @@ describe("bringing a capture to points", () => {
     expect([...points.data]).toEqual([0, 100, 200, 255, 20, 0, 0, 255]);
   });
 
+  it("rounds each mean as Math.round does, for every sum four samples can have, and does not mix the channels", () => {
+    // 1021 points, each with its own sum from 0 to 1020 in red, the reverse in green, and a third order in blue.
+    const parts = (sum: number, k: number): number => Math.min(255, Math.max(0, sum - 255 * k));
+    const pixels = solid(2042, 2, (x, y) => {
+      const sum = Math.floor(x / 2);
+      const k = y * 2 + (x % 2);
+      return [parts(sum, k), parts(1020 - sum, k), parts((sum * 7) % 1021, k), k * 80];
+    });
+    const { data } = toPoints(pixels, 1021, 1, 2);
+    for (let sum = 0; sum <= 1020; sum += 1) {
+      expect([...data.subarray(sum * 4, sum * 4 + 4)], `sum ${String(sum)}`).toEqual([Math.round(sum / 4), Math.round((1020 - sum) / 4), Math.round(((sum * 7) % 1021) / 4), 255]);
+    }
+  });
+
+  it("answers the same points from pixels that do not start on a word, and from a capture a pixel short of the display", () => {
+    const pixels = solid(8, 6, (x, y) => [x * 31, y * 42, (x * y * 13) % 256, 255]);
+    const shifted = new Uint8Array(pixels.data.length + 1);
+    shifted.set(pixels.data, 1);
+    const whole = toPoints(pixels, 4, 3, 2);
+    expect([...toPoints({ ...pixels, data: shifted.subarray(1) }, 4, 3, 2).data]).toEqual([...whole.data]);
+    // Asked for a point more each way: the ones wholly there are the same, and the ones past the pixels are black.
+    const more = toPoints(pixels, 5, 4, 2);
+    for (let y = 0; y < 3; y += 1) expect([...more.data.subarray(y * 20, y * 20 + 16)]).toEqual([...whole.data.subarray(y * 16, y * 16 + 16)]);
+    expect([...more.data.subarray(3 * 20, 3 * 20 + 4)]).toEqual([0, 0, 0, 255]);
+  });
+
   it("leaves an image already in points as it is", () => {
     const image = solid(3, 3, () => [1, 2, 3, 255]);
     expect(toPoints(image, 3, 3, 1)).toBe(image);

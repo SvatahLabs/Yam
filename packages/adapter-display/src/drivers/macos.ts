@@ -46,7 +46,8 @@ import {
 } from "../driver.js";
 import type { GuardSet } from "../scope.js";
 import { clocked, clockedAsync, helperClocks } from "../clocks.js";
-import { decodePng } from "../png.js";
+import { decodeAlpha, decodePng } from "../png.js";
+import { OPAQUE, wordsOf } from "../pixels.js";
 import { rectangles } from "../mask.js";
 import type { Box, DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
 import { Helper, HelperGone, type HelperHello } from "./helper-process.js";
@@ -119,9 +120,38 @@ export function toPoints(image: RawImage, width: number, height: number, scale: 
   const s = Math.max(1, Math.round(scale));
   if (s === 1 && image.width === width && image.height === height) return image;
   const out = new Uint8Array(width * height * 4);
+  if (s === 2 && image.width >= width * 2 && image.height >= height * 2) {
+    /*
+     * Every Mac's own display: four whole pixels a point. Two channels are
+     * summed at a time in one word, each in 16 bits of its own: four samples
+     * and the 2 that rounds a half up are at most 1022, so none runs into the
+     * other, and `>>> 2` is the mean `Math.round` gives.
+     */
+    const from = wordsOf(image.data);
+    const to = new Uint32Array(out.buffer);
+    const HALF = 0x00ff00ff;
+    const ROUND = 0x00020002;
+    for (let y = 0; y < height; y += 1) {
+      let above = y * 2 * image.width;
+      let below = above + image.width;
+      const end = (y + 1) * width;
+      for (let o = y * width; o < end; o += 1, above += 2, below += 2) {
+        const a = from[above]!;
+        const b = from[above + 1]!;
+        const c = from[below]!;
+        const d = from[below + 1]!;
+        const one = (((a & HALF) + (b & HALF) + (c & HALF) + (d & HALF) + ROUND) >>> 2) & HALF;
+        const two = ((((a >>> 8) & HALF) + ((b >>> 8) & HALF) + ((c >>> 8) & HALF) + ((d >>> 8) & HALF) + ROUND) >>> 2) & HALF;
+        to[o] = one | (two << 8) | OPAQUE;
+      }
+    }
+    return { width, height, data: out };
+  }
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const sums = [0, 0, 0, 0];
+      let red = 0;
+      let green = 0;
+      let blue = 0;
       let n = 0;
       for (let dy = 0; dy < s; dy += 1) {
         const py = y * s + dy;
@@ -130,15 +160,18 @@ export function toPoints(image: RawImage, width: number, height: number, scale: 
           const px = x * s + dx;
           if (px >= image.width) break;
           const at = (py * image.width + px) * 4;
-          sums[0]! += image.data[at]!;
-          sums[1]! += image.data[at + 1]!;
-          sums[2]! += image.data[at + 2]!;
-          sums[3]! += image.data[at + 3]!;
+          red += image.data[at]!;
+          green += image.data[at + 1]!;
+          blue += image.data[at + 2]!;
           n += 1;
         }
       }
       const o = (y * width + x) * 4;
-      for (let c = 0; c < 4; c += 1) out[o + c] = n === 0 ? 0 : Math.round(sums[c]! / n);
+      if (n > 0) {
+        out[o] = Math.round(red / n);
+        out[o + 1] = Math.round(green / n);
+        out[o + 2] = Math.round(blue / n);
+      }
       out[o + 3] = 255;
     }
   }
@@ -152,14 +185,15 @@ export function toPoints(image: RawImage, width: number, height: number, scale: 
  * it that hides what is below.
  */
 export function paintedShape(png: Buffer, bounds: Box, scale: number): Box[] {
-  const image = decodePng(png);
+  const { alpha, ...image } = decodeAlpha(png);
   const s = Math.max(1, Math.round(scale));
   const width = Math.max(1, Math.ceil(image.width / s));
   const height = Math.max(1, Math.ceil(image.height / s));
   const bitmap = new Uint8Array(width * height);
-  for (let py = 0; py < image.height; py += 1) {
-    for (let px = 0; px < image.width; px += 1) {
-      if (image.data[(py * image.width + px) * 4 + 3]! > 0) bitmap[Math.floor(py / s) * width + Math.floor(px / s)] = 1;
+  for (let py = 0, at = 0; py < image.height; py += 1) {
+    const row = Math.floor(py / s) * width;
+    for (let x = 0, px = 0; px < image.width; x += 1) {
+      for (const end = Math.min(px + s, image.width); px < end; px += 1, at += 1) if (alpha[at]! > 0) bitmap[row + x] = 1;
     }
   }
   return rectangles(bitmap, width, height).map((one) => ({ x: bounds.x + one.x, y: bounds.y + one.y, width: one.width, height: one.height }));
