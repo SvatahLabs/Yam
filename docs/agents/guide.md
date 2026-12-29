@@ -65,6 +65,7 @@ latest screenshot.
 | `surface_clipboard` | Read or replace the clipboard. |
 | `surface_window` | Focus, move, resize, minimise, maximise, restore or close a window. |
 | `surface_point` | What is at a point: the window, the application, the element. |
+| `surface_live_clip` | See one to five applications live for up to ten seconds, as pictures in order. macOS only; see [Live view](#live-view). |
 | `computer_screenshot` | A screenshot of the whole screen. Windows you may not see are painted over. |
 | `computer_zoom` | A closer look at a region of the screen. |
 | `computer_left_click` | Click at a point. |
@@ -116,7 +117,7 @@ A server started on a project directory adds the project's tools.
   `web.attach`, `web.script`, `program.start`, `app.drive`, `file.upload`,
   `http.request`, `session.observe`, `project.run`, `project.edit`,
   `screen.view`, `input.pointer`, `input.keyboard`, `input.system`,
-  `clipboard.read`, `clipboard.write` and `window.manage`.
+  `clipboard.read`, `clipboard.write`, `window.manage` and `screen.live`.
 - `reason` is shown to the person labelled as your words. Say what the task is
   and why it needs the computer. Do not claim to be anyone else.
 - You cannot choose how long: the person does, when they answer. An `until`
@@ -136,6 +137,21 @@ not bring it back: ask again only if the person asks you to go on.
 `{handover: {via, since, lifetime, permissions, scope: "*"}}`. It also lists
 the requests you are waiting on, whether agents are stopped, and whether a
 person is watching who could answer now.
+
+## Live view
+
+`surface_live_clip` shows you applications as they change: up to ten seconds
+and twelve pictures at most, for an animation, a progress bar or a video. When
+nothing moves, take a screenshot instead.
+
+- It works on a display session on macOS, while Yam's app is open, and only
+  after the person has turned live view on in Access.
+- **A handover never gives it.** The person is asked for `screen.live` on its
+  own, for the applications you name. Never name `*` or a display.
+- The person sees a sign on the screen for as long as you watch. If the sign
+  goes or is covered, the clip ends and you get no pictures.
+- One clip at a time, six a minute. A lasting permission gives thirty clips,
+  then the person is asked again.
 
 ## Using yam from your shell
 
