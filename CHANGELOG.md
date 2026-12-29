@@ -7,6 +7,36 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- **Live view: an agent can watch an application for a few seconds, on macOS.** `surface_live_clip` gives a model that
+  reads images up to twelve pictures over at most ten seconds, of the applications you allow and nothing else. It is off
+  until you turn on Live view in Access, and a handover never gives it: you are asked for the new permission,
+  `screen.live`, on its own. A sign stays on the screen while an agent watches, and the clip ends with no pictures if
+  the sign goes or is covered. A lasting permission gives thirty clips, then you are asked again. The part that takes
+  the pictures, `yam-capture`, starts only for Yam.app. Tried in a macOS 27 guest; not yet on macOS 15 or 26, nor on a
+  real display.
+- **`@svatah/yam-adapter-display` can be used on macOS by a program other than Yam.** `MacDriver` and `macReadiness`
+  take a launcher (`spawn`), a rule for which program should hold macOS's permissions (`holder`), and the name their
+  sentences say (`product`, which `createDisplaySurface` takes too). Left out, each is what it was: only the Yam app is
+  the right holder, and the words do not change. The package's README says what such a program has to do itself.
+
+### Changed
+
+- **Whole-screen computer use on macOS is about twice as fast.** In a macOS 27 guest (1280×800 at 2×, ten runs each,
+  medians, the display adapter alone without the permission checks): a screenshot 917 ms, was 1997; a click, the wait
+  for the screen to settle and a screenshot 1818 ms, was 3330; twenty characters typed and a screenshot 1776 ms, was
+  3775. The pictures of one frame are taken up to four at a time, and decoding and compressing them takes less time.
+  What is masked is unchanged. Not measured on a real display. A screenshot's PNG file is compressed less, so it can
+  be larger.
+
+### Fixed
+
+- **An action on a Mac application is done in the window that was read.** `surface_act` could press a control in
+  another open window of the same application, a panel for example, when both had something at the same place. It now
+  acts in the window that was read, and refuses when what is there is not what was read. An action takes about 60 ms
+  longer for it.
+
 ## [0.2.15] — 2026-12-27
 
 0.2.15 closes one way for another program on a Mac to use the Screen Recording you gave Yam. It also carries the

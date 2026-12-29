@@ -15,6 +15,7 @@ export {
   AxBridgeError,
   type AxBridge,
   type AxCommand,
+  type AxExpected,
   type AxIdentity,
   type AxNode,
   type AxPermission,

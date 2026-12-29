@@ -460,3 +460,43 @@ describe("masking's other cases (design §11.4)", () => {
     expect(countColour(decodePng(part.png), RED)).toBe(0);
   });
 });
+
+/*
+ * The mask is made a pixel's word at a time (2026-12-28). Every pixel of a
+ * random image under a random pile of windows, against the rule written
+ * plainly: the topmost visible window's pixel when it may be shown, the mask
+ * colour everywhere else, and always opaque.
+ */
+describe("every pixel is the topmost shared window's or the mask colour", () => {
+  let state = 5;
+  const next = (below: number): number => {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+    return (state >>> 8) % below;
+  };
+  it.each([0, 1, 2, 3])("whatever the windows are, and wherever the image's bytes start (offset %i)", (offset) => {
+    for (let round = 0; round < 20; round += 1) {
+      const [width, height] = [31, 23];
+      const bytes = new Uint8Array(width * height * 4 + offset);
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = next(256);
+      const image: RawImage = { width, height, data: bytes.subarray(offset) };
+      const windows = Array.from({ length: next(6) }, (_, i) =>
+        window(String(i), [IN_SCOPE, OTHER, YAM, undefined][next(4)], { x: next(40) - 8, y: next(30) - 6, width: 1 + next(25), height: 1 + next(20) }, { visible: next(5) > 0, opaque: next(5) > 0 }),
+      );
+      const origin = { x: next(3) - 1, y: next(3) - 1 };
+      const got = maskImage(image, origin, windows, { view: { executables: ["/usr/bin/editor"] }, excluded: { executables: ["/opt/Yam/yam"] } });
+      let revealed = 0;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const [dx, dy] = [x + origin.x, y + origin.y];
+          const top = windows.filter((one) => one.visible && dx >= one.bounds.x && dy >= one.bounds.y && dx < one.bounds.x + one.bounds.width && dy < one.bounds.y + one.bounds.height).at(-1);
+          const shown = top !== undefined && top.opaque && top.owner === IN_SCOPE;
+          const at = (y * width + x) * 4;
+          if (shown) revealed += 1;
+          expect([...got.image.data.subarray(at, at + 4)]).toEqual(shown ? [...image.data.subarray(at, at + 3), 255] : [...MASK_COLOUR]);
+          expect(got.withheld[y * width + x]).toBe(shown ? 0 : 1);
+        }
+      }
+      expect(got.revealed).toBe(revealed);
+    }
+  });
+});

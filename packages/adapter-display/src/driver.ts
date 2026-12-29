@@ -50,7 +50,7 @@ import type { InputOutcome } from "@svatah/yam-schema";
 import type { AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
 import type { FrameSource } from "./capture.js";
 import type { GuardSet } from "./scope.js";
-import type { DisplayPoint, ProcessIdentity, WindowInfo } from "./types.js";
+import type { DisplayPoint, ProcessIdentity, RawImage, WindowInfo } from "./types.js";
 
 export type PointerButtonName = "left" | "right" | "middle";
 
@@ -292,8 +292,41 @@ export interface WindowStatus {
 /** What a driver made of a change: sent, or refused before anything was sent, with why. */
 export type WindowChanged = { readonly sent: true } | { readonly sent: false; readonly code: string; readonly reason: string };
 
+/** What a look saw, to be compared with another of the same monitor. */
+export interface Look {
+  sameAs(other: Look): boolean;
+}
+
+/** The look at an image in display units: its size, and a sum over every 97th byte. */
+export class ImageLook implements Look {
+  private sum: string | undefined;
+  constructor(private readonly image: () => RawImage) {}
+
+  /** Worked out when it is first asked for, and once. */
+  get seen(): string {
+    if (this.sum !== undefined) return this.sum;
+    const { width, height, data } = this.image();
+    let sum = 0;
+    for (let at = 0; at < data.length; at += 97) sum = (sum * 31 + data[at]!) >>> 0;
+    this.sum = `${String(width)}x${String(height)}:${String(sum)}`;
+    return this.sum;
+  }
+
+  sameAs(other: Look): boolean {
+    return other instanceof ImageLook && other.seen === this.seen;
+  }
+}
+
 export interface DisplayDriver extends FrameSource {
   readonly name: string;
+  /**
+   * One look at a monitor, for whether the screen has stopped changing
+   * (design §12.5): compared with the look before it, and never shown, kept
+   * or resolved against. A driver whose `capture` does more than a look needs
+   * — macOS's also takes a picture of each overlay alone — has one of its own;
+   * without it, a look is a whole `capture`.
+   */
+  look?(monitor: string): Promise<Look>;
   readiness(): Promise<AdapterProbeAnswer>;
   /**
    * Run a batch: in order, each event checked against the guard where it is

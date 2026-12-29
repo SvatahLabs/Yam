@@ -276,11 +276,29 @@ export interface AxSession {
   readonly advice: string;
 }
 
+/**
+ * What was read at a path, sent with an act on it (AX-2, 2026-12-28): the
+ * script compares it with what is there now, before it acts. The read takes
+ * the application's focused window and the act System Events' first one, and
+ * a tree can change in between; an index that still exists said nothing of
+ * whether the element at it is the one that was read.
+ */
+export interface AxExpected {
+  readonly role?: string;
+  readonly title: string;
+  readonly description: string;
+}
+
+/** What to expect at a node's path: its role, when it gave one, and its two names, empty when it has none. */
+export function expectedOf(node: Pick<AxNode, "role" | "title" | "description">): AxExpected {
+  return { ...(node.role === "AXUnknown" ? {} : { role: node.role }), title: node.title ?? "", description: node.description ?? "" };
+}
+
 /** An action the bridge performs on one element, addressed by its path. */
 export type AxCommand =
-  | { readonly kind: "action"; readonly path: readonly number[]; readonly action: string }
-  | { readonly kind: "setValue"; readonly path: readonly number[]; readonly value: string }
-  | { readonly kind: "focus"; readonly path: readonly number[] }
+  | { readonly kind: "action"; readonly path: readonly number[]; readonly action: string; readonly expected?: AxExpected }
+  | { readonly kind: "setValue"; readonly path: readonly number[]; readonly value: string; readonly expected?: AxExpected }
+  | { readonly kind: "focus"; readonly path: readonly number[]; readonly expected?: AxExpected }
   | { readonly kind: "keystroke"; readonly text: string; readonly using?: readonly string[] }
   | { readonly kind: "keycode"; readonly code: number; readonly using?: readonly string[] }
   | { readonly kind: "click"; readonly at: readonly [number, number] }
@@ -1182,6 +1200,32 @@ function pause(seconds) {
 }
 
 /**
+ * The window the read takes: the focused one, then the main one, then the first of the list (AX-2). The first of
+ * the list alone is not it: an open panel without the keyboard (TextEdit's Fonts) comes first there, while the
+ * document's window is still the focused one, so what was read in the document was done in the panel.
+ */
+function windowRead(proc) {
+  const names = ["AXFocusedWindow", "AXMainWindow"];
+  for (let i = 0; i < names.length; i++) {
+    try {
+      const one = proc.attributes.byName(names[i]).value();
+      if (one !== undefined && one !== null && one.role() === "AXWindow") return one;
+    } catch (e) {
+      // Not every application answers it; the next is asked.
+    }
+  }
+  return proc.windows()[0];
+}
+
+/** An attribute as the window read writes it: text, its two separators as spaces, and empty when there is none. */
+function said(element, name) {
+  let value;
+  try { value = element.attributes.byName(name).value(); } catch (e) { return ""; }
+  if (value === undefined || value === null) return "";
+  return String(value).split(String.fromCharCode(31)).join(" ").split(String.fromCharCode(30)).join(" ");
+}
+
+/**
  * How many processes answered to the name (\`EX-07\`).
  *
  * The read path reports an ambiguous name as an ambiguity; this path did not,
@@ -1246,7 +1290,7 @@ function run(argv) {
     return JSON.stringify({ ok: true });
   }
   if (command.kind === "setSize") {
-    const window = processWithWindow(se, command.process).windows()[0];
+    const window = windowRead(processWithWindow(se, command.process));
     if (window === undefined) {
       return JSON.stringify({ ok: false, error: "no-window", matches: nameMatches(se, command.process) });
     }
@@ -1259,7 +1303,7 @@ function run(argv) {
   }
 
   const proc = processWithWindow(se, command.process);
-  let element = proc.windows()[0];
+  let element = windowRead(proc);
   if (element === undefined) {
     return JSON.stringify({ ok: false, error: "no-window", matches: nameMatches(se, command.process) });
   }
@@ -1267,6 +1311,13 @@ function run(argv) {
     const children = element.uiElements();
     if (step >= children.length) return JSON.stringify({ ok: false, error: "stale-path" });
     element = children[step];
+  }
+  // Another element at the same path: the window or its tree is not the one that was read, so nothing is done (AX-2).
+  if (command.expected !== undefined) {
+    const now = { role: said(element, "AXRole"), title: said(element, "AXTitle"), description: said(element, "AXDescription") };
+    for (const key of Object.keys(command.expected)) {
+      if (now[key] !== command.expected[key]) return JSON.stringify({ ok: false, error: "stale-path: another element is there now" });
+    }
   }
 
   try {

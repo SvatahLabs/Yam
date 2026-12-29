@@ -62,13 +62,13 @@ function helperWith(layout: readonly Display[], main: number): { helper: HelperF
     "$",
     "ObjC",
     "Ref",
-    `${MACOS_HELPER}\nreturn { answer: answer, capture: capture, set: function (o) { say = o.say; captureTo = o.captureTo; table = o.table; privateFolder = o.privateFolder; } };`,
+    `${MACOS_HELPER}\nreturn { answer: answer, capture: capture, set: function (o) { say = o.say; captureAll = o.captureAll; table = o.table; privateFolder = o.privateFolder; } };`,
   ) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns;
   const helper = make(bridge, objc, () => []);
   helper.set({
     say: (line: Record<string, unknown>) => void said.push(line),
     // screencapture's arguments, kept; an image for the display, none for a window alone.
-    captureTo: (_folder: string, name: string, args: string[]) => (name === "display" ? (shots.push(args), "iVBORw") : null),
+    captureAll: (_folder: string, wants: Array<{ name: string; args: string[] }>) => wants.map(({ name, args }) => (name === "display" ? (shots.push(args), "iVBORw") : null)),
     table: () => [],
     privateFolder: () => "/private/folder",
   });

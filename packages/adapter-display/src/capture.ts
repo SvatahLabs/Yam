@@ -17,6 +17,7 @@ import { displayConfiguration, makeFrame, monitorCalled, planFrame, type FrameRe
 import { frameMasked, maskImage } from "./mask.js";
 import { encodePng } from "./png.js";
 import { cropImage, scaleImage } from "./scale.js";
+import { clocked, clockedAsync } from "./clocks.js";
 import { revealable, type GuardSet } from "./scope.js";
 import type { Box, Monitor, RawImage, WindowInfo } from "./types.js";
 
@@ -121,7 +122,7 @@ export async function takeFrame(
   }
   const retries = options.retries ?? CAPTURE_RETRIES;
   for (let attempt = 1; attempt <= retries + 1; attempt += 1) {
-    const before = await source.windows();
+    const before = await clockedAsync("frame.list", () => source.windows(), (rows) => ({ windows: rows.length }));
     await options.betweenListingAndGrab?.(attempt);
     /*
      * The windows the frame shows, for a source whose table cannot say where a
@@ -130,15 +131,16 @@ export async function takeFrame(
      * shape-mask case).
      */
     const revealed = before.filter((one) => one.visible && revealable(one, guard) === undefined).map((one) => one.id);
-    const { image, windows } = await source.capture(monitor.id, source.shapesFromCapture === true ? { revealed } : undefined);
-    if (!sameTable(before, windows, { withoutShapes: source.shapesFromCapture === true })) continue;
-    const masked = maskImage(image, { x: m.x, y: m.y }, windows, guard);
-    const cropped = region === monitor.bounds ? masked.image : cropImage(masked.image, region.x - m.x, region.y - m.y, region.width, region.height);
+    const { image, windows } = await clockedAsync("frame.capture", () => source.capture(monitor.id, source.shapesFromCapture === true ? { revealed } : undefined), (got) => ({ width: got.image.width, height: got.image.height, revealed: revealed.length }));
+    if (!clocked("frame.compare", () => sameTable(before, windows, { withoutShapes: source.shapesFromCapture === true }))) continue;
+    const masked = clocked("frame.mask", () => maskImage(image, { x: m.x, y: m.y }, windows, guard));
+    const cropped = region === monitor.bounds ? masked.image : clocked("frame.crop", () => cropImage(masked.image, region.x - m.x, region.y - m.y, region.width, region.height));
     const plan = planFrame(region, { ...(request.maxLongEdge === undefined ? {} : { maxLongEdge: request.maxLongEdge }), ...(request.maxPixels === undefined ? {} : { maxPixels: request.maxPixels }) });
-    const scaled = scaleImage(cropped, plan.scale, plan.width, plan.height);
+    const scaled = clocked("frame.scale", () => scaleImage(cropped, plan.scale, plan.width, plan.height), () => ({ width: plan.width, height: plan.height }));
     const now = options.now?.() ?? Date.now();
     const frame = makeFrame({ display: monitor.id, region, plan, masked: frameMasked(masked, { x: m.x, y: m.y }, region, plan), takenAt: new Date(now) });
-    return { record: { frame, configuration, windows, takenAtMs: now }, png: encodePng(scaled), attempts: attempt };
+    const png = clocked("frame.encode", () => encodePng(scaled), (bytes) => ({ bytes: bytes.length, attempt }));
+    return { record: { frame, configuration, windows, takenAtMs: now }, png, attempts: attempt };
   }
   throw new FrameRefused(
     "changed during capture",

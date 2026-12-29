@@ -1467,39 +1467,61 @@ function runBatch(request) {
  * (W4-90). A tool still running past a bound of its own is ended and counts
  * as failed, so a hung one cannot keep the helper from answering.
  */
-var TOOL_BOUND_MS = 10000, TOOL_END_MS = 1000, TOOL_POLL_MS = 10;
-function spawnTool(path, args) {
+var TOOL_BOUND_MS = 10000, TOOL_END_MS = 1000, TOOL_POLL_MS = 3;
+/* How many tools run at once: a screenshot takes one for the display and one for each window it shows. */
+var TOOLS_AT_ONCE = 4;
+function startTool(job) {
   var task = $.NSTask.alloc.init;
-  task.launchPath = $(path);
-  task.arguments = $(args);
+  task.launchPath = $(job.path);
+  task.arguments = $(job.args);
   task.environment = $({ PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
   task.currentDirectoryPath = $('/');
   task.standardOutput = $.NSFileHandle.fileHandleWithNullDevice;
   task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
-  TOOL_LEFT = null;
   endingIgnored(false);
-  try { task.launch; } catch (e) { endingIgnored(true); return -1; }
+  try { task.launch; } catch (e) { endingIgnored(true); job.ended(-1, null); return null; }
   endingIgnored(true);
-  var until = now() + TOOL_BOUND_MS / 1000;
-  while (task.isRunning) {
-    beat();
-    if (now() >= until) {
-      try { task.terminate; } catch (e) { /* it ended as it was told to */ }
-      var gone = now() + TOOL_END_MS / 1000;
-      while (task.isRunning && now() < gone) { beat(); sleepMs(TOOL_POLL_MS); }
-      if (!task.isRunning) return -1;
-      // Deaf to SIGTERM (W4-90's residual): killed past a second bound, and the answer says so.
-      try { $.kill(Number(task.processIdentifier), 9); } catch (e) { /* it may have ended */ }
-      var dead = now() + TOOL_END_MS / 1000;
-      while (task.isRunning && now() < dead) { beat(); sleepMs(TOOL_POLL_MS); }
-      TOOL_LEFT = task.isRunning ? 'running' : 'killed';
-      return -1;
-    }
-    sleepMs(TOOL_POLL_MS);
-  }
-  return Number(task.terminationStatus);
+  return { task: task, job: job, until: now() + TOOL_BOUND_MS / 1000, told: 0 };
 }
-/* What the last tool that would not end was left as: "killed", or "running" past even that; null otherwise. */
+/* Whether a tool is done with; one past a bound is told to end, then killed, then left, each with a bound of its own. */
+function toolDone(one) {
+  if (!one.task.isRunning) {
+    one.job.ended(one.told === 0 ? Number(one.task.terminationStatus) : -1, one.told === 2 ? 'killed' : null);
+    return true;
+  }
+  if (now() < one.until) return false;
+  if (one.told === 2) { one.job.ended(-1, 'running'); return true; }
+  one.told += 1;
+  one.until = now() + TOOL_END_MS / 1000;
+  if (one.told === 1) { try { one.task.terminate; } catch (e) { /* it ended as it was told to */ } }
+  // Deaf to SIGTERM (W4-90's residual): killed past a second bound, and the answer says so.
+  else { try { $.kill(Number(one.task.processIdentifier), 9); } catch (e) { /* it may have ended */ } }
+  return false;
+}
+/*
+ * Runs each job's tool, at most TOOLS_AT_ONCE at a time, started in order, and
+ * returns when all are done with. A job is { path, args, ended }: ended hears
+ * the tool's exit code (-1 for one that did not start or was ended), and what
+ * one that would not end was left as: 'killed', or 'running' past even that.
+ */
+function runTools(jobs) {
+  var next = 0, running = [];
+  while (next < jobs.length || running.length) {
+    while (next < jobs.length && running.length < TOOLS_AT_ONCE) {
+      var started = startTool(jobs[next++]);
+      if (started !== null) running.push(started);
+    }
+    beat();
+    running = running.filter(function (one) { return !toolDone(one); });
+    if (running.length) sleepMs(TOOL_POLL_MS);
+  }
+}
+function spawnTool(path, args) {
+  var status = -1;
+  runTools([{ path: path, args: args, ended: function (code) { status = code; } }]);
+  return status;
+}
+/* What the display's own tool was left as, when it would not end; null otherwise. */
 var TOOL_LEFT = null;
 function noImage() {
   var said = 'macOS did not give an image of the screen';
@@ -1513,12 +1535,28 @@ function privateFolder() {
   if (!FM.createDirectoryAtPathWithIntermediateDirectoriesAttributesError($(folder), false, $({ NSFilePosixPermissions: 448 }), null)) return null;
   return folder;
 }
-function captureTo(folder, name, args) {
-  var file = folder + '/' + name + '.png';
-  var code = spawnTool('/usr/sbin/screencapture', ['-x', '-t', 'png'].concat(args).concat([file]));
-  var data = code === 0 ? $.NSData.dataWithContentsOfFile($(file)) : $();
-  FM.removeItemAtPathError($(file), null);
-  return code === 0 && !data.isNil() && Number(data.length) > 0 ? data.base64EncodedStringWithOptions(0).js : null;
+/*
+ * Takes each picture named in wants ({ name, args }), several at once, and
+ * answers them in the same order: base64, or null for one macOS did not give.
+ * Each file is read and deleted as its tool ends (D8).
+ */
+function captureAll(folder, wants) {
+  var pictures = wants.map(function () { return null; });
+  TOOL_LEFT = null;
+  runTools(wants.map(function (want, index) {
+    var file = folder + '/' + want.name + '.png';
+    return {
+      path: '/usr/sbin/screencapture',
+      args: ['-x', '-t', 'png'].concat(want.args).concat([file]),
+      ended: function (code, left) {
+        if (index === 0) TOOL_LEFT = left;
+        var data = code === 0 ? $.NSData.dataWithContentsOfFile($(file)) : $();
+        FM.removeItemAtPathError($(file), null);
+        if (code === 0 && !data.isNil() && Number(data.length) > 0) pictures[index] = data.base64EncodedStringWithOptions(0).js;
+      }
+    };
+  }));
+  return pictures;
 }
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 function capture(request) {
@@ -1530,29 +1568,53 @@ function capture(request) {
   try {
     // No grab of the window server on macOS: the table is read before and after the capture, and a capture the table
     // changed around is taken again, up to three times.
-    var before, after, png, overlays;
+    var before, after, png, overlays, clocks = { table: 0, screencapture: 0, pictures: 0, attempts: 0 }, mark;
     for (var attempt = 0; attempt < 3; attempt++) {
+      clocks.attempts += 1;
+      mark = now();
       before = table(false);
-      png = captureTo(folder, 'display', ['-D' + monitor.index]);
-      if (png === null) return { ok: false, error: 'capture', message: noImage() };
+      clocks.table += (now() - mark) * 1000; mark = now();
       // A window above the applications that covers most of the display paints only part of it (the Dock's), and a
       // window the frame shows may paint only part of its box (a transparent part shows what is below): the shape of
-      // each is where it paints, from a capture of it alone.
-      overlays = {};
-      var shown = request.revealed || [];
-      before.forEach(function (row) {
-        if (!row.owner) return;
-        var area = row.bounds.width * row.bounds.height, display = monitor.bounds.width * monitor.bounds.height;
-        var overlay = row.layer > 0 && area >= display / 4;
-        if (!overlay && shown.indexOf(row.id) < 0) return;
-        var alone = captureTo(folder, 'window-' + row.id, ['-o', '-l' + row.id]);
-        if (alone !== null) overlays[row.id] = alone;
+      // each is where it paints, from a capture of it alone. All are taken between the same two readings of the table,
+      // several at once, so that time is shorter and a window has less of it to change in.
+      var shown = request.revealed || [], display = monitor.bounds.width * monitor.bounds.height;
+      var alone = before.filter(function (row) {
+        if (!row.owner) return false;
+        return (row.layer > 0 && row.bounds.width * row.bounds.height >= display / 4) || shown.indexOf(row.id) >= 0;
       });
+      var pictures = captureAll(folder, [{ name: 'display', args: ['-D' + monitor.index] }].concat(alone.map(function (row) { return { name: 'window-' + row.id, args: ['-o', '-l' + row.id] }; })));
+      clocks.pictures += pictures.length;
+      clocks.screencapture += (now() - mark) * 1000; mark = now();
+      png = pictures[0];
+      if (png === null) return { ok: false, error: 'capture', message: noImage() };
+      overlays = {};
+      alone.forEach(function (row, index) { if (pictures[index + 1] !== null) overlays[row.id] = pictures[index + 1]; });
       after = table(false);
+      clocks.table += (now() - mark) * 1000;
       // macOS's own capture indicator comes with the capture and is in neither side (isCaptureIndicator).
       if (same(steady(before), steady(after))) break;
     }
-    return { ok: true, png: png, scaleFactor: monitor.scaleFactor, bounds: monitor.bounds, windows: after, overlays: overlays };
+    return { ok: true, png: png, scaleFactor: monitor.scaleFactor, bounds: monitor.bounds, windows: after, overlays: overlays, clocks: clocks };
+  } finally {
+    FM.removeItemAtPathError($(folder), null);
+  }
+}
+/*
+ * One look at a display, for whether it has stopped changing (design §12.5):
+ * its picture alone. Nothing of a look is shown, masked or resolved against,
+ * so no window's shape is read and the window table is not.
+ */
+function look(request) {
+  var monitor = displayCalled(request.monitor || 'primary');
+  if (!monitor) return { ok: false, error: 'no-display', message: 'There is no display called ' + plain(request.monitor) + ' here.' };
+  if (!$.CGPreflightScreenCaptureAccess()) return { ok: false, error: 'screen-recording', message: 'macOS has not given Yam Screen Recording, so it cannot take a screenshot.' };
+  var folder = privateFolder();
+  if (folder === null) return { ok: false, error: 'capture', message: 'Yam could not make a private folder for the screenshot, so it took none.' };
+  try {
+    var png = captureAll(folder, [{ name: 'display', args: ['-D' + monitor.index] }])[0];
+    if (png === null) return { ok: false, error: 'capture', message: noImage() };
+    return { ok: true, png: png, scaleFactor: monitor.scaleFactor, bounds: monitor.bounds };
   } finally {
     FM.removeItemAtPathError($(folder), null);
   }
@@ -2016,6 +2078,7 @@ function answer(request) {
     else if (op === 'windows') result = { ok: true, windows: table(!!request.titles) };
     else if (op === 'monitors') result = { ok: true, monitors: displays().map(function (d) { var one = { id: d.id, name: d.name, bounds: d.bounds, scaleFactor: d.scaleFactor }; if (d.alias) one.alias = d.alias; return one; }) };
     else if (op === 'capture') result = capture(request);
+    else if (op === 'look') result = look(request);
     else if (op === 'pointer') { var p = pointerNow(); result = { ok: true, x: p[0], y: p[1] }; }
     else if (op === 'focused') result = { ok: true, window: focusedWindow() };
     else if (op === 'hitTest') {

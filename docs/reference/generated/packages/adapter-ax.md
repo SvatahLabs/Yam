@@ -23,6 +23,7 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `AxBridgeError` | class | `export class AxBridgeError extends Error` |  |
 | `AxCheckContext` | interface | `export interface AxCheckContext` |  |
 | `AxCommand` | typealias | `export type AxCommand ` | An action the bridge performs on one element, addressed by its path. |
+| `AxExpected` | interface | `export interface AxExpected` | What was read at a path, sent with an act on it (2026-12-28): the script compares it with what is there now, before it acts. |
 | `AxHolder` | interface | `export interface AxHolder` | The program macOS holds to its per-program permissions here, as the screen helper answered it: a program's name, its path where macOS gave one, and whether it is Yam. |
 | `AxIdentity` | interface | `export interface AxIdentity` | Who a running application actually is. |
 | `AxNode` | interface | `export interface AxNode` | One accessibility element, flattened. |

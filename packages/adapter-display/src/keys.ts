@@ -13,6 +13,7 @@
  * Super on Linux.
  */
 import { CLIPBOARD_CHORDS, OS_RESERVED_CHORDS_BY_PLATFORM, STOP_CHORD, osReservedChords, type DisplayPlatform } from "@svatah/yam-contract";
+import { PRODUCT, saidFor } from "./product.js";
 
 /** The four modifiers a chord may hold, as keysyms. */
 export const MODIFIER_KEYSYMS = {
@@ -114,11 +115,12 @@ export class UnknownKey extends Error {
   constructor(
     readonly key: string,
     readonly suggestions: readonly string[],
+    product: string = PRODUCT,
   ) {
     super(
       suggestions.length === 0
-        ? `"${key}" is not a key Yam knows. ${KNOWN_NAMES} Nothing was sent.`
-        : `"${key}" is not a key Yam knows. Did you mean ${suggestions.map((one) => `"${one}"`).join(", ")}? Nothing was sent.`,
+        ? `"${key}" is not a key ${product} knows. ${saidFor(KNOWN_NAMES, product)} Nothing was sent.`
+        : `"${key}" is not a key ${product} knows. Did you mean ${suggestions.map((one) => `"${one}"`).join(", ")}? Nothing was sent.`,
     );
     this.name = "UnknownKey";
   }
