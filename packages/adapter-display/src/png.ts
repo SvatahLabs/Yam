@@ -66,6 +66,15 @@ function chunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([head, data, tail]);
 }
 
+/**
+ * How hard the image data is compressed. A frame is written once, read once
+ * and deleted, so the time to make it counts and its last few bytes do not:
+ * on a real screenshot level 3 took 16.6 ms and 244 kB, zlib's default of 6
+ * took 38.2 ms and 223 kB (the speed study, 2026-12-18). The pixels are the
+ * same at any level.
+ */
+export const DEFLATE_LEVEL = 3;
+
 /** Encode raw RGBA as a PNG. */
 export function encodePng(image: RawImage): Buffer {
   const { width, height, data } = image;
@@ -105,7 +114,7 @@ export function encodePng(image: RawImage): Buffer {
   header[10] = 0; // compression
   header[11] = 0; // filter method
   header[12] = 0; // no interlace
-  return Buffer.concat([SIGNATURE, chunk("IHDR", header), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([SIGNATURE, chunk("IHDR", header), chunk("IDAT", zlib.deflateSync(raw, { level: DEFLATE_LEVEL })), chunk("IEND", Buffer.alloc(0))]);
 }
 
 const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
