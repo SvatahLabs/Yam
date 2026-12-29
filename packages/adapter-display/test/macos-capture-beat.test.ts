@@ -157,3 +157,137 @@ describe("a screenshot's tool is waited for with the helper still answering (W4-
     expect(clock.t - tool.launchedAt!).toBeLessThanOrEqual(12.1);
   });
 });
+
+/*
+ * One frame needs a picture of the display and one of each window it shows,
+ * each a `screencapture` of its own, and they ran one after another
+ * (2026-12-28). They now run a few at a time, still between the same two
+ * readings of the window table. The bridge here gives each tool a run time of
+ * its own, by its file's name.
+ */
+describe("the pictures of one frame are taken a few at a time", () => {
+  type Row = { id: string; owner?: { pid: number }; bounds: { x: number; y: number; width: number; height: number }; layer: number };
+  const DISPLAY = { x: 0, y: 0, width: 1280, height: 800 };
+  const row = (id: string, extra: Partial<Row> = {}): Row => ({ id, owner: { pid: 900 }, bounds: { x: 0, y: 0, width: 200, height: 100 }, layer: 0, ...extra });
+
+  function helperWithTools(rows: Row[], runs: Record<string, number>, fallback = 0.1) {
+    const clock = { t: 1000 };
+    const log: Array<{ what: "table" | "start" | "end"; name?: string; at: number }> = [];
+    const beats: number[] = [];
+    const removed: string[] = [];
+    let most = 0;
+    let live = 0;
+    const nameOf = (args: string[]): string => args.at(-1)!.replace("/private/folder/", "").replace(".png", "");
+    const task = (): Record<string, unknown> => {
+      const one = { arguments: [] as string[], from: 0, over: false, told: false };
+      const finish = (): void => {
+        if (one.over) return;
+        one.over = true;
+        live -= 1;
+        log.push({ what: "end", name: nameOf(one.arguments), at: clock.t });
+      };
+      return {
+        set arguments(args: string[]) {
+          one.arguments = args;
+        },
+        get launch() {
+          one.from = clock.t;
+          live += 1;
+          most = Math.max(most, live);
+          log.push({ what: "start", name: nameOf(one.arguments), at: clock.t });
+          return undefined;
+        },
+        get isRunning() {
+          const yes = !one.told && clock.t < one.from + (runs[nameOf(one.arguments)] ?? fallback);
+          if (!yes) finish();
+          return yes;
+        },
+        get terminate() {
+          one.told = true;
+          return undefined;
+        },
+        get terminationStatus() {
+          return 0;
+        },
+      };
+    };
+    const inert: unknown = new Proxy(function () {}, {
+      get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : key === "isNil" ? () => true : inert),
+      apply: () => inert,
+      construct: () => inert as object,
+    });
+    const calls: Record<string, unknown> = {
+      NSTask: {
+        get alloc() {
+          return { init: task() };
+        },
+      },
+      NSData: { dataWithContentsOfFile: (file: string) => ({ isNil: () => false, length: 1, base64EncodedStringWithOptions: () => ({ js: `picture of ${nameOf([file])}` }) }) },
+      NSFileManager: { defaultManager: { removeItemAtPathError: (file: string) => void removed.push(file) } },
+      CGPreflightScreenCaptureAccess: () => true,
+    };
+    const bridge = new Proxy(function () {}, { get: (_target, key) => calls[key as string] ?? inert, apply: (_target, _this, args: unknown[]) => (args.length === 0 ? inert : args[0]) });
+    const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
+    const make = new Function(
+      "$",
+      "ObjC",
+      "Ref",
+      `${MACOS_HELPER}\nreturn { capture: capture, set: function (o) { say = o.say; now = o.now; sleepMs = o.sleepMs; displays = o.displays; table = o.table; privateFolder = o.privateFolder; } };`,
+    ) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns;
+    const helper = make(bridge, objc, () => []);
+    helper.set({
+      say: (line: Record<string, unknown>) => void (line["beat"] !== undefined && beats.push(clock.t)),
+      now: () => clock.t,
+      sleepMs: (ms: number) => void (clock.t += ms / 1000),
+      displays: () => [{ id: "primary", cg: 1, index: 1, name: "Main display", bounds: DISPLAY, scaleFactor: 2 }],
+      table: () => {
+        log.push({ what: "table", at: clock.t });
+        return rows;
+      },
+      privateFolder: () => "/private/folder",
+    });
+    return { helper, log, beats, removed, clock, most: () => most };
+  }
+
+  const shown = Array.from({ length: 9 }, (_, i) => row(String(i + 1)));
+  const ids = shown.map((one) => one.id);
+
+  it("runs at most four at once, every one between the two readings of the table, in far less time than one after another", () => {
+    const { helper, log, removed, clock, most } = helperWithTools(shown, {});
+    const began = clock.t;
+    const shot = helper.capture({ monitor: "primary", revealed: ids });
+    expect(most()).toBe(4);
+    expect(log[0]!.what).toBe("table");
+    expect(log.at(-1)!.what).toBe("table");
+    expect(log.filter((one) => one.what === "table")).toHaveLength(2);
+    expect(log.filter((one) => one.what === "end")).toHaveLength(10);
+    // Ten of 0.1 s: three rounds of four, not ten.
+    expect(clock.t - began).toBeLessThan(0.35);
+    for (const name of ["display", ...ids.map((id) => `window-${id}`)]) expect(removed).toContain(`/private/folder/${name}.png`);
+    expect(shot["ok"]).toBe(true);
+  });
+
+  it("gives each window its own picture, whichever ends first, and the display its own", () => {
+    const { helper } = helperWithTools(shown, { display: 0.9, "window-1": 0.7, "window-2": 0.05, "window-5": 0.4 });
+    expect(helper.capture({ monitor: "primary", revealed: ids })).toMatchObject({ png: "picture of display", overlays: Object.fromEntries(ids.map((id) => [id, `picture of window-${id}`])) });
+  });
+
+  it("takes the windows named and an overlay over the display, and no other", () => {
+    const rows = [row("1"), row("2"), row("dock", { bounds: DISPLAY, layer: 20 }), row("small", { layer: 25 }), { ...row("nobody", { bounds: DISPLAY, layer: 30 }), owner: undefined } as unknown as Row];
+    const { helper, log } = helperWithTools(rows, {});
+    expect(Object.keys(helper.capture({ monitor: "primary", revealed: ["2", "nobody"] })["overlays"] as object).sort()).toEqual(["2", "dock"]);
+    expect(log.filter((one) => one.what === "start").map((one) => one.name)).toEqual(["display", "window-2", "window-dock"]);
+  });
+
+  it("leaves out the window whose tool hangs, keeps the others, and says it is alive throughout", () => {
+    const { helper, beats, clock } = helperWithTools(shown, { "window-3": Infinity });
+    const began = clock.t;
+    const shot = helper.capture({ monitor: "primary", revealed: ids });
+    expect(shot).toMatchObject({ ok: true, png: "picture of display" });
+    expect(Object.keys(shot["overlays"] as object).sort()).toEqual(ids.filter((id) => id !== "3"));
+    expect(clock.t - began).toBeGreaterThanOrEqual(10);
+    expect(clock.t - began).toBeLessThan(10.5);
+    const marks = [began, ...beats, clock.t];
+    expect(Math.max(...marks.slice(1).map((t, i) => t - marks[i]!))).toBeLessThanOrEqual(0.3);
+  });
+});
