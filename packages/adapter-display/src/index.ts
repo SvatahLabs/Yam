@@ -2,6 +2,7 @@ export { DisplaySurface, createDisplaySurface, DISPLAY_CAPABILITIES, CANNOT_TELL
 export { registerDisplayAdapter, DISPLAY_ADAPTER } from "./register.js";
 export { displayReadiness, type DisplayReadinessOptions } from "./readiness.js";
 export { NOT_ON_THIS_COMPUTER } from "./words.js";
+export { PRODUCT, productName } from "./product.js";
 export type { Box, RawImage, ProcessIdentity, WindowInfo, EmbeddedWindow, Monitor, DisplayPoint } from "./types.js";
 export {
   FRAME_TTL_MS,
@@ -36,7 +37,7 @@ export { FakeDriver, FakeScreen, charOf, fakeBench, type FakeDriverOptions, type
 export { BenchCannot, DRIVER_CASES, Mismatch, onlyIn, runCase, type BenchWindow, type BenchWindowOptions, type DriverBench, type DriverCase } from "./conformance.js";
 export { HelperGone, PYTHON_CANDIDATES, WATCHDOG_MS, X11Driver, endHelpersStillHolding, findPython, releaseLeftPressed, x11Readiness, type X11DriverOptions, type X11Hello } from "./drivers/x11.js";
 export { X11_HELPER } from "./drivers/x11-helper.js";
-export { CAPTURE_CONFIRMED, MACOS_PRESSED, MACOS_WATCHDOG_MS, MacDriver, OSASCRIPT, captureConfirmed, forgetCaptureConfirmed, holderOf, isYamAppPath, macEndHelpersStillHolding, macReadiness, macReleaseLeftPressed, paintedShape, toPoints, type MacDriverOptions, type MacHello } from "./drivers/macos.js";
+export { CAPTURE_CONFIRMED, MACOS_PRESSED, MACOS_WATCHDOG_MS, MacDriver, OSASCRIPT, captureConfirmed, forgetCaptureConfirmed, holderOf, isYamAppPath, macEndHelpersStillHolding, macReadiness, macReleaseLeftPressed, paintedShape, toPoints, type MacCaller, type MacDriverOptions, type MacSpawn, type RightHolder, type MacHello } from "./drivers/macos.js";
 export { MACOS_HELPER } from "./drivers/macos-helper.js";
 export {
   INTEGRITY,

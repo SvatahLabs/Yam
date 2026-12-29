@@ -46,3 +46,44 @@ display, and nothing here says otherwise.
 
 There is no Windows driver, and none for Wayland: there the adapter says it
 cannot control the whole screen.
+
+## Using it from a program other than Yam
+
+`DisplaySurface` decides nothing about permission: it plans a batch, runs it
+under the guard set it is handed, and masks what that set does not cover. A
+program that uses it without Yam's broker makes those decisions itself, and
+keeps its own audit.
+
+On macOS the permissions belong to the program macOS holds responsible for the
+helper. Hand in a driver that says which program that is:
+
+```ts
+const caller = {
+  spawn: launchFromMyHelperApp, // MacSpawn
+  holder: (path) => path === "/Applications/Yuj.app/Contents/MacOS/Yuj Helper",
+  product: "Yuj",
+};
+const surface = createDisplaySurface({ product: "Yuj", driver: (options) => new MacDriver({ ...options, ...caller }) });
+const ready = await macReadiness(caller);
+```
+
+- **`spawn`** starts every program the driver needs (`/usr/bin/osascript`,
+  `/bin/ps`), with the arguments, `env` and `cwd` it is given. It answers what
+  node's `spawn` does: the started program's own `pid`, `kill` that reaches it,
+  `exit` and `error`, and each stream `stdio` calls `"pipe"`. The helper starts
+  `/usr/sbin/screencapture` itself, so that runs under the same program. Pass it
+  to `macEndHelpersStillHolding` and `macReleaseLeftPressed` too.
+- **`holder`** says whether the program macOS named is the right one. Left out,
+  only the Yam app is. A caller that uses its own launcher and leaves this out
+  is refused, not trusted. A rule that compares a path trusts whatever is at
+  that path; checking a signature is the caller's. The answer keeps the field
+  name `isYam`.
+- **`product`** is the name the sentences say: up to 40 letters, digits, spaces,
+  dots, hyphens or underscores.
+
+What it does not do for such a program: it holds no stop keys on macOS; without
+Input Monitoring it cannot tell a person's hand (the readiness row says "off"
+and is still `ok`), so a program that must stop for the person has to refuse on
+that itself; and the caller's own windows over the screen are listed like any
+other, where Yam's mark is left out. `src/readiness.ts`, the adapter it
+registers and the X11 and Windows drivers still say "Yam".

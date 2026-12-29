@@ -7,6 +7,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- **`@svatah/yam-adapter-display` can be used on macOS by a program other than Yam.** `MacDriver` and `macReadiness`
+  take a launcher (`spawn`), a rule for which program should hold macOS's permissions (`holder`), and the name their
+  sentences say (`product`, which `createDisplaySurface` takes too). Left out, each is what it was: only the Yam app is
+  the right holder, and the words do not change. The package's README says what such a program has to do itself.
+
 ## [0.2.15] — 2026-12-27
 
 0.2.15 closes one way for another program on a Mac to use the Screen Recording you gave Yam. It also carries the

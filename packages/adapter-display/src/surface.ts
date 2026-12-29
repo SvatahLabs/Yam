@@ -58,7 +58,7 @@ import {
 } from "@svatah/yam-surface";
 import { FrameRefused, takeFrame } from "./capture.js";
 import { ImageLook, OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type Look, type PhysicalInput, type PhysicalWatch, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "./driver.js";
-import { MacDriver, holderOf } from "./drivers/macos.js";
+import { MacDriver } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { WindowsDriver } from "./drivers/windows.js";
 import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, monitorCalled, toDisplay, toFrame, windowAt, windowMeant, type FrameRecord } from "./frames.js";
@@ -67,6 +67,7 @@ import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
 import { clocked, clockedAsync } from "./clocks.js";
 import { stopRegistryDir } from "./stop-registry.js";
 import type { Box, DisplayPoint, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
+import { productName, saidFor } from "./product.js";
 import { NOT_ON_THIS_COMPUTER } from "./words.js";
 
 /**
@@ -130,6 +131,11 @@ export interface DisplaySurfaceOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** The clock a person's pause is judged by; a test hands in its own. */
   readonly now?: () => number;
+  /**
+   * The name this surface's own sentences say; "Yam" when absent. A driver
+   * says its own: a caller that hands in a `MacDriver` names it there too.
+   */
+  readonly product?: string;
 }
 
 /** Why agent input was refused while a person used this computer (CC-16; CA-D04): said to the agent, to pass on. */
@@ -224,7 +230,9 @@ export class DisplaySurface implements AgentSurface {
   /** The pointer moved while the button held from the last call was down (W5-111): its release drops, over any window. */
   private heldMoved = false;
   /** Whether a person's hand can be told apart here, as the driver answered when the session opened (CA-D04). */
-  private watch: PhysicalWatch = { watching: false, reason: CANNOT_TELL };
+  private watch: PhysicalWatch;
+  /** The name the sentences say. */
+  private readonly product: string;
   /** When a person last used the keyboard or pointer, and when the pause for it ends, which the broker is told of (CC-16). */
   private lastPhysical: number | undefined;
   /** Whose the last of it was: a person's, or another program's injected input (W4-51). */
@@ -245,7 +253,15 @@ export class DisplaySurface implements AgentSurface {
    */
   private platform: "darwin" | "linux" | "win32" | undefined;
 
-  constructor(private readonly options: DisplaySurfaceOptions = {}) {}
+  constructor(private readonly options: DisplaySurfaceOptions = {}) {
+    this.product = productName(options.product);
+    this.watch = { watching: false, reason: this.said(CANNOT_TELL) };
+  }
+
+  /** One of this package's sentences, with nothing put into it yet, said for whoever uses it. */
+  private said(sentence: string): string {
+    return saidFor(sentence, this.product);
+  }
 
   private now(): number {
     return (this.options.now ?? Date.now)();
@@ -262,7 +278,7 @@ export class DisplaySurface implements AgentSurface {
 
   async openDisplay(options: DisplayOpen): Promise<void> {
     const platform = this.options.platform ?? hostPlatform();
-    if (platform !== "linux" && platform !== "darwin" && platform !== "win32") throw new UnsupportedError(NOT_ON_THIS_COMPUTER);
+    if (platform !== "linux" && platform !== "darwin" && platform !== "win32") throw new UnsupportedError(this.said(NOT_ON_THIS_COMPUTER));
     let display: string | undefined;
     if (platform === "darwin" || platform === "win32") {
       // One window server (one desktop on Windows), its displays named by the driver: the main one is "primary".
@@ -270,7 +286,7 @@ export class DisplaySurface implements AgentSurface {
     } else {
       const env = this.options.env ?? process.env;
       display = options.id === "primary" ? env["DISPLAY"] : options.id;
-      if (display === undefined || display === "") throw new SessionError("There is no screen to reach here: no display is set for Yam.");
+      if (display === undefined || display === "") throw new SessionError(`There is no screen to reach here: no display is set for ${this.product}.`);
     }
     /*
      * Opened only to look (W4-146): one masked screenshot of an application's
@@ -319,7 +335,7 @@ export class DisplaySurface implements AgentSurface {
     this.onPresence = options.onPresence;
     this.watch =
       driver.watchPhysical === undefined
-        ? { watching: false, reason: CANNOT_TELL }
+        ? { watching: false, reason: this.said(CANNOT_TELL) }
         : await driver.watchPhysical((input) => this.physical(input)).catch((error: unknown) => ({ watching: false as const, reason: error instanceof Error ? error.message : String(error) }));
     this.onPresence?.(this.presence());
   }
@@ -423,7 +439,7 @@ export class DisplaySurface implements AgentSurface {
   }
 
   osHolder(): { readonly program: string; readonly isYam: boolean } | undefined {
-    return this.driver instanceof MacDriver ? holderOf(this.driver.hello) : undefined;
+    return this.driver instanceof MacDriver ? this.driver.osHolder() : undefined;
   }
 
   heldButton(): { readonly button: "left" | "middle" | "right" } | undefined {
@@ -501,11 +517,11 @@ export class DisplaySurface implements AgentSurface {
    */
   async nameDisplay(name: string, options: { readonly stateDir: string }): Promise<DisplayNamed> {
     const platform = this.options.platform ?? hostPlatform();
-    if (platform !== "linux" && platform !== "darwin" && platform !== "win32") throw new UnsupportedError(NOT_ON_THIS_COMPUTER);
+    if (platform !== "linux" && platform !== "darwin" && platform !== "win32") throw new UnsupportedError(this.said(NOT_ON_THIS_COMPUTER));
     const wanted = name.trim();
     const env = this.options.env ?? process.env;
     const own = platform === "linux" ? env["DISPLAY"] : "primary";
-    if (own === undefined || own === "") throw new SessionError("There is no screen to reach here: no display is set for Yam.");
+    if (own === undefined || own === "") throw new SessionError(`There is no screen to reach here: no display is set for ${this.product}.`);
     const session = platform === "linux" ? xDisplayName(own) : "primary";
     if (platform === "linux" && namesAnXDisplay(wanted) && xDisplayName(wanted) !== session) {
       // Another X display: itself, when it can be reached.
@@ -648,6 +664,7 @@ export class DisplaySurface implements AgentSurface {
     const focused = await driver.focused().catch(() => undefined);
     const plan = await planBatch(request.events, {
       ...own,
+      product: this.product,
       ...(this.platform === undefined ? {} : { platform: this.platform }),
       ...(frame.record === undefined ? {} : { frame: frame.record }),
       ...(through === undefined ? {} : { through }),
@@ -767,7 +784,7 @@ export class DisplaySurface implements AgentSurface {
       };
     }
     const heldBefore = driver.held() !== undefined;
-    const run = await clockedAsync("input.dispatch", () => runInput(driver, request.events, { monitors: this.ownMonitors(monitors), ...(this.platform === undefined ? {} : { platform: this.platform }), ...(this.monitor === undefined ? {} : { holds: this.monitor }), ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal), (done) => ({ events: request.events.length, outcomes: done.outcomes.length }));
+    const run = await clockedAsync("input.dispatch", () => runInput(driver, request.events, { product: this.product, monitors: this.ownMonitors(monitors), ...(this.platform === undefined ? {} : { platform: this.platform }), ...(this.monitor === undefined ? {} : { holds: this.monitor }), ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS, ...(options.person === true ? { person: true } : {}) }, options.signal), (done) => ({ events: request.events.length, outcomes: done.outcomes.length }));
     // The helper's own refusal for a person, mid-batch or in the grace (CC-16): what to do next, and until when, as the surface's says.
     // Not the desktop's own layer over the point (W5-866), which no hand holds: its words say what helps, and no wait for a release.
     const byHand = (one: InputRun["outcomes"][number]): boolean => one.code === OUTCOME_CODES.person && one.details?.["kind"] !== "notification";
@@ -919,10 +936,10 @@ export class DisplaySurface implements AgentSurface {
       if (guard.clipboardRead !== true) return { refused: { code: "PERMISSION_REQUIRED", message: "Reading the clipboard was not allowed. Nothing was read.", details: { kind: "grant", permissions: ["clipboard.read"] } } };
       const now = await driver.clipboard({ action: "read" });
       if (now.concealed === true) {
-        return { refused: { code: "PERMISSION_REQUIRED", message: "What is on the clipboard was marked by the program that copied it, often a password manager, as not to be shown, so Yam does not read it out.", details: { kind: "excluded" } } };
+        return { refused: { code: "PERMISSION_REQUIRED", message: this.said("What is on the clipboard was marked by the program that copied it, often a password manager, as not to be shown, so Yam does not read it out."), details: { kind: "excluded" } } };
       }
       if (now.owner !== undefined && covers({ id: "clipboard", owner: now.owner, bounds: { x: 0, y: 0, width: 0, height: 0 }, overrideRedirect: false, opaque: true, visible: false }, { all: true }, guard.excluded) === "excluded") {
-        return { refused: { code: "PERMISSION_REQUIRED", message: "What is on the clipboard was put there by a program no agent may use, so Yam does not read it out.", details: { kind: "excluded" } } };
+        return { refused: { code: "PERMISSION_REQUIRED", message: this.said("What is on the clipboard was put there by a program no agent may use, so Yam does not read it out."), details: { kind: "excluded" } } };
       }
       const result: ClipboardResult = now.text === undefined ? { action: "read", empty: true, length: 0, verified: true } : { action: "read", text: now.text, length: [...now.text].length, verified: true };
       return { result };
@@ -1017,7 +1034,8 @@ export class DisplaySurface implements AgentSurface {
     const guard = options.guard;
     const refusal = covers(window, guard.windows ?? {}, guard.excluded, guard.sensitive);
     if (refusal !== undefined) {
-      const [code, message] = WINDOW_REFUSAL[refusal];
+      const [code, sentence] = WINDOW_REFUSAL[refusal];
+      const message = this.said(sentence);
       return { refused: { code, message, details: { kind: refusal === "excluded" ? "excluded" : "grant", permissions: ["window.manage"] } } };
     }
     const scale = record?.frame.scale ?? 1;
