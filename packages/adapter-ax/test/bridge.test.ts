@@ -23,7 +23,7 @@ import {
   PERFORM_SCRIPT,
   type runOsascript,
 } from "../src/index.js";
-import { ambiguityAware, parseWindow } from "../src/bridge.js";
+import { ambiguityAware, expectedOf, parseWindow } from "../src/bridge.js";
 
 type Run = typeof runOsascript;
 
@@ -825,6 +825,67 @@ describe("the perform script chooses the process that owns a window (P8-F1)", ()
     expect(error).toBeInstanceOf(AxBridgeError);
     expect((error as AxBridgeError).message).toContain('Nothing was sent: "Yam" is in front, not "TextEdit"');
     expect((error as AxBridgeError).reason).toBe("not-in-front");
+  });
+
+  /*
+   * AX-2 (2026-12-28): the read takes the focused window, the act System
+   * Events' first, and a path is only indexes. An index that is there in both
+   * pressed whatever was at it. What was read goes with the act, and the
+   * script compares it first.
+   */
+  describe("acts only on the element that was read (AX-2)", () => {
+    const showing = (mark: { done: string[] }, attributes: Record<string, string>): FakeProcess => ({
+      name: "Yam",
+      children: [
+        {
+          actions: { byName: (name: string) => ({ perform: () => void mark.done.push(name) }) },
+          attributes: {
+            // As JXA has it: `value()` reads, throwing for an attribute the element does not have, and `value = …` sets.
+            byName: (name: string) =>
+              Object.defineProperty({}, "value", {
+                get: () => () => {
+                  if (attributes[name] === undefined) throw new Error("Can't get object.");
+                  return attributes[name];
+                },
+                set: (value: unknown) => void mark.done.push(`${name}=${String(value)}`),
+              }),
+          },
+        },
+      ],
+    });
+    const expected = { role: "AXButton", title: "Save", description: "" };
+
+    it("presses, focuses and sets when the role and both names are the ones read", () => {
+      const mark = { done: [] as string[] };
+      const there = [showing(mark, { AXRole: "AXButton", AXTitle: "Save" })];
+      expect(perform({ kind: "action", path: [0], action: "AXPress", expected, process: "Yam" }, there).answer).toEqual({ ok: true });
+      expect(perform({ kind: "focus", path: [0], expected, process: "Yam" }, there).answer).toEqual({ ok: true });
+      expect(perform({ kind: "setValue", path: [0], value: "x", expected, process: "Yam" }, there).answer).toEqual({ ok: true });
+      expect(mark.done).toEqual(["AXPress", "AXFocused=true", "AXValue=x"]);
+    });
+
+    it.each([
+      ["another title", { AXRole: "AXButton", AXTitle: "Delete" }],
+      ["another role", { AXRole: "AXCheckBox", AXTitle: "Save" }],
+      ["a description the read did not have", { AXRole: "AXButton", AXTitle: "Save", AXDescription: "and quit" }],
+      ["no title now", { AXRole: "AXButton" }],
+    ])("does nothing when there is %s at the path, and says the path is stale", (_what, attributes) => {
+      for (const command of [{ kind: "action", action: "AXPress" }, { kind: "focus" }, { kind: "setValue", value: "x" }]) {
+        const mark = { done: [] as string[] };
+        const { answer } = perform({ ...command, path: [0], expected, process: "Yam" }, [showing(mark, attributes)]);
+        expect(answer.ok).toBe(false);
+        // The words `press` re-reads the window for, and finds the control again.
+        expect(answer.error).toMatch(/^stale-path/);
+        expect(mark.done).toEqual([]);
+      }
+    });
+
+    it("leaves out a role the read could not name, and reads names as the window read writes them", () => {
+      expect(expectedOf({ role: "AXUnknown" })).toEqual({ title: "", description: "" });
+      const mark = { done: [] as string[] };
+      const { answer } = perform({ kind: "action", path: [0], action: "AXPress", expected: { title: "a b", description: "" }, process: "Yam" }, [showing(mark, { AXRole: "AXGroup", AXTitle: "a\u001fb" })]);
+      expect(answer).toEqual({ ok: true });
+    });
   });
 
   it("still answers `no-window` when not one of them has a window", () => {

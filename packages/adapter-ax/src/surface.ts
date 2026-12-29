@@ -76,11 +76,13 @@ import {
 import {
   automationAdvice,
   automationRefused,
+  expectedOf,
   heldByTheHelper,
   osascriptBridge,
   screenHelperHolder,
   AxBridgeError,
   type AxBridge,
+  type AxExpected,
   type AxHolder,
   type AxSnapshotCost,
   type AxWindow,
@@ -186,6 +188,9 @@ export interface AxAdapterOptions {
   /** The commands a launch, a reopen and a quit run (YB-01): the system's unless given. Injected by the tests. */
   readonly runner?: Runner;
 }
+
+/** Where a node is, and what was read there, for the act to find the same before it does anything (AX-2). */
+const addressed = (node: AxSnapshotNode): { path: readonly number[]; expected: AxExpected } => ({ path: node.path, expected: expectedOf(node.source) });
 
 /** The bridge's refusals that come before anything is sent (YB-01). */
 const NOT_SENT = new Set(["ambiguous", "not-in-front", "no-window"]);
@@ -914,7 +919,7 @@ export class AxSurface implements AgentSurface {
         // `AXShowMenu` is the accessible right-click, and it is what a control
         // with a context menu declares.
         if (node.source.actions?.includes("AXShowMenu") === true) {
-          await bridge.perform({ kind: "action", path: node.path, action: "AXShowMenu" });
+          await bridge.perform({ kind: "action", ...addressed(node), action: "AXShowMenu" });
         } else {
           await bridge.perform({ kind: "click", at: this.centreOf(node) });
         }
@@ -955,7 +960,7 @@ export class AxSurface implements AgentSurface {
          * outside it, there is nothing this bridge can do, and it says so.
          */
         if (node.source.actions?.includes("AXScrollToVisible") === true) {
-          await bridge.perform({ kind: "action", path: node.path, action: "AXScrollToVisible" });
+          await bridge.perform({ kind: "action", ...addressed(node), action: "AXScrollToVisible" });
           await this.refresh();
           return { ok: true };
         }
@@ -978,7 +983,7 @@ export class AxSurface implements AgentSurface {
       case "type": {
         const node = need(ref);
         const value = str("value", "");
-        await bridge.perform({ kind: "focus", path: node.path });
+        await bridge.perform({ kind: "focus", ...addressed(node) });
         /*
          * Web content is typed into, never assigned to (P-W2-F13).
          *
@@ -1005,7 +1010,7 @@ export class AxSurface implements AgentSurface {
         const assignable =
           node.source.actions?.includes("AXSetValue") === true || node.value !== undefined;
         if (assignable && !webContent) {
-          await bridge.perform({ kind: "setValue", path: node.path, value });
+          await bridge.perform({ kind: "setValue", ...addressed(node), value });
         } else {
           /*
            * Frontmost first. `keystroke` is System Events typing into whatever
@@ -1015,7 +1020,7 @@ export class AxSurface implements AgentSurface {
            * is half of why it was reached for.
            */
           await bridge.perform({ kind: "activate" });
-          await bridge.perform({ kind: "focus", path: node.path });
+          await bridge.perform({ kind: "focus", ...addressed(node) });
           /* ⌘A, then the text: replace, as assignment would have. */
           await bridge.perform({ kind: "keystroke", text: "a", using: ["command down"] });
           await bridge.perform({ kind: "keystroke", text: value });
@@ -1026,8 +1031,8 @@ export class AxSurface implements AgentSurface {
 
       case "clear": {
         const node = need(ref);
-        await bridge.perform({ kind: "focus", path: node.path });
-        await bridge.perform({ kind: "setValue", path: node.path, value: "" });
+        await bridge.perform({ kind: "focus", ...addressed(node) });
+        await bridge.perform({ kind: "setValue", ...addressed(node), value: "" });
         await this.refresh();
         return { ok: true };
       }
@@ -1051,7 +1056,7 @@ export class AxSurface implements AgentSurface {
       case "press": {
         // The chord first: one this adapter cannot press is refused before anything is focused.
         const chord = keyChord(str("key"));
-        if (ref !== undefined) await bridge.perform({ kind: "focus", path: need(ref).path });
+        if (ref !== undefined) await bridge.perform({ kind: "focus", ...addressed(need(ref)) });
         if (chord.code !== undefined) {
           await bridge.perform({
             kind: "keycode",
@@ -1312,7 +1317,7 @@ export class AxSurface implements AgentSurface {
     for (;;) {
       try {
         if (target.source.actions?.includes("AXPress") === true) {
-          await this.live().perform({ kind: "action", path: target.path, action: "AXPress" });
+          await this.live().perform({ kind: "action", ...addressed(target), action: "AXPress" });
         } else {
           await this.live().perform({ kind: "click", at: this.centreOf(target) });
         }
