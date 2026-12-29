@@ -20,7 +20,8 @@
  * samples, interlacing, a bad CRC, a missing chunk and trailing garbage in
  * the image data — each with what was wrong.
  */
-import { deflateSync, inflateSync } from "node:zlib";
+import * as zlib from "node:zlib";
+import { OPAQUE, wordsOf } from "./pixels.js";
 import type { RawImage } from "./types.js";
 
 export class UnsupportedPng extends Error {
@@ -42,7 +43,15 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
+/** Node's own CRC, where it has one (22.2 and later): the package runs on 22.0. */
+const nativeCrc32: ((data: Uint8Array, value?: number) => number) | undefined = (zlib as { crc32?: (data: Uint8Array, value?: number) => number }).crc32;
+
 function crc32(...parts: Buffer[]): number {
+  return nativeCrc32 === undefined ? tableCrc32(...parts) : parts.reduce((value, part) => nativeCrc32(part, value), 0);
+}
+
+/** The same sum in JavaScript, for a Node without its own. */
+export function tableCrc32(...parts: Buffer[]): number {
   let c = 0xffffffff;
   for (const part of parts) for (let i = 0; i < part.length; i += 1) c = CRC_TABLE[(c ^ part[i]!) & 0xff]! ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
@@ -62,9 +71,11 @@ export function encodePng(image: RawImage): Buffer {
   const { width, height, data } = image;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) throw new RangeError("A PNG needs a whole, positive size.");
   if (data.length !== width * height * 4) throw new RangeError(`${String(width)}×${String(height)} RGBA is ${String(width * height * 4)} bytes; this is ${String(data.length)}.`);
+  const words = wordsOf(data);
+  const alpha = OPAQUE | 0;
   let opaque = true;
-  for (let i = 3; i < data.length; i += 4) {
-    if (data[i] !== 255) {
+  for (let p = 0; p < words.length; p += 1) {
+    if ((words[p]! & alpha) !== alpha) {
       opaque = false;
       break;
     }
@@ -76,9 +87,8 @@ export function encodePng(image: RawImage): Buffer {
     const line = y * (stride + 1);
     raw[line] = 0;
     if (opaque) {
-      for (let x = 0; x < width; x += 1) {
-        const from = (y * width + x) * 4;
-        const to = line + 1 + x * 3;
+      const end = line + 1 + stride;
+      for (let from = y * width * 4, to = line + 1; to < end; from += 4, to += 3) {
         raw[to] = data[from]!;
         raw[to + 1] = data[from + 1]!;
         raw[to + 2] = data[from + 2]!;
@@ -95,21 +105,89 @@ export function encodePng(image: RawImage): Buffer {
   header[10] = 0; // compression
   header[11] = 0; // filter method
   header[12] = 0; // no interlace
-  return Buffer.concat([SIGNATURE, chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([SIGNATURE, chunk("IHDR", header), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 
 const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 
-function paeth(a: number, b: number, c: number): number {
-  const p = a + b - c;
-  const pa = Math.abs(p - a);
-  const pb = Math.abs(p - b);
-  const pc = Math.abs(p - c);
-  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+/** A PNG read as far as its filtered lines: everything about it checked but the filter bytes. */
+interface FilteredPng {
+  readonly width: number;
+  readonly height: number;
+  readonly colour: number;
+  readonly channels: number;
+  /** Each line: its filter byte, then `width * channels` bytes. */
+  readonly raw: Buffer;
+  readonly palette: Buffer | undefined;
+  readonly transparency: Buffer | undefined;
 }
 
-/** Decode a PNG to raw RGBA, or refuse it and say why. */
-export function decodePng(png: Uint8Array): RawImage {
+/** The most `inflateSync` is given to write into at once, whatever size a header claims. */
+const INFLATE_CHUNK_MAX = 64 * 1024 * 1024;
+
+/**
+ * Undo the filters of the bytes `first`, `first + step`, … of every line. At
+ * 8 bits a sample a filter reads only the same channel of the pixel to the
+ * left, above, and above left, so one channel can be undone without the rest:
+ * `step` 1 is every byte, `step` = `channels` one channel, packed.
+ *
+ * One loop for each filter, with a line's first pixel and the first line
+ * (nothing to the left; nothing above) taken apart: this runs over every byte
+ * of a display, and deciding the filter at each byte was most of a decode.
+ */
+function unfilter(png: FilteredPng, only?: number): Uint8Array {
+  const { raw, height, width, channels } = png;
+  const lineIn = width * channels + 1;
+  const step = only === undefined ? 1 : channels;
+  const first = only ?? 0;
+  /** How far back the pixel to the left is, in what is written. */
+  const left = only === undefined ? channels : 1;
+  const stride = only === undefined ? width * channels : width;
+  const lines = new Uint8Array(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[y * lineIn]!;
+    let from = y * lineIn + 1 + first;
+    let to = y * stride;
+    const start = to + left;
+    const end = to + stride;
+    // A Uint8Array keeps the low eight bits of what is put in it, which is the sum PNG means.
+    if (filter === 0 || (filter === 2 && y === 0)) {
+      if (step === 1) lines.set(raw.subarray(from, from + stride), to);
+      else for (; to < end; to += 1, from += step) lines[to] = raw[from]!;
+    } else if (filter === 1 || (filter === 4 && y === 0)) {
+      // Paeth with nothing above is the byte to the left.
+      for (; to < start; to += 1, from += step) lines[to] = raw[from]!;
+      for (; to < end; to += 1, from += step) lines[to] = raw[from]! + lines[to - left]!;
+    } else if (filter === 2) {
+      for (; to < end; to += 1, from += step) lines[to] = raw[from]! + lines[to - stride]!;
+    } else if (filter === 3 && y === 0) {
+      for (; to < start; to += 1, from += step) lines[to] = raw[from]!;
+      for (; to < end; to += 1, from += step) lines[to] = raw[from]! + (lines[to - left]! >> 1);
+    } else if (filter === 3) {
+      for (; to < start; to += 1, from += step) lines[to] = raw[from]! + (lines[to - stride]! >> 1);
+      for (; to < end; to += 1, from += step) lines[to] = raw[from]! + ((lines[to - left]! + lines[to - stride]!) >> 1);
+    } else if (filter === 4) {
+      // Paeth with nothing to the left is the byte above.
+      for (; to < start; to += 1, from += step) lines[to] = raw[from]! + lines[to - stride]!;
+      for (; to < end; to += 1, from += step) {
+        const a = lines[to - left]!;
+        const b = lines[to - stride]!;
+        const c = lines[to - stride - left]!;
+        const toA = b - c;
+        const toB = a - c;
+        const toC = toA + toB;
+        const pa = toA < 0 ? -toA : toA;
+        const pb = toB < 0 ? -toB : toB;
+        const pc = toC < 0 ? -toC : toC;
+        lines[to] = raw[from]! + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+      }
+    } else throw new UnsupportedPng(`line ${String(y)} uses filter type ${String(filter)}`);
+  }
+  return lines;
+}
+
+/** Read a PNG as far as its filtered lines, or refuse it and say why. */
+function readPng(png: Uint8Array): FilteredPng {
   const buffer = Buffer.from(png.buffer, png.byteOffset, png.byteLength);
   if (buffer.length < SIGNATURE.length || !buffer.subarray(0, 8).equals(SIGNATURE)) throw new UnsupportedPng("it does not start with the PNG signature");
   let offset = 8;
@@ -154,44 +232,22 @@ export function decodePng(png: Uint8Array): RawImage {
   const stride = width * channels;
   let raw: Buffer;
   try {
-    raw = inflateSync(Buffer.concat(idat));
+    // Into one buffer of the size it needs: by zlib's default it comes in 16 kB pieces, joined at the end.
+    raw = zlib.inflateSync(idat.length === 1 ? idat[0]! : Buffer.concat(idat), { chunkSize: Math.min(INFLATE_CHUNK_MAX, (stride + 1) * height + 64) });
   } catch (error) {
     throw new UnsupportedPng(`its image data does not decompress (${error instanceof Error ? error.message : String(error)})`);
   }
   if (raw.length !== (stride + 1) * height) throw new UnsupportedPng(`its image data is ${String(raw.length)} bytes, not the ${String((stride + 1) * height)} its size needs`);
-  const lines = Buffer.alloc(stride * height);
-  for (let y = 0; y < height; y += 1) {
-    const filter = raw[y * (stride + 1)]!;
-    const from = y * (stride + 1) + 1;
-    const to = y * stride;
-    for (let i = 0; i < stride; i += 1) {
-      const x = raw[from + i]!;
-      const a = i >= channels ? lines[to + i - channels]! : 0;
-      const b = y > 0 ? lines[to - stride + i]! : 0;
-      const c = y > 0 && i >= channels ? lines[to - stride + i - channels]! : 0;
-      let value: number;
-      switch (filter) {
-        case 0:
-          value = x;
-          break;
-        case 1:
-          value = x + a;
-          break;
-        case 2:
-          value = x + b;
-          break;
-        case 3:
-          value = x + ((a + b) >> 1);
-          break;
-        case 4:
-          value = x + paeth(a, b, c);
-          break;
-        default:
-          throw new UnsupportedPng(`line ${String(y)} uses filter type ${String(filter)}`);
-      }
-      lines[to + i] = value & 0xff;
-    }
-  }
+  return { width, height, colour, channels, raw, palette, transparency };
+}
+
+/** Decode a PNG to raw RGBA, or refuse it and say why. */
+export function decodePng(png: Uint8Array): RawImage {
+  const read = readPng(png);
+  const { width, height, colour, channels, palette, transparency } = read;
+  const lines = unfilter(read);
+  // RGBA as it is, which is what macOS's screencapture writes.
+  if (colour === 6) return { width, height, data: lines };
   /*
    * A colour key on grey and RGB (W3A-15): tRNS names the one sample value that
    * is transparent, as 16-bit values whose low byte is the 8-bit sample. It was
@@ -208,6 +264,15 @@ export function decodePng(png: Uint8Array): RawImage {
     rgbKey = [transparency.readUInt16BE(0), transparency.readUInt16BE(2), transparency.readUInt16BE(4)];
   }
   const out = new Uint8Array(width * height * 4);
+  if (colour === 2 && rgbKey === undefined) {
+    for (let at = 0, o = 0; o < out.length; at += 3, o += 4) {
+      out[o] = lines[at]!;
+      out[o + 1] = lines[at + 1]!;
+      out[o + 2] = lines[at + 2]!;
+      out[o + 3] = 255;
+    }
+    return { width, height, data: out };
+  }
   for (let p = 0; p < width * height; p += 1) {
     const at = p * channels;
     const o = p * 4;
@@ -231,16 +296,25 @@ export function decodePng(png: Uint8Array): RawImage {
         out[o + 3] = transparency !== undefined && index < transparency.length ? transparency[index]! : 255;
         break;
       }
-      case 4:
+      default: // grey with alpha: 6 is answered above, and no other is let in
         out[o] = out[o + 1] = out[o + 2] = lines[at]!;
         out[o + 3] = lines[at + 1]!;
-        break;
-      default:
-        out[o] = lines[at]!;
-        out[o + 1] = lines[at + 1]!;
-        out[o + 2] = lines[at + 2]!;
-        out[o + 3] = lines[at + 3]!;
     }
   }
   return { width, height, data: out };
+}
+
+/**
+ * A PNG's alpha alone, one byte a pixel, as `decodePng` would read it, or
+ * refused as it would be. For RGBA — a window captured alone — only that
+ * channel is undone, a quarter of the work.
+ */
+export function decodeAlpha(png: Uint8Array): { readonly width: number; readonly height: number; readonly alpha: Uint8Array } {
+  const read = readPng(png);
+  const { width, height, colour } = read;
+  if (colour === 4 || colour === 6) return { width, height, alpha: unfilter(read, colour === 6 ? 3 : 1) };
+  const { data } = decodePng(png);
+  const alpha = new Uint8Array(width * height);
+  for (let p = 0; p < alpha.length; p += 1) alpha[p] = data[p * 4 + 3]!;
+  return { width, height, alpha };
 }
