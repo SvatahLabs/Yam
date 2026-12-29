@@ -19,8 +19,8 @@ import { PRODUCT, helperSaidFor, productName, saidFor } from "../src/product.js"
 
 const STAND_IN = String.raw`
 const fs = require("node:fs"), path = require("node:path");
-const [mode, ...args] = process.argv.slice(2);
-const config = JSON.parse(args[args.length - 1]);
+const [mode, last] = process.argv.slice(2);
+const config = JSON.parse(last);
 if (config.releaseOnly) process.exit(0);
 const say = (one) => process.stdout.write(JSON.stringify(one) + "\n");
 if (config.releaseLeft) { say({ releasedLeft: [{ pid: 7, names: ["Shift_L"] }] }); process.exit(0); }
@@ -70,7 +70,8 @@ function launcher(mode = ""): { spawn: MacSpawn; started: Started[] } {
     started,
     spawn: (command, args, options) => {
       started.push({ command, args, options });
-      const run = command === "/bin/ps" ? ["-e", ""] : [file, mode, ...args];
+      // The configuration alone: with the helper's script beside it, the command line is longer than Windows takes.
+      const run = command === "/bin/ps" ? ["-e", ""] : [file, mode, args.at(-1)!];
       return spawn(process.execPath, run, { ...options, stdio: [...options.stdio] });
     },
   };

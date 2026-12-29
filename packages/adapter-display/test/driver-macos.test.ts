@@ -425,7 +425,8 @@ describe("one look at the display, for the settle", () => {
   };
   const still = (x: number, y: number): [number, number, number, number] => [x * 3, y * 4, 90, 255];
 
-  it("is alike for the same pixels however they are packed, and not for others", async () => {
+  // The stand-in osascript is a script run by its #! line, which Windows does not run.
+  it.skipIf(process.platform === "win32")("is alike for the same pixels however they are packed, and not for others", async () => {
     const helper = fake();
     const driver = new MacDriver({ osascript: helper.osascript, script: "yam", stateDir: helper.state });
     const seen = async (picture: string): Promise<Look> => {
