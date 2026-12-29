@@ -55,59 +55,64 @@ export function scaleImage(image: RawImage, scale: number, width: number, height
   }
   const across = spans(image.width, width, scale);
   const down = spans(image.height, height, scale);
-  // Horizontal pass: every source row, averaged across into `width` columns.
-  const rows = new Float64Array(image.height * width * 4);
+  /*
+   * A source row is averaged across into `line` when an output row first needs
+   * it, and added into `sums` by its weight down. Two output rows share at
+   * most the source row their edge falls in, which is the last one averaged,
+   * so one row is kept rather than every row of the display. The additions
+   * are in the order they always were, so every sum is the same number.
+   */
   const src = image.data;
-  for (let y = 0; y < image.height; y += 1) {
-    const rowIn = y * image.width * 4;
-    const rowOut = y * width * 4;
-    for (let x = 0; x < width; x += 1) {
-      const span = across[x]!;
+  const widest = Math.max(...across.map((span) => span.weights.length));
+  const firsts = Int32Array.from(across, (span) => span.first * 4);
+  const counts = Int32Array.from(across, (span) => span.weights.length);
+  const weights = new Float64Array(width * widest);
+  across.forEach((span, x) => weights.set(span.weights, x * widest));
+  const colWeights = Float64Array.from(across, (span) => span.weights.reduce((sum, one) => sum + one, 0));
+  const line = new Float64Array(width * 4);
+  let held = -1;
+  const average = (row: number): void => {
+    if (row === held) return;
+    held = row;
+    const rowIn = row * image.width * 4;
+    for (let x = 0, o = 0; x < width; x += 1, o += 4) {
       let r = 0;
       let g = 0;
       let b = 0;
       let a = 0;
-      for (let k = 0; k < span.weights.length; k += 1) {
-        const w = span.weights[k]!;
-        const at = rowIn + (span.first + k) * 4;
+      const end = x * widest + counts[x]!;
+      for (let k = x * widest, at = rowIn + firsts[x]!; k < end; k += 1, at += 4) {
+        const w = weights[k]!;
         r += src[at]! * w;
         g += src[at + 1]! * w;
         b += src[at + 2]! * w;
         a += src[at + 3]! * w;
       }
-      const o = rowOut + x * 4;
-      rows[o] = r;
-      rows[o + 1] = g;
-      rows[o + 2] = b;
-      rows[o + 3] = a;
+      line[o] = r;
+      line[o + 1] = g;
+      line[o + 2] = b;
+      line[o + 3] = a;
     }
-  }
-  // Vertical pass, then divide by the area each output pixel covered.
-  const colWeights = across.map((span) => span.weights.reduce((sum, one) => sum + one, 0));
+  };
+  const sums = new Float64Array(width * 4);
   const out = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y += 1) {
     const span = down[y]!;
     let rowWeight = 0;
-    for (let k = 0; k < span.weights.length; k += 1) rowWeight += span.weights[k]!;
-    for (let x = 0; x < width; x += 1) {
+    sums.fill(0);
+    for (let k = 0; k < span.weights.length; k += 1) {
+      const w = span.weights[k]!;
+      rowWeight += w;
+      average(span.first + k);
+      for (let i = 0; i < sums.length; i += 1) sums[i]! += line[i]! * w;
+    }
+    // Divided by the area each output pixel covered.
+    for (let x = 0, i = 0, o = y * width * 4; x < width; x += 1, i += 4, o += 4) {
       const area = rowWeight * colWeights[x]!;
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      let a = 0;
-      for (let k = 0; k < span.weights.length; k += 1) {
-        const w = span.weights[k]!;
-        const at = ((span.first + k) * width + x) * 4;
-        r += rows[at]! * w;
-        g += rows[at + 1]! * w;
-        b += rows[at + 2]! * w;
-        a += rows[at + 3]! * w;
-      }
-      const o = (y * width + x) * 4;
-      out[o] = clamp(r / area);
-      out[o + 1] = clamp(g / area);
-      out[o + 2] = clamp(b / area);
-      out[o + 3] = clamp(a / area);
+      out[o] = clamp(sums[i]! / area);
+      out[o + 1] = clamp(sums[i + 1]! / area);
+      out[o + 2] = clamp(sums[i + 2]! / area);
+      out[o + 3] = clamp(sums[i + 3]! / area);
     }
   }
   return { width, height, data: out };
