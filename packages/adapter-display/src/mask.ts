@@ -31,7 +31,6 @@
  * mask colour does not.
  */
 import type { MaskReason } from "@svatah/yam-schema";
-import { OPAQUE, wordOf, wordsOf } from "./pixels.js";
 import type { FramePlan } from "./frames.js";
 import { revealable, type GuardSet } from "./scope.js";
 import type { Box, RawImage, WindowInfo } from "./types.js";
@@ -118,28 +117,25 @@ export function maskImage(image: RawImage, origin: { readonly x: number; readonl
       });
     }
   });
-  /*
-   * Starting from nothing holds here too: every pixel of the output is the
-   * mask colour before the loop, and only a pixel whose owner is revealed is
-   * copied over it. What each owner's number means is worked out once, not at
-   * every pixel.
-   */
-  const reveals = new Uint8Array(OPAQUE_PART * 2);
-  windows.forEach((_, index) => {
-    if (shown[index] === true) reveals[index] = 1;
-    if (partly[index] === true) reveals[OPAQUE_PART + index] = 1;
-  });
   const out = new Uint8Array(image.data.length);
-  const from = wordsOf(image.data);
-  const to = new Uint32Array(out.buffer).fill(wordOf(...MASK_COLOUR));
-  const withheld = new Uint8Array(width * height).fill(1);
+  const withheld = new Uint8Array(width * height);
   let revealed = 0;
-  for (let p = 0; p < top.length; p += 1) {
+  for (let p = 0; p < width * height; p += 1) {
     const owner = top[p]!;
-    if (owner < 0 || reveals[owner] !== 1) continue;
-    to[p] = from[p]! | OPAQUE;
-    withheld[p] = 0;
-    revealed += 1;
+    const o = p * 4;
+    if (owner >= 0 && (owner >= OPAQUE_PART ? partly[owner - OPAQUE_PART] === true : shown[owner] === true)) {
+      out[o] = image.data[o]!;
+      out[o + 1] = image.data[o + 1]!;
+      out[o + 2] = image.data[o + 2]!;
+      out[o + 3] = 255;
+      revealed += 1;
+      continue;
+    }
+    out[o] = MASK_COLOUR[0];
+    out[o + 1] = MASK_COLOUR[1];
+    out[o + 2] = MASK_COLOUR[2];
+    out[o + 3] = MASK_COLOUR[3];
+    withheld[p] = 1;
   }
   const masked: MaskedRegion[] = rectangles(withheld, width, height).map((box) => ({ box: { ...box, x: box.x + origin.x, y: box.y + origin.y }, reason: "not shared" as const }));
   return { image: { width, height, data: out }, masked, withheld, revealed };
