@@ -19,9 +19,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **Whole-screen computer use on macOS is about twice as fast.** In a macOS 27 guest (1280×800 at 2×, ten runs each,
   medians, the display adapter alone without the permission checks): a screenshot 917 ms, was 1997; a click, the wait
   for the screen to settle and a screenshot 1818 ms, was 3330; twenty characters typed and a screenshot 1776 ms, was
-  3775. The pictures of one frame are taken up to four at a time, and decoding, scaling, masking and compressing do
-  less work for each pixel. What is masked is unchanged. Not measured on a real display. A screenshot's PNG file is
-  compressed less, so it can be larger.
+  3775. The pictures of one frame are taken up to four at a time, and decoding and compressing them takes less time.
+  What is masked is unchanged. Not measured on a real display. A screenshot's PNG file is compressed less, so it can
+  be larger.
 
 ### Fixed
 
