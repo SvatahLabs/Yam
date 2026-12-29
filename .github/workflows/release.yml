@@ -513,6 +513,16 @@ jobs:
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+      # A publish is accepted before it can be installed: the registry listed the
+      # last of 0.2.15's packages about six minutes after this job had published
+      # it (2026-12-27; the same at 0.2.14). Without this wait the quick start
+      # below found nothing, fell back to its tarball mode and checked nothing on
+      # the registry, and the MCP server step failed with ETARGET on a release
+      # that was fine.
+      - name: Wait until the registry lists this version
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: node scripts/registry-wait.mjs
+
       # And the one thing nobody can check before a publish (T12.5, REQ-PKG-2):
       # that the published versions install **by name**, with no overrides, out
       # of an empty project. A `workspace:*` that escaped into what was uploaded
