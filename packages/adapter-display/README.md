@@ -84,6 +84,13 @@ const ready = await macReadiness(caller);
 What it does not do for such a program: it holds no stop keys on macOS; without
 Input Monitoring it cannot tell a person's hand (the readiness row says "off"
 and is still `ok`), so a program that must stop for the person has to refuse on
-that itself; and the caller's own windows over the screen are listed like any
-other, where Yam's mark is left out. `src/readiness.ts`, the adapter it
-registers and the X11 and Windows drivers still say "Yam".
+that itself. `src/readiness.ts`, the adapter it registers and the X11 and
+Windows drivers still say "Yam".
+
+**Its own windows are not protected unless it says so.** They are listed like
+any other application's, where Yam's mark is left out. Under a guard set that
+allows everything (`{ all: true }`) an agent sees them and can click them, a
+Stop button included. Put the program in the guard set's `excluded` for every
+screenshot and batch, by `pids`, by `executables` (the full path) or by
+`fingerprints`; `names` are compared in lower case. Then its windows are masked
+and a click on one is refused.
