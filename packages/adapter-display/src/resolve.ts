@@ -14,6 +14,7 @@
 import type { DisplayPoint as WirePoint, InputEvent, InputModifier, InputOutcome } from "@svatah/yam-schema";
 import { applicationOf, inFrame, monitorCalled, onMonitor, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
 import { MODIFIER_KEYSYMS, UnknownKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys } from "./keys.js";
+import { PRODUCT } from "./product.js";
 import type { GuardSet } from "./scope.js";
 import type { InputHit, InputPlan, InputRun, PlannedApplication } from "@svatah/yam-surface";
 import type { DisplayDriver, DriverBatch, DriverEvent, Expectation, HitTest } from "./driver.js";
@@ -40,6 +41,8 @@ export interface ResolveContext {
    * platform's are.
    */
   readonly platform?: string;
+  /** The name a refusal's sentence says; "Yam" when left out (`productName`). */
+  readonly product?: string;
 }
 
 /** A display point as `through` keys it. */
@@ -154,22 +157,22 @@ function needs(guard: GuardSet, permissions: ReadonlyArray<"input.system" | "cli
   });
 }
 
-function keysOf(text: string): string[][] {
+function keysOf(text: string, product: string | undefined): string[][] {
   try {
     return parseKeys(text).map((chord) => [...chord]);
   } catch (error) {
-    if (error instanceof UnknownKey) throw new Refused({ code: "INVALID_ARGUMENT", message: error.message, details: { key: error.key, suggestions: error.suggestions } });
+    if (error instanceof UnknownKey) throw new Refused({ code: "INVALID_ARGUMENT", message: new UnknownKey(error.key, error.suggestions, product).message, details: { key: error.key, suggestions: error.suggestions } });
     throw error;
   }
 }
 
-function oneKey(text: string): string {
+function oneKey(text: string, product: string | undefined): string {
   try {
     const chord = parseChord(text);
     if (chord.length !== 1) throw new Refused({ code: "INVALID_ARGUMENT", message: `"${text}" is a chord; press and release one key at a time. Nothing was sent.` });
     return chord[0]!;
   } catch (error) {
-    if (error instanceof UnknownKey) throw new Refused({ code: "INVALID_ARGUMENT", message: error.message, details: { key: error.key, suggestions: error.suggestions } });
+    if (error instanceof UnknownKey) throw new Refused({ code: "INVALID_ARGUMENT", message: new UnknownKey(error.key, error.suggestions, product).message, details: { key: error.key, suggestions: error.suggestions } });
     throw error;
   }
 }
@@ -212,7 +215,7 @@ function offHeld(holds: string, point: DisplayPoint): Refused {
  * A point earlier in the batch puts the pointer where `place` held it, on the
  * monitor, so only the pointer act before any point is asked about.
  */
-export async function pointerOffHeld(events: readonly InputEvent[], ctx: Pick<ResolveContext, "monitors" | "holds">, pointer: (() => Promise<DisplayPoint>) | undefined): Promise<Refusal | undefined> {
+export async function pointerOffHeld(events: readonly InputEvent[], ctx: Pick<ResolveContext, "monitors" | "holds" | "product">, pointer: (() => Promise<DisplayPoint>) | undefined): Promise<Refusal | undefined> {
   if (ctx.holds === undefined) return undefined;
   for (const [index, event] of events.entries()) {
     if (!POINTER_EVENTS.has(event.type)) continue;
@@ -220,7 +223,7 @@ export async function pointerOffHeld(events: readonly InputEvent[], ctx: Pick<Re
     const at = await pointer?.().catch(() => undefined);
     const monitor = ctx.monitors.find((one) => one.id === ctx.holds);
     if (at !== undefined && monitor !== undefined && onMonitor(monitor, at)) return undefined;
-    const where = at === undefined ? "Yam cannot tell where the pointer is" : `the pointer is at (${String(at.x)}, ${String(at.y)}), which is not on it`;
+    const where = at === undefined ? `${ctx.product ?? PRODUCT} cannot tell where the pointer is` : `the pointer is at (${String(at.x)}, ${String(at.y)}), which is not on it`;
     return {
       index,
       code: "INVALID_ARGUMENT",
@@ -309,27 +312,27 @@ function resolveOne(event: InputEvent, ctx: ResolveContext, held: string[]): Dri
       if (held.length > 0) for (const ch of new Set(event.text)) needs(ctx.guard, chordNeeds(withHeld(held, [ch === " " ? "space" : ch]), ctx.platform), asked(event.text, held));
       return { type: "type", text: event.text };
     case "key": {
-      const chords = keysOf(event.keys);
+      const chords = keysOf(event.keys, ctx.product);
       for (const chord of chords) needs(ctx.guard, chordNeeds(withHeld(held, chord), ctx.platform), asked(event.keys, held));
       // Which of them the computer keeps for itself: posted where the system acts on them (YB-29).
       const system = chords.map((chord) => isSystem(withHeld(held, chord), ctx.platform));
       return { type: "key", chords, repeat: event.repeat ?? 1, ...(system.includes(true) ? { system } : {}) };
     }
     case "keyDown": {
-      const keysym = oneKey(event.key);
+      const keysym = oneKey(event.key, ctx.product);
       needs(ctx.guard, chordNeeds(withHeld(held, [keysym]), ctx.platform), asked(event.key, held));
       const system = isSystem(withHeld(held, [keysym]), ctx.platform);
       if (modifierOf(keysym) !== undefined && !held.includes(keysym)) held.push(keysym);
       return { type: "keyDown", keysym, ...(system ? { system: true as const } : {}) };
     }
     case "keyUp": {
-      const keysym = oneKey(event.key);
+      const keysym = oneKey(event.key, ctx.product);
       const at = held.indexOf(keysym);
       if (at !== -1) held.splice(at, 1);
       return { type: "keyUp", keysym };
     }
     case "hold": {
-      const chord = keysOf(event.keys);
+      const chord = keysOf(event.keys, ctx.product);
       if (chord.length !== 1) throw new Refused({ code: "INVALID_ARGUMENT", message: `Hold one chord at a time; "${event.keys}" is a sequence. Nothing was sent.` });
       needs(ctx.guard, chordNeeds(withHeld(held, chord[0]!), ctx.platform), asked(event.keys, held));
       return { type: "hold", keysyms: chord[0]!, durationMs: event.durationMs, ...(isSystem(withHeld(held, chord[0]!), ctx.platform) ? { system: true as const } : {}) };

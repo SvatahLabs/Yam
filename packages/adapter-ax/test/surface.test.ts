@@ -854,7 +854,7 @@ describe("no-op actions that reported success (SF-11)", () => {
     const [ref] = await surface.locate({ by: "automationId", value: "record-gateway", score: 1 });
     await expect(surface.act("scrollIntoView", ref)).resolves.toEqual({ ok: true });
     expect(sent(bridge)).toEqual([
-      { kind: "action", path: expect.any(Array), action: "AXScrollToVisible" },
+      { kind: "action", path: expect.any(Array), expected: { role: expect.any(String), title: expect.any(String), description: expect.any(String) }, action: "AXScrollToVisible" },
     ]);
   });
 

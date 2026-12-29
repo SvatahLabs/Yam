@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { deflateSync } from "node:zlib";
-import { UnsupportedPng, decodePng, encodePng } from "../src/png.js";
+import * as zlib from "node:zlib";
+import { UnsupportedPng, decodeAlpha, decodePng, encodePng, tableCrc32 } from "../src/png.js";
 import type { RawImage } from "../src/types.js";
 
 function image(width: number, height: number, alpha: boolean, seed = 1): RawImage {
@@ -56,6 +57,25 @@ function handmade(width: number, height: number, colour: number, channels: numbe
   ]);
 }
 
+/** The filters undone as the PNG specification writes them, a byte at a time: what the decoder was before 2026-12-28. */
+function unfiltered(lines: number[][], channels: number): number[][] {
+  const done: number[][] = [];
+  for (const [y, line] of lines.entries()) {
+    const [filter, ...bytes] = line;
+    const out: number[] = [];
+    for (const [i, x] of bytes.entries()) {
+      const a = out[i - channels] ?? 0;
+      const b = done[y - 1]?.[i] ?? 0;
+      const c = done[y - 1]?.[i - channels] ?? 0;
+      const p = a + b - c;
+      const near = [a, b, c].reduce((best, one) => (Math.abs(p - one) < Math.abs(p - best) ? one : best));
+      out.push((x + [0, a, b, (a + b) >> 1, near][filter!]!) & 0xff);
+    }
+    done.push(out);
+  }
+  return done;
+}
+
 describe("the PNG codec (CA-K02)", () => {
   it("decodes what it encodes, opaque (RGB) and with alpha (RGBA)", () => {
     for (const alpha of [false, true]) {
@@ -88,6 +108,60 @@ describe("the PNG codec (CA-K02)", () => {
       const png = handmade(3, 2, 2, 3, [[0, ...prev], [filter, ...line]]);
       expect(() => decodePng(png), `filter ${String(filter)}`).not.toThrow();
     }
+  });
+
+  /*
+   * Each filter has a loop of its own, with the first line and a line's first
+   * pixel apart: all five, on the first line and below it, in every order,
+   * against the filters written out plainly above.
+   */
+  it.each([
+    [0, 1],
+    [2, 3],
+    [4, 2],
+    [6, 4],
+  ])("undoes every filter, on the first line and after every other, for colour type %i", (colour, channels) => {
+    let state = 77 + colour;
+    const byte = (): number => {
+      state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+      return state >>> 24;
+    };
+    for (const width of [1, 2, 9]) {
+      for (let first = 0; first < 5; first += 1) {
+        const order = [first, ...Array.from({ length: 25 }, (_, i) => [Math.floor(i / 5), i % 5]).flat()];
+        const lines = order.map((filter) => [filter, ...Array.from({ length: width * channels }, byte)]);
+        const png = handmade(width, lines.length, colour, channels, lines);
+        const samples = unfiltered(lines, channels).flat();
+        const expected: number[] = [];
+        for (let at = 0; at < samples.length; at += channels) {
+          const [one, two, three, four] = samples.slice(at, at + channels) as [number, number, number, number];
+          expected.push(...(colour === 0 ? [one, one, one, 255] : colour === 2 ? [one, two, three, 255] : colour === 4 ? [one, one, one, two] : [one, two, three, four]));
+        }
+        const got = decodePng(png);
+        expect(Buffer.from(got.data).equals(Buffer.from(expected)), `width ${String(width)}, first filter ${String(first)}`).toBe(true);
+        const alone = decodeAlpha(png);
+        expect([alone.width, alone.height]).toEqual([got.width, got.height]);
+        expect([...alone.alpha]).toEqual(expected.filter((_, i) => i % 4 === 3));
+      }
+    }
+  });
+
+  it("reads the alpha alone, and refuses what the whole decode refuses", () => {
+    const plte = Buffer.from([255, 0, 0, 0, 255, 0]);
+    expect([...decodeAlpha(handmade(2, 1, 3, 1, [[0, 0, 1]], [["PLTE", plte], ["tRNS", Buffer.from([255, 9])]])).alpha]).toEqual([255, 9]);
+    expect(() => decodeAlpha(handmade(1, 1, 6, 4, [[7, 1, 2, 3, 4]]))).toThrow(/filter type 7/);
+    expect(() => decodeAlpha(Buffer.from("not a png at all"))).toThrow(UnsupportedPng);
+  });
+
+  it("answers plain bytes, not a Buffer, from every colour type", () => {
+    for (const alpha of [false, true]) expect(Buffer.isBuffer(decodePng(encodePng(image(3, 2, alpha))).data)).toBe(false);
+  });
+
+  it("has the same checksum in JavaScript, for a Node without its own, as Node's", () => {
+    const parts = [Buffer.from("IDAT", "ascii"), Buffer.from(image(9, 9, true).data)];
+    const native = (zlib as { crc32?: (data: Uint8Array) => number }).crc32;
+    expect(tableCrc32(Buffer.from("123456789"))).toBe(0xcbf43926);
+    if (native !== undefined) expect(tableCrc32(...parts)).toBe(native(Buffer.concat(parts)));
   });
 
   it("reads grey, grey with alpha, and a palette with transparency", () => {

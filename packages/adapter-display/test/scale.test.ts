@@ -44,7 +44,48 @@ function noise(width: number, height: number, seed: number): RawImage {
   return { width, height, data };
 }
 
+/** The scaler as it was before 2026-12-28: every source row averaged across, then every output row down. */
+function inTwoPasses(image: RawImage, scale: number, width: number, height: number): Uint8Array {
+  const spans = (source: number, output: number): Array<{ first: number; weights: number[] }> =>
+    Array.from({ length: output }, (_, out) => {
+      const start = out * scale;
+      const end = Math.min(source, start + scale);
+      const first = Math.floor(start);
+      const last = Math.min(source - 1, Math.ceil(end) - 1);
+      return { first, weights: Array.from({ length: last - first + 1 }, (_one, k) => Math.min(end, first + k + 1) - Math.max(start, first + k)) };
+    });
+  const across = spans(image.width, width);
+  const down = spans(image.height, height);
+  const total = (weights: number[]): number => weights.reduce((sum, one) => sum + one, 0);
+  const rows = new Float64Array(image.height * width * 4);
+  for (let y = 0; y < image.height; y += 1)
+    for (let x = 0; x < width; x += 1)
+      for (let c = 0; c < 4; c += 1) {
+        let sum = 0;
+        across[x]!.weights.forEach((w, k) => (sum += image.data[(y * image.width + across[x]!.first + k) * 4 + c]! * w));
+        rows[(y * width + x) * 4 + c] = sum;
+      }
+  const out = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y += 1)
+    for (let x = 0; x < width; x += 1)
+      for (let c = 0; c < 4; c += 1) {
+        let sum = 0;
+        down[y]!.weights.forEach((w, k) => (sum += rows[((down[y]!.first + k) * width + x) * 4 + c]! * w));
+        const value = sum / (total(down[y]!.weights) * total(across[x]!.weights));
+        out[(y * width + x) * 4 + c] = value <= 0 ? 0 : value >= 255 ? 255 : Math.round(value);
+      }
+  return out;
+}
+
 describe("the scaler averages areas (design §11.2)", () => {
+  it.each([1, 1.02, 1.0797, 1.25, 1.887905604719764, 2, 2.5, 3.3, 7])("makes the very bytes it made in two whole passes, at scale %s", (scale) => {
+    const image = noise(97, 61, Math.round(scale * 1000));
+    // One less than fits at scale 1, which is a copy when the size is the same.
+    const width = Math.floor(image.width / scale) - (scale === 1 ? 1 : 0);
+    const height = Math.floor(image.height / scale);
+    expect(Buffer.from(scaleImage(image, scale, width, height).data).equals(Buffer.from(inTwoPasses(image, scale, width, height)))).toBe(true);
+  });
+
   it.each([1.25, 1.5, 1.887905604719764, 2, 3.3])("agrees with a two-dimensional reference within one level at scale %s", (scale) => {
     const image = noise(97, 61, Math.round(scale * 100));
     const width = Math.floor(image.width / scale);

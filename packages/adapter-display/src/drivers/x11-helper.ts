@@ -3881,9 +3881,15 @@ def capture(request):
 def grab_frame(sx, sy, w, h, marks, samples):
     if marks and not wait_hidden(samples):
         return {"ok": False, "error": "mark", "message": MARK_SHOWN}
+    clocks = {}
+    began = time.monotonic()
     with Grabbed():
         rows = table()
+        listed = time.monotonic()
         image = x11.XGetImage(dpy, root, sx, sy, w, h, 0xFFFFFFFF, 2)
+        got = time.monotonic()
+        clocks["table"] = round((listed - began) * 1000, 2)
+        clocks["getimage"] = round((got - listed) * 1000, 2)
         # Checked again in what the frame is taken from: the compositor cannot draw while the server is held.
         hidden = [row["id"] for row in marks]
         clean = all(row["id"] in hidden for row in MARKS) and (not marks or marks_hidden(samples))
@@ -3896,6 +3902,7 @@ def grab_frame(sx, sy, w, h, marks, samples):
         rgb = (im.red_mask, im.green_mask, im.blue_mask)
         if im.bits_per_pixel != 32 or im.depth not in (24, 32) or rgb != (0xFF0000, 0xFF00, 0xFF):
             return {"ok": False, "error": "depth", "message": "This display's colour depth (%d-bit) is not one Yam can read, so it took no screenshot." % im.depth}
+        converting = time.monotonic()
         raw = ctypes.string_at(im.data, im.bytes_per_line * im.height)
         rgba = bytearray(w * h * 4)
         stride = im.bytes_per_line
@@ -3911,7 +3918,11 @@ def grab_frame(sx, sy, w, h, marks, samples):
                 rgba[o + 1:o + w * 4:4] = line[2::4]
                 rgba[o + 2:o + w * 4:4] = line[3::4]
         rgba[3::4] = b"\xff" * (w * h)
-        return {"ok": True, "width": w, "height": h, "depth": im.depth, "windows": rows, "rgba": base64.b64encode(bytes(rgba)).decode()}
+        encoding = time.monotonic()
+        clocks["convert"] = round((encoding - converting) * 1000, 2)
+        text = base64.b64encode(bytes(rgba)).decode()
+        clocks["base64"] = round((time.monotonic() - encoding) * 1000, 2)
+        return {"ok": True, "width": w, "height": h, "depth": im.depth, "windows": rows, "rgba": text, "clocks": clocks}
     finally:
         x11.XFree(ctypes.c_void_p(im.data))
         x11.XFree(image)
