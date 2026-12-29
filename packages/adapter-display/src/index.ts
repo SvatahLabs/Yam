@@ -30,7 +30,7 @@ export { NOTHING, covers, isExcluded, matches, namesOf, revealable, type AppMatc
 export { clocked, clockedAsync, clocking, setClockSink, tick, type ClockSink } from "./clocks.js";
 export { CAPTURE_RETRIES, FrameRefused, sameTable, takeFrame, type FrameSource, type TakenFrame } from "./capture.js";
 export { MODIFIER_KEYSYMS, KEYSYM_NAMES, KEY_ALIASES, STOP_CHORD_KEY, UnknownKey, chordKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys, suggestionsFor, type Chord, type ModifierName } from "./keys.js";
-export { OUTCOME_CODES, PHYSICAL_GRACE_MS, type PhysicalInput, type PhysicalWatch, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type Held, type HitTest, type PointerButtonName, type Released, type StopChord } from "./driver.js";
+export { ImageLook, OUTCOME_CODES, PHYSICAL_GRACE_MS, type Look, type PhysicalInput, type PhysicalWatch, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type Held, type HitTest, type PointerButtonName, type Released, type StopChord } from "./driver.js";
 export { EVENTS_PER_SECOND, EventRate, TYPING_DELAY_MS, planBatch, refusedOutcomes, resolveBatch, runInput, type PlanContext, type Refusal as ResolveRefusal, type ResolveContext, type Resolved } from "./resolve.js";
 export { FakeDriver, FakeScreen, charOf, fakeBench, type FakeDriverOptions, type FakeWindow, type FakeWindowSpec, type OracleEvent } from "./drivers/fake.js";
 export { BenchCannot, DRIVER_CASES, Mismatch, onlyIn, runCase, type BenchWindow, type BenchWindowOptions, type DriverBench, type DriverCase } from "./conformance.js";

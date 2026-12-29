@@ -232,8 +232,8 @@ describe("the pictures of one frame are taken a few at a time", () => {
       "$",
       "ObjC",
       "Ref",
-      `${MACOS_HELPER}\nreturn { capture: capture, set: function (o) { say = o.say; now = o.now; sleepMs = o.sleepMs; displays = o.displays; table = o.table; privateFolder = o.privateFolder; } };`,
-    ) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns;
+      `${MACOS_HELPER}\nreturn { capture: capture, look: look, set: function (o) { say = o.say; now = o.now; sleepMs = o.sleepMs; displays = o.displays; table = o.table; privateFolder = o.privateFolder; } };`,
+    ) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns & { look: HelperFns["capture"] };
     const helper = make(bridge, objc, () => []);
     helper.set({
       say: (line: Record<string, unknown>) => void (line["beat"] !== undefined && beats.push(clock.t)),
@@ -289,5 +289,12 @@ describe("the pictures of one frame are taken a few at a time", () => {
     expect(clock.t - began).toBeLessThan(10.5);
     const marks = [began, ...beats, clock.t];
     expect(Math.max(...marks.slice(1).map((t, i) => t - marks[i]!))).toBeLessThanOrEqual(0.3);
+  });
+
+  it("looks at the display alone: one picture, and no reading of the window table", () => {
+    const { helper, log, removed } = helperWithTools([row("dock", { bounds: DISPLAY, layer: 20 })], {});
+    expect(helper.look({ monitor: "primary" })).toEqual({ ok: true, png: "picture of display", scaleFactor: 2, bounds: DISPLAY });
+    expect(log.map((one) => one.what)).toEqual(["start", "end"]);
+    expect(removed).toContain("/private/folder/display.png");
   });
 });

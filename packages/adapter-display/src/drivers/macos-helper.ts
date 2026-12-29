@@ -1600,6 +1600,26 @@ function capture(request) {
     FM.removeItemAtPathError($(folder), null);
   }
 }
+/*
+ * One look at a display, for whether it has stopped changing (design §12.5):
+ * its picture alone. Nothing of a look is shown, masked or resolved against,
+ * so no window's shape is read and the window table is not.
+ */
+function look(request) {
+  var monitor = displayCalled(request.monitor || 'primary');
+  if (!monitor) return { ok: false, error: 'no-display', message: 'There is no display called ' + plain(request.monitor) + ' here.' };
+  if (!$.CGPreflightScreenCaptureAccess()) return { ok: false, error: 'screen-recording', message: 'macOS has not given Yam Screen Recording, so it cannot take a screenshot.' };
+  var folder = privateFolder();
+  if (folder === null) return { ok: false, error: 'capture', message: 'Yam could not make a private folder for the screenshot, so it took none.' };
+  try {
+    var png = captureAll(folder, [{ name: 'display', args: ['-D' + monitor.index] }])[0];
+    if (png === null) return { ok: false, error: 'capture', message: noImage() };
+    return { ok: true, png: png, scaleFactor: monitor.scaleFactor, bounds: monitor.bounds };
+  } finally {
+    FM.removeItemAtPathError($(folder), null);
+  }
+}
+
 // ── what the readiness rows read (design §13.6) ───────────────────────────
 
 function responsible() {
@@ -2058,6 +2078,7 @@ function answer(request) {
     else if (op === 'windows') result = { ok: true, windows: table(!!request.titles) };
     else if (op === 'monitors') result = { ok: true, monitors: displays().map(function (d) { var one = { id: d.id, name: d.name, bounds: d.bounds, scaleFactor: d.scaleFactor }; if (d.alias) one.alias = d.alias; return one; }) };
     else if (op === 'capture') result = capture(request);
+    else if (op === 'look') result = look(request);
     else if (op === 'pointer') { var p = pointerNow(); result = { ok: true, x: p[0], y: p[1] }; }
     else if (op === 'focused') result = { ok: true, window: focusedWindow() };
     else if (op === 'hitTest') {

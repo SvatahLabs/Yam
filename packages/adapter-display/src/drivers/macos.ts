@@ -27,6 +27,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from "node:f
 import { basename, join } from "node:path";
 import type { AdapterCheck, AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
 import {
+  ImageLook,
   OUTCOME_CODES,
   type ClipboardOp,
   type ClipboardState,
@@ -35,6 +36,7 @@ import {
   type DriverOutcome,
   type Held,
   type HitTest,
+  type Look,
   type PhysicalInput,
   type PhysicalWatch,
   type PointerButtonName,
@@ -46,7 +48,7 @@ import {
 } from "../driver.js";
 import type { GuardSet } from "../scope.js";
 import { clocked, clockedAsync, helperClocks } from "../clocks.js";
-import { decodeAlpha, decodePng } from "../png.js";
+import { decodeAlpha, decodePng, pixelChunks } from "../png.js";
 import { OPAQUE, wordsOf } from "../pixels.js";
 import { rectangles } from "../mask.js";
 import type { Box, DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
@@ -197,6 +199,19 @@ export function paintedShape(png: Buffer, bounds: Box, scale: number): Box[] {
     }
   }
   return rectangles(bitmap, width, height).map((one) => ({ x: bounds.x + one.x, y: bounds.y + one.y, width: one.width, height: one.height }));
+}
+
+/** A look that is still the PNG it came as. */
+class PngLook extends ImageLook {
+  private readonly pixels: Buffer;
+  constructor(png: Buffer, bounds: Box, scale: number) {
+    super(() => toPoints(decodePng(png), bounds.width, bounds.height, scale));
+    this.pixels = pixelChunks(png);
+  }
+
+  override sameAs(other: Look): boolean {
+    return (other instanceof PngLook && other.pixels.equals(this.pixels)) || super.sameAs(other);
+  }
 }
 
 export class MacDriver implements DisplayDriver {
@@ -423,6 +438,19 @@ export class MacDriver implements DisplayDriver {
       }
     }));
     return { image, windows };
+  }
+
+  /**
+   * One look at a display (design §12.5): its picture alone, and the picture
+   * read only when it has to be. Two PNGs whose image data is the same are
+   * the same pixels, so a screen at rest is settled without a decode; two
+   * that differ are compared as whole captures always were, in points, so
+   * what counts as the same screen has not changed.
+   */
+  async look(monitor = "primary"): Promise<Look> {
+    const answer = await clockedAsync("look.ask", () => this.ask({ op: "look", monitor }), (got) => ({ chars: String(got["png"] ?? "").length }));
+    const bounds = answer["bounds"] as Box;
+    return new PngLook(Buffer.from(String(answer["png"]), "base64"), bounds, Number(answer["scaleFactor"] ?? 1));
   }
 
   async pointer(): Promise<DisplayPoint> {

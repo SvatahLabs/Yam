@@ -57,7 +57,7 @@ import {
   type WindowPlan,
 } from "@svatah/yam-surface";
 import { FrameRefused, takeFrame } from "./capture.js";
-import { OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type PhysicalInput, type PhysicalWatch, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "./driver.js";
+import { ImageLook, OUTCOME_CODES, PHYSICAL_GRACE_MS, type DisplayDriver, type Look, type PhysicalInput, type PhysicalWatch, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "./driver.js";
 import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { WindowsDriver } from "./drivers/windows.js";
@@ -851,18 +851,18 @@ export class DisplaySurface implements AgentSurface {
 
   /** The screen settles (design §12.5): two looks 100 ms apart that are the same, for at most a second. */
   private async settle(driver: DisplayDriver): Promise<void> {
-    const look = async (): Promise<string> => {
-      const { image } = await clockedAsync("settle.look", () => driver.capture("primary"));
-      let sum = 0;
-      for (let at = 0; at < image.data.length; at += 97) sum = (sum * 31 + image.data[at]!) >>> 0;
-      return `${String(image.width)}x${String(image.height)}:${String(sum)}`;
-    };
+    const look = async (): Promise<Look> =>
+      await clockedAsync("settle.look", async () => {
+        if (driver.look !== undefined) return await driver.look("primary");
+        const { image } = await driver.capture("primary");
+        return new ImageLook(() => image);
+      });
     const until = Date.now() + SETTLE_MAX_MS;
     let before = await look();
     while (Date.now() < until) {
       await new Promise((done) => setTimeout(done, SETTLE_GAP_MS));
       const now = await look();
-      if (now === before) return;
+      if (clocked("settle.compare", () => now.sameAs(before))) return;
       before = now;
     }
   }

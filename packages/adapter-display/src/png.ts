@@ -327,3 +327,24 @@ export function decodeAlpha(png: Uint8Array): { readonly width: number; readonly
   for (let p = 0; p < alpha.length; p += 1) alpha[p] = data[p * 4 + 3]!;
   return { width, height, alpha };
 }
+
+/** The chunks a PNG's pixels are read from; the rest (its colour profile, when it was made) says nothing of them. */
+const PIXEL_CHUNKS: ReadonlySet<string> = new Set(["IHDR", "PLTE", "tRNS", "IDAT"]);
+
+/**
+ * What a PNG's pixels are read from, as bytes, without reading them: two PNGs
+ * with the same are the same image. The same image can still differ here.
+ */
+export function pixelChunks(png: Uint8Array): Buffer {
+  const buffer = Buffer.from(png.buffer, png.byteOffset, png.byteLength);
+  if (buffer.length < SIGNATURE.length || !buffer.subarray(0, 8).equals(SIGNATURE)) throw new UnsupportedPng("it does not start with the PNG signature");
+  const parts: Buffer[] = [];
+  for (let offset = 8; offset < buffer.length; ) {
+    if (offset + 12 > buffer.length) throw new UnsupportedPng("a chunk is cut short");
+    const end = offset + 12 + buffer.readUInt32BE(offset);
+    if (end > buffer.length) throw new UnsupportedPng("a chunk is cut short");
+    if (PIXEL_CHUNKS.has(buffer.toString("ascii", offset + 4, offset + 8))) parts.push(buffer.subarray(offset, end));
+    offset = end;
+  }
+  return Buffer.concat(parts);
+}
