@@ -1199,6 +1199,24 @@ function pause(seconds) {
   }
 }
 
+/**
+ * The window the read takes: the focused one, then the main one, then the first of the list (AX-2). The first of
+ * the list alone is not it: an open panel without the keyboard (TextEdit's Fonts) comes first there, while the
+ * document's window is still the focused one, so what was read in the document was done in the panel.
+ */
+function windowRead(proc) {
+  const names = ["AXFocusedWindow", "AXMainWindow"];
+  for (let i = 0; i < names.length; i++) {
+    try {
+      const one = proc.attributes.byName(names[i]).value();
+      if (one !== undefined && one !== null && one.role() === "AXWindow") return one;
+    } catch (e) {
+      // Not every application answers it; the next is asked.
+    }
+  }
+  return proc.windows()[0];
+}
+
 /** An attribute as the window read writes it: text, its two separators as spaces, and empty when there is none. */
 function said(element, name) {
   let value;
@@ -1272,7 +1290,7 @@ function run(argv) {
     return JSON.stringify({ ok: true });
   }
   if (command.kind === "setSize") {
-    const window = processWithWindow(se, command.process).windows()[0];
+    const window = windowRead(processWithWindow(se, command.process));
     if (window === undefined) {
       return JSON.stringify({ ok: false, error: "no-window", matches: nameMatches(se, command.process) });
     }
@@ -1285,7 +1303,7 @@ function run(argv) {
   }
 
   const proc = processWithWindow(se, command.process);
-  let element = proc.windows()[0];
+  let element = windowRead(proc);
   if (element === undefined) {
     return JSON.stringify({ ok: false, error: "no-window", matches: nameMatches(se, command.process) });
   }

@@ -663,6 +663,8 @@ describe("the perform script chooses the process that owns a window (P8-F1)", ()
     readonly emptyFirst?: number;
     /** Whether this process is the one in front, for keys and clicks (design §10.2). */
     readonly front?: boolean;
+    /** What the application answers for `AXFocusedWindow` and `AXMainWindow`; one that is not here throws. */
+    readonly answers?: Readonly<Record<string, unknown>>;
   }
 
   /** Run `PERFORM_SCRIPT`'s `run(argv)` against a fake `Application(name)`. */
@@ -681,6 +683,14 @@ describe("the perform script chooses the process that owns a window (P8-F1)", ()
         asked.set(at, before + 1);
         if (before < (one.emptyFirst ?? 0)) return [];
         return one.children.length === 0 ? [] : [{ uiElements: () => one.children }];
+      },
+      attributes: {
+        byName: (name: string) => ({
+          value: () => {
+            if (one.answers === undefined || !(name in one.answers)) throw new Error("Can't get object.");
+            return one.answers[name];
+          },
+        }),
       },
       set frontmost(_value: boolean) {
         frontmost.push(`${one.name}#${at}`);
@@ -828,7 +838,7 @@ describe("the perform script chooses the process that owns a window (P8-F1)", ()
   });
 
   /*
-   * AX-2 (2026-12-28): the read takes the focused window, the act System
+   * AX-2 (2026-12-28): the read took the focused window, the act System
    * Events' first, and a path is only indexes. An index that is there in both
    * pressed whatever was at it. What was read goes with the act, and the
    * script compares it first.
@@ -878,6 +888,40 @@ describe("the perform script chooses the process that owns a window (P8-F1)", ()
         expect(answer.error).toMatch(/^stale-path/);
         expect(mark.done).toEqual([]);
       }
+    });
+
+    /*
+     * Seen in a macOS 27 guest, 2026-12-28: TextEdit's Fonts panel, open and
+     * without the keyboard, is System Events' first window while the document's
+     * is the focused one, which is the one the read takes.
+     */
+    describe("in the window the read takes, whichever System Events lists first", () => {
+      const windowOf = (mark: { done: string[] }, role = "AXWindow") => ({
+        role: () => role,
+        uiElements: () => showing(mark, { AXRole: "AXButton", AXTitle: "Save" }).children,
+      });
+      const press = { kind: "action", path: [0], action: "AXPress", process: "Yam" };
+
+      it.each([
+        ["the focused window", (one: unknown, other: unknown) => ({ AXFocusedWindow: one, AXMainWindow: other })],
+        ["the main window, with none focused", (one: unknown) => ({ AXFocusedWindow: null, AXMainWindow: one })],
+        ["the main window, where the focused one cannot be read", (one: unknown) => ({ AXMainWindow: one })],
+      ])("takes %s", (_what, answers) => {
+        const panel = { done: [] as string[] };
+        const read = { done: [] as string[] };
+        const other = { done: [] as string[] };
+        const there = { ...showing(panel, { AXRole: "AXButton", AXTitle: "Save" }), answers: answers(windowOf(read), windowOf(other)) };
+        expect(perform(press, [there]).answer).toEqual({ ok: true });
+        expect([panel.done, read.done, other.done]).toEqual([[], ["AXPress"], []]);
+      });
+
+      it("takes the first of the list where neither is a window", () => {
+        const first = { done: [] as string[] };
+        const not = { done: [] as string[] };
+        const there = { ...showing(first, { AXRole: "AXButton", AXTitle: "Save" }), answers: { AXFocusedWindow: windowOf(not, "AXApplication"), AXMainWindow: null } };
+        expect(perform(press, [there]).answer).toEqual({ ok: true });
+        expect([first.done, not.done]).toEqual([["AXPress"], []]);
+      });
     });
 
     it("leaves out a role the read could not name, and reads names as the window read writes them", () => {
