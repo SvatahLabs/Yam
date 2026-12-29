@@ -22,11 +22,12 @@
  * Screen Recording. The readiness says which program that is, and whether it
  * is Yam; the broker refuses computer control unless it is.
  */
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { AdapterCheck, AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
 import {
+  ImageLook,
   OUTCOME_CODES,
   type ClipboardOp,
   type ClipboardState,
@@ -35,6 +36,7 @@ import {
   type DriverOutcome,
   type Held,
   type HitTest,
+  type Look,
   type PhysicalInput,
   type PhysicalWatch,
   type PointerButtonName,
@@ -45,11 +47,14 @@ import {
   type WindowStatus,
 } from "../driver.js";
 import type { GuardSet } from "../scope.js";
-import { decodePng } from "../png.js";
+import { clocked, clockedAsync, helperClocks } from "../clocks.js";
+import { decodeAlpha, decodePng, pixelChunks } from "../png.js";
+import { OPAQUE, wordsOf } from "../pixels.js";
 import { rectangles } from "../mask.js";
 import type { Box, DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
 import { Helper, HelperGone, type HelperHello } from "./helper-process.js";
 import { MACOS_HELPER } from "./macos-helper.js";
+import { PRODUCT, helperSaidFor, productName } from "../product.js";
 
 /** The one `osascript` the helper runs on. Nothing else is tried. */
 export const OSASCRIPT = "/usr/bin/osascript";
@@ -66,7 +71,40 @@ export const MACOS_PRESSED = "macos-pressed";
 /** Where the broker notes that a screenshot has been taken without macOS asking (design §13.3: a readiness row). */
 export const CAPTURE_CONFIRMED = join("access", "macos-capture-confirmed.json");
 
-export interface MacDriverOptions {
+/**
+ * How the driver starts a program on macOS: node's `spawn`, or the caller's
+ * own launcher. macOS holds the *responsible* process to Accessibility,
+ * Screen Recording and Input Monitoring, so a caller whose helper app holds
+ * them starts the programs from there.
+ *
+ * What a launcher answers must behave as node's `ChildProcess` does: `pid` is
+ * the started program's own, `kill` reaches it, `exit` and `error` are said,
+ * and each stream `stdio` calls "pipe" is there. The arguments, `env` and
+ * `cwd` are passed on as they are. The helper starts `/usr/sbin/screencapture`
+ * as its own child, under the same responsible process.
+ */
+export type MacSpawn = (
+  command: string,
+  args: readonly string[],
+  options: { readonly env?: NodeJS.ProcessEnv; readonly cwd?: string; readonly stdio: ["pipe" | "ignore", "pipe" | "ignore", "pipe" | "ignore"] },
+) => ChildProcess;
+
+const nodeSpawn: MacSpawn = (command, args, options) => spawn(command, [...args], options);
+
+/** Whether a program, by its executable's path, is the one that should hold macOS's permissions: the Yam app unless the caller says. */
+export type RightHolder = (executable: string | undefined) => boolean;
+
+/** What a program that uses this driver under its own name and permissions hands in. */
+export interface MacCaller {
+  /** Starts the screen helper and the short programs beside it (`osascript`, `ps`). */
+  readonly spawn?: MacSpawn;
+  /** Which program is the right one to hold the permissions; `isYamAppPath` when absent. */
+  readonly holder?: RightHolder;
+  /** The name the sentences say; "Yam" when absent (`productName`). */
+  readonly product?: string;
+}
+
+export interface MacDriverOptions extends MacCaller {
   /** The broker state the helper registers in and reads the stop from (design §8). */
   readonly stateDir?: string;
   readonly principal?: string;
@@ -102,6 +140,17 @@ function helperEnvironment(): NodeJS.ProcessEnv {
   return { LANG: "en_US.UTF-8", PATH: "/usr/bin:/bin:/usr/sbin:/sbin", ...(process.env["YAM_TEST_PHYSICAL"] === "1" ? { YAM_TEST_PHYSICAL: "1" } : {}) };
 }
 
+/** The caller's three options alone, as another call takes them. */
+function callerOf(options: MacCaller): MacCaller {
+  return {
+    ...(options.spawn === undefined ? {} : { spawn: options.spawn }),
+    ...(options.holder === undefined ? {} : { holder: options.holder }),
+    ...(options.product === undefined ? {} : { product: options.product }),
+  };
+}
+
+const piped = (child: ChildProcess): child is ChildProcessWithoutNullStreams => child.stdin !== null && child.stdout !== null && child.stderr !== null;
+
 const PHYSICAL_KINDS: ReadonlySet<string> = new Set(["key", "button", "motion", "scroll"]);
 
 /** Whether a path is Yam's app by its shape (as `looksLikeYamApp` in surface-control, which this package cannot import). */
@@ -118,9 +167,38 @@ export function toPoints(image: RawImage, width: number, height: number, scale: 
   const s = Math.max(1, Math.round(scale));
   if (s === 1 && image.width === width && image.height === height) return image;
   const out = new Uint8Array(width * height * 4);
+  if (s === 2 && image.width >= width * 2 && image.height >= height * 2) {
+    /*
+     * Every Mac's own display: four whole pixels a point. Two channels are
+     * summed at a time in one word, each in 16 bits of its own: four samples
+     * and the 2 that rounds a half up are at most 1022, so none runs into the
+     * other, and `>>> 2` is the mean `Math.round` gives.
+     */
+    const from = wordsOf(image.data);
+    const to = new Uint32Array(out.buffer);
+    const HALF = 0x00ff00ff;
+    const ROUND = 0x00020002;
+    for (let y = 0; y < height; y += 1) {
+      let above = y * 2 * image.width;
+      let below = above + image.width;
+      const end = (y + 1) * width;
+      for (let o = y * width; o < end; o += 1, above += 2, below += 2) {
+        const a = from[above]!;
+        const b = from[above + 1]!;
+        const c = from[below]!;
+        const d = from[below + 1]!;
+        const one = (((a & HALF) + (b & HALF) + (c & HALF) + (d & HALF) + ROUND) >>> 2) & HALF;
+        const two = ((((a >>> 8) & HALF) + ((b >>> 8) & HALF) + ((c >>> 8) & HALF) + ((d >>> 8) & HALF) + ROUND) >>> 2) & HALF;
+        to[o] = one | (two << 8) | OPAQUE;
+      }
+    }
+    return { width, height, data: out };
+  }
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const sums = [0, 0, 0, 0];
+      let red = 0;
+      let green = 0;
+      let blue = 0;
       let n = 0;
       for (let dy = 0; dy < s; dy += 1) {
         const py = y * s + dy;
@@ -129,15 +207,18 @@ export function toPoints(image: RawImage, width: number, height: number, scale: 
           const px = x * s + dx;
           if (px >= image.width) break;
           const at = (py * image.width + px) * 4;
-          sums[0]! += image.data[at]!;
-          sums[1]! += image.data[at + 1]!;
-          sums[2]! += image.data[at + 2]!;
-          sums[3]! += image.data[at + 3]!;
+          red += image.data[at]!;
+          green += image.data[at + 1]!;
+          blue += image.data[at + 2]!;
           n += 1;
         }
       }
       const o = (y * width + x) * 4;
-      for (let c = 0; c < 4; c += 1) out[o + c] = n === 0 ? 0 : Math.round(sums[c]! / n);
+      if (n > 0) {
+        out[o] = Math.round(red / n);
+        out[o + 1] = Math.round(green / n);
+        out[o + 2] = Math.round(blue / n);
+      }
       out[o + 3] = 255;
     }
   }
@@ -151,17 +232,31 @@ export function toPoints(image: RawImage, width: number, height: number, scale: 
  * it that hides what is below.
  */
 export function paintedShape(png: Buffer, bounds: Box, scale: number): Box[] {
-  const image = decodePng(png);
+  const { alpha, ...image } = decodeAlpha(png);
   const s = Math.max(1, Math.round(scale));
   const width = Math.max(1, Math.ceil(image.width / s));
   const height = Math.max(1, Math.ceil(image.height / s));
   const bitmap = new Uint8Array(width * height);
-  for (let py = 0; py < image.height; py += 1) {
-    for (let px = 0; px < image.width; px += 1) {
-      if (image.data[(py * image.width + px) * 4 + 3]! > 0) bitmap[Math.floor(py / s) * width + Math.floor(px / s)] = 1;
+  for (let py = 0, at = 0; py < image.height; py += 1) {
+    const row = Math.floor(py / s) * width;
+    for (let x = 0, px = 0; px < image.width; x += 1) {
+      for (const end = Math.min(px + s, image.width); px < end; px += 1, at += 1) if (alpha[at]! > 0) bitmap[row + x] = 1;
     }
   }
   return rectangles(bitmap, width, height).map((one) => ({ x: bounds.x + one.x, y: bounds.y + one.y, width: one.width, height: one.height }));
+}
+
+/** A look that is still the PNG it came as. */
+class PngLook extends ImageLook {
+  private readonly pixels: Buffer;
+  constructor(png: Buffer, bounds: Box, scale: number) {
+    super(() => toPoints(decodePng(png), bounds.width, bounds.height, scale));
+    this.pixels = pixelChunks(png);
+  }
+
+  override sameAs(other: Look): boolean {
+    return (other instanceof PngLook && other.pixels.equals(this.pixels)) || super.sameAs(other);
+  }
 }
 
 export class MacDriver implements DisplayDriver {
@@ -191,7 +286,18 @@ export class MacDriver implements DisplayDriver {
   /** How long a release-only replacement has before it is killed (design §8: five seconds); a test shortens it. */
   releaseOnlyMs = 5_000;
 
-  constructor(private readonly options: MacDriverOptions = {}) {}
+  private readonly product: string;
+  private readonly program: string;
+
+  constructor(private readonly options: MacDriverOptions = {}) {
+    this.product = productName(options.product);
+    this.program = options.script ?? helperSaidFor(MACOS_HELPER, this.product);
+  }
+
+  /** The program macOS holds to the permissions, and whether it is the right one, once the helper has said. */
+  osHolder(): { readonly program: string; readonly isYam: boolean } | undefined {
+    return holderOf(this.hello, this.options.holder);
+  }
 
   get pid(): number | undefined {
     return this.helper?.pid;
@@ -205,8 +311,8 @@ export class MacDriver implements DisplayDriver {
     return this.helper?.events ?? [];
   }
 
-  private spawnHelper(config: Record<string, unknown>, stdio: "pipe" | "ignore"): ReturnType<typeof spawn> {
-    return spawn(this.options.osascript ?? OSASCRIPT, ["-l", "JavaScript", "-e", this.options.script ?? MACOS_HELPER, JSON.stringify(config)], {
+  private spawnHelper(config: Record<string, unknown>, stdio: "pipe" | "ignore"): ChildProcess {
+    return (this.options.spawn ?? nodeSpawn)(this.options.osascript ?? OSASCRIPT, ["-l", "JavaScript", "-e", this.program, JSON.stringify(config)], {
       env: helperEnvironment(),
       cwd: "/",
       stdio: stdio === "pipe" ? ["pipe", "pipe", "pipe"] : ["ignore", "ignore", "ignore"],
@@ -233,7 +339,15 @@ export class MacDriver implements DisplayDriver {
     });
     const config = { releaseOnly: { keys, keyPids, buttons, drags }, ...(note === undefined ? {} : { note }) };
     return new Promise<boolean>((done) => {
-      const child = this.spawnHelper(config, "ignore");
+      let child: ChildProcess;
+      try {
+        child = this.spawnHelper(config, "ignore");
+      } catch {
+        // A caller's launcher that throws started nothing: what was held may still be down, and that is said.
+        this.options.onStillHeld?.({ keys: named("k"), buttons: named("b") });
+        done(false);
+        return;
+      }
       let killed = false;
       const timer = setTimeout(() => {
         killed = true;
@@ -282,7 +396,17 @@ export class MacDriver implements DisplayDriver {
         ...(this.options.lingerMs === undefined ? {} : { lingerMs: this.options.lingerMs }),
         ...(this.letGoBefore.length === 0 ? {} : { letGoBefore: this.letGoBefore }),
       };
-      const child = this.spawnHelper(config, "pipe") as ChildProcessWithoutNullStreams;
+      let child: ChildProcess;
+      try {
+        child = this.spawnHelper(config, "pipe");
+      } catch (error) {
+        throw new HelperGone(`The screen helper did not start: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      if (!piped(child)) {
+        child.once("error", () => undefined);
+        child.kill("SIGKILL");
+        throw new HelperGone("The screen helper was started without its standard input, output and error, so it was ended.");
+      }
       const helper = new Helper(child, this.options.watchdogMs ?? MACOS_WATCHDOG_MS, (gone) => {
         if (this.helper === gone) this.helper = undefined;
         this.holding = undefined;
@@ -344,7 +468,7 @@ export class MacDriver implements DisplayDriver {
   }
 
   async readiness(): Promise<AdapterProbeAnswer> {
-    return await macReadiness({ ...(this.options.stateDir === undefined ? {} : { stateDir: this.options.stateDir }), ...(this.options.osascript === undefined ? {} : { osascript: this.options.osascript }) });
+    return await macReadiness({ ...(this.options.stateDir === undefined ? {} : { stateDir: this.options.stateDir }), ...(this.options.osascript === undefined ? {} : { osascript: this.options.osascript }), ...callerOf(this.options) });
   }
 
   async monitors(): Promise<Monitor[]> {
@@ -370,12 +494,14 @@ export class MacDriver implements DisplayDriver {
    * at once, from a folder only this account can open (D8).
    */
   async capture(monitor = "primary", options: { readonly revealed?: readonly string[] } = {}): Promise<{ image: RawImage; windows: WindowInfo[] }> {
-    const answer = await this.ask({ op: "capture", monitor, ...(options.revealed === undefined ? {} : { revealed: options.revealed }) });
+    const answer = await clockedAsync("capture.ask", () => this.ask({ op: "capture", monitor, ...(options.revealed === undefined ? {} : { revealed: options.revealed }) }), (got) => ({ chars: String(got["png"] ?? "").length, overlays: Object.keys((got["overlays"] ?? {}) as object).length }));
+    helperClocks("helper", answer["clocks"]);
     const bounds = answer["bounds"] as Box;
     const scale = Number(answer["scaleFactor"] ?? 1);
-    const image = toPoints(decodePng(Buffer.from(String(answer["png"]), "base64")), bounds.width, bounds.height, scale);
+    const decoded = clocked("capture.decode", () => decodePng(Buffer.from(String(answer["png"]), "base64")), (got) => ({ width: got.width, height: got.height }));
+    const image = clocked("capture.points", () => toPoints(decoded, bounds.width, bounds.height, scale));
     const overlays = (answer["overlays"] ?? {}) as Record<string, string>;
-    const windows = (answer["windows"] as WindowInfo[]).map((row) => {
+    const windows = clocked("capture.shapes", () => (answer["windows"] as WindowInfo[]).map((row) => {
       const alone = overlays[row.id];
       if (alone === undefined) return row;
       try {
@@ -384,8 +510,21 @@ export class MacDriver implements DisplayDriver {
       } catch {
         return row; // unreadable: the whole box hides what is below, as before
       }
-    });
+    }));
     return { image, windows };
+  }
+
+  /**
+   * One look at a display (design §12.5): its picture alone, and the picture
+   * read only when it has to be. Two PNGs whose image data is the same are
+   * the same pixels, so a screen at rest is settled without a decode; two
+   * that differ are compared as whole captures always were, in points, so
+   * what counts as the same screen has not changed.
+   */
+  async look(monitor = "primary"): Promise<Look> {
+    const answer = await clockedAsync("look.ask", () => this.ask({ op: "look", monitor }), (got) => ({ chars: String(got["png"] ?? "").length }));
+    const bounds = answer["bounds"] as Box;
+    return new PngLook(Buffer.from(String(answer["png"]), "base64"), bounds, Number(answer["scaleFactor"] ?? 1));
   }
 
   async pointer(): Promise<DisplayPoint> {
@@ -418,11 +557,15 @@ export class MacDriver implements DisplayDriver {
     const answer = await this.ask({ op: "watchPhysical" });
     this.watchAsked = true;
     if (answer["watching"] === true) return { watching: true };
-    return { watching: false, reason: typeof answer["reason"] === "string" ? answer["reason"] : "The screen helper cannot tell a person's hand from Yam's here." };
+    return { watching: false, reason: typeof answer["reason"] === "string" ? answer["reason"] : `The screen helper cannot tell a person's hand from ${this.product}'s here.` };
   }
 
   async grabStop(): Promise<StopChord> {
     const answer = await this.ask({ op: "grabStop" });
+    // The helper's reason says the Yam app holds the stop keys. Whether another program does is its own to say.
+    if (answer["registered"] !== true && this.product !== PRODUCT) {
+      return { registered: false, reason: `On macOS the screen helper does not watch for the stop keys: ${this.product} has to offer the stop itself.` };
+    }
     return { registered: answer["registered"] === true, ...(typeof answer["reason"] === "string" ? { reason: answer["reason"] } : {}) };
   }
 
@@ -489,7 +632,7 @@ export class MacDriver implements DisplayDriver {
 
   /** The element at a point (CA-D06), named only when it belongs to the window's own application. */
   async elementAt(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly actionable?: HitElement; readonly unavailable?: string }> {
-    if (window.owner === undefined) return { unavailable: "Yam cannot tell which application that window belongs to, so it names nothing there." };
+    if (window.owner === undefined) return { unavailable: `${this.product} cannot tell which application that window belongs to, so it names nothing there.` };
     const answer = await this.ask({ op: "elementAt", x: point.x, y: point.y, pid: window.owner.pid });
     const element = axHitElement(answer["element"]);
     if (element !== undefined) {
@@ -616,11 +759,17 @@ function macNotes(stateDir: string): MacNote[] {
 }
 
 /** A process's state and command, from ps: whether it is still a stopped or running osascript. */
-async function psOf(pid: number): Promise<{ state: string; command: string } | undefined> {
+async function psOf(pid: number, start: MacSpawn = nodeSpawn): Promise<{ state: string; command: string } | undefined> {
   const out = await new Promise<string>((done) => {
-    const child = spawn("/bin/ps", ["-o", "stat=,comm=", "-p", String(pid)], { stdio: ["ignore", "pipe", "ignore"] });
+    let child: ChildProcess;
+    try {
+      child = start("/bin/ps", ["-o", "stat=,comm=", "-p", String(pid)], { stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+      done("");
+      return;
+    }
     let text = "";
-    child.stdout.on("data", (chunk: Buffer) => (text += chunk.toString()));
+    child.stdout?.on("data", (chunk: Buffer) => (text += chunk.toString()));
     child.once("exit", () => done(text));
     child.once("error", () => done(""));
   });
@@ -634,14 +783,20 @@ async function psOf(pid: number): Promise<{ state: string; command: string } | u
  * helper no longer running and lets go of it. Run by the broker as it starts
  * and by `yam stop`. Answers what was let go of, by name.
  */
-export async function macReleaseLeftPressed(options: { readonly stateDir: string; readonly script?: string; readonly osascript?: string }): Promise<Array<{ pid: number; names: string[] }>> {
+export async function macReleaseLeftPressed(options: { readonly stateDir: string; readonly script?: string; readonly osascript?: string; readonly spawn?: MacSpawn }): Promise<Array<{ pid: number; names: string[] }>> {
   if (macNotes(options.stateDir).length === 0) return [];
   const interpreter = options.osascript ?? OSASCRIPT;
   if (!existsSync(interpreter)) return [];
   const answer = await new Promise<string>((done) => {
-    const child = spawn(interpreter, ["-l", "JavaScript", "-e", options.script ?? MACOS_HELPER, JSON.stringify({ state: options.stateDir, releaseLeft: true })], { env: helperEnvironment(), cwd: "/", stdio: ["ignore", "pipe", "ignore"] });
+    let child: ChildProcess;
+    try {
+      child = (options.spawn ?? nodeSpawn)(interpreter, ["-l", "JavaScript", "-e", options.script ?? MACOS_HELPER, JSON.stringify({ state: options.stateDir, releaseLeft: true })], { env: helperEnvironment(), cwd: "/", stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+      done("");
+      return;
+    }
     let out = "";
-    child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+    child.stdout?.on("data", (chunk: Buffer) => (out += chunk.toString()));
     const timer = setTimeout(() => child.kill("SIGKILL"), 5_000);
     child.once("exit", () => {
       clearTimeout(timer);
@@ -666,15 +821,15 @@ export async function macReleaseLeftPressed(options: { readonly stateDir: string
  * with SIGSTOP — is ended, if its pid is still an `osascript`, and what it
  * noted is let go of.
  */
-export async function macEndHelpersStillHolding(stateDir: string, options: { readonly graceMs?: number; readonly script?: string } = {}): Promise<{ ended: number[]; released: Array<{ pid: number; names: string[] }> }> {
+export async function macEndHelpersStillHolding(stateDir: string, options: { readonly graceMs?: number; readonly script?: string; readonly spawn?: MacSpawn } = {}): Promise<{ ended: number[]; released: Array<{ pid: number; names: string[] }> }> {
   const holding = macNotes(stateDir).filter((one) => one.keys.length > 0 || one.buttons.length > 0);
   if (holding.length === 0) return { ended: [], released: [] };
-  const states = await Promise.all(holding.map(async (one) => await psOf(one.pid)));
+  const states = await Promise.all(holding.map(async (one) => await psOf(one.pid, options.spawn)));
   if (!states.every((one) => one?.state.startsWith("T") === true)) await new Promise((done) => setTimeout(done, options.graceMs ?? 500));
   const ended: number[] = [];
   for (const note of macNotes(stateDir)) {
     if (note.keys.length === 0 && note.buttons.length === 0) continue;
-    const now = await psOf(note.pid);
+    const now = await psOf(note.pid, options.spawn);
     if (now === undefined || now.state.startsWith("Z") || !/(^|\/)osascript$/.test(now.command)) continue;
     try {
       process.kill(note.pid, "SIGKILL");
@@ -684,7 +839,7 @@ export async function macEndHelpersStillHolding(stateDir: string, options: { rea
     }
   }
   if (ended.length > 0) await new Promise((done) => setTimeout(done, 50));
-  return { ended, released: await macReleaseLeftPressed({ stateDir, ...(options.script === undefined ? {} : { script: options.script }) }) };
+  return { ended, released: await macReleaseLeftPressed({ stateDir, ...(options.script === undefined ? {} : { script: options.script }), ...(options.spawn === undefined ? {} : { spawn: options.spawn }) }) };
 }
 
 /** Whether the broker has taken a screenshot without macOS asking first (design §13.3). */
@@ -704,10 +859,14 @@ export function forgetCaptureConfirmed(stateDir: string): void {
 
 const row = (name: string, ok: boolean, detail: string, fix?: string, state?: string): AdapterCheck => ({ name, ok, detail, ...(fix === undefined ? {} : { fix }), ...(state === undefined ? {} : { state }) });
 
-/** The program macOS holds to the permissions, and whether it is Yam (design §13.3); unknown before the helper has said. */
-export function holderOf(hello: MacHello | undefined): { readonly program: string; readonly isYam: boolean } | undefined {
+/**
+ * The program macOS holds to the permissions, and whether it is Yam (design
+ * §13.3), or the one the caller says is right: `isYam` keeps its name, which
+ * the readiness rows and the broker read. Unknown before the helper has said.
+ */
+export function holderOf(hello: MacHello | undefined, right: RightHolder = isYamAppPath): { readonly program: string; readonly isYam: boolean } | undefined {
   if (hello === undefined) return undefined;
-  return { program: holderWords(hello), isYam: isYamAppPath(hello.responsible?.executable) };
+  return { program: holderWords(hello), isYam: right(hello.responsible?.executable) };
 }
 
 /**
@@ -746,8 +905,9 @@ function holderNamed(hello: MacHello): string | undefined {
  * closed, so the rows are what the helper would find under the same
  * responsible process.
  */
-export async function macReadiness(options: { readonly stateDir?: string; readonly osascript?: string } = {}): Promise<AdapterProbeAnswer> {
-  const driver = new MacDriver({ ...(options.osascript === undefined ? {} : { osascript: options.osascript }) });
+export async function macReadiness(options: { readonly stateDir?: string; readonly osascript?: string } & MacCaller = {}): Promise<AdapterProbeAnswer> {
+  const product = productName(options.product);
+  const driver = new MacDriver({ ...(options.osascript === undefined ? {} : { osascript: options.osascript }), ...callerOf(options) });
   let hello: MacHello | undefined;
   let failure: string | undefined;
   try {
@@ -758,20 +918,20 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
     await driver.close().catch(() => undefined);
   }
   if (hello === undefined) {
-    const checks = [row("helper", false, failure ?? "The screen helper did not start.", "Yam runs its screen helper with /usr/bin/osascript, which every Mac has; reinstall macOS's command-line parts if it is missing.")];
+    const checks = [row("helper", false, failure ?? "The screen helper did not start.", `${product} runs its screen helper with /usr/bin/osascript, which every Mac has; reinstall macOS's command-line parts if it is missing.`)];
     return { present: false, reason: checks[0]!.detail, checks };
   }
   const named = holderNamed(hello);
   const holder = holderWords(hello);
-  const yam = isYamAppPath(hello.responsible?.executable);
+  const yam = (options.holder ?? isYamAppPath)(hello.responsible?.executable);
   /*
    * Where macOS names no holder, each sentence says the program running Yam,
    * and each fix the programs that may be: "Turn on a program macOS did not
    * name in System Settings" could not be followed (W4-136).
    */
-  const who = named ?? "the program running Yam";
-  const Who = named ?? "The program running Yam";
-  const turnOn = named ?? "Yam, or the terminal or app you started it from,";
+  const who = named ?? `the program running ${product}`;
+  const Who = named ?? `The program running ${product}`;
+  const turnOn = named ?? `${product}, or the terminal or app you started it from,`;
   /*
    * Who macOS gives the permissions to, on each row that is one (W4-57): the
    * helper names it, and Access's "Given to" drew "—" beside a terminal
@@ -784,25 +944,27 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
   const checks: AdapterCheck[] = [
     given(
       yam
-        ? row("holder", true, `macOS holds ${holder} to the permissions below, and it is Yam`)
+        ? row("holder", true, `macOS holds ${holder} to the permissions below, and it is ${product}`)
         : row(
             "holder",
             false,
             named === undefined
-              ? "macOS did not say which program it holds to the permissions below, so Yam cannot tell whether it is Yam, and refuses computer control here."
-              : `macOS holds ${named} to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here.`,
-            "Open the Yam app and use computer control from it; with no session open, Access offers to bring this copy of Yam under the app (yam access adopt-broker).",
+              ? `macOS did not say which program it holds to the permissions below, so ${product} cannot tell whether it is ${product}, and refuses computer control here.`
+              : `macOS holds ${named} to the permissions below, not ${product}: its permissions would let every program it starts point, type and see the screen, so ${product} refuses computer control here.`,
+            product === PRODUCT
+              ? "Open the Yam app and use computer control from it; with no session open, Access offers to bring this copy of Yam under the app (yam access adopt-broker)."
+              : `Open ${product} and use computer control from it.`,
           ),
     ),
     given(
       hello.accessibility === true
         ? row("accessibility", true, `${Who} may post events (Accessibility)`)
-        : row("accessibility", false, `${Who} does not have Accessibility, so Yam cannot point or type here.`, `Turn on ${turnOn} in System Settings → Privacy & Security → Accessibility.`),
+        : row("accessibility", false, `${Who} does not have Accessibility, so ${product} cannot point or type here.`, `Turn on ${turnOn} in System Settings → Privacy & Security → Accessibility.`),
     ),
     given(
       hello.screenRecording === true
         ? row("screen-recording", true, `${Who} may record the screen`)
-        : row("screen-recording", false, `${Who} does not have Screen Recording, so Yam cannot take a screenshot here.`, `Turn on ${turnOn} in System Settings → Privacy & Security → Screen & System Audio Recording.`),
+        : row("screen-recording", false, `${Who} does not have Screen Recording, so ${product} cannot take a screenshot here.`, `Turn on ${turnOn} in System Settings → Privacy & Security → Screen & System Audio Recording.`),
     ),
     given(
       hello.inputMonitoring === true
@@ -812,7 +974,7 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
     // Typing by the program macOS holds to the permissions, while no password field keeps the keys (W4-66).
     given(
       hello.secureInput === true
-        ? row("secure-input", false, "A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam types nothing until it is closed.", "Close the password field, or the program holding it; in Terminal, turn off Secure Keyboard Entry.", "on")
+        ? row("secure-input", false, `A password field has asked macOS to keep every key from other programs (Secure Event Input), so ${product} types nothing until it is closed.`, "Close the password field, or the program holding it; in Terminal, turn off Secure Keyboard Entry.", "on")
         : row("secure-input", true, "Secure Event Input is off"),
     ),
     /*
@@ -823,14 +985,14 @@ export async function macReadiness(options: { readonly stateDir?: string; readon
      */
     given(
       !yam
-        ? { name: "capture-confirmed", ok: true, skipped: true, detail: "Not asked: Yam refuses computer control here, so it does not capture the screen." }
+        ? { name: "capture-confirmed", ok: true, skipped: true, detail: `Not asked: ${product} refuses computer control here, so it does not capture the screen.` }
         : captureConfirmed(options.stateDir)
         ? row("capture-confirmed", true, "A screenshot has been taken without macOS asking")
         : row(
             "capture-confirmed",
             true,
-            `macOS may ask once whether ${who} may capture the screen, the first time Yam does; the question takes the keys and clicks under it until it is answered.`,
-            "Answer it when it appears; Yam does not answer it for you.",
+            `macOS may ask once whether ${who} may capture the screen, the first time ${product} does; the question takes the keys and clicks under it until it is answered.`,
+            `Answer it when it appears; ${product} does not answer it for you.`,
             "not yet",
           ),
     ),

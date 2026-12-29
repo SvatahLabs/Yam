@@ -81,6 +81,10 @@ export class Helper {
       this.lastHeard = Date.now();
     });
     child.on("exit", () => this.gone("The display helper ended."));
+    // A program that never started has no pid and never exits; another error (a signal not delivered) says nothing of its life.
+    child.on("error", (error) => {
+      if (child.pid === undefined) this.gone(`The display helper did not start: ${error.message}`);
+    });
     child.stdin.on("error", () => undefined);
     const judge = (): void => {
       if (this.exited || this.pending.size === 0) return;

@@ -11,11 +11,13 @@ import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { Helper } from "../src/drivers/helper-process.js";
 import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
 import { MACOS_PRESSED, MACOS_WATCHDOG_MS, MacDriver, type MacHello, holderOf, isYamAppPath, macReadiness, paintedShape, toPoints } from "../src/drivers/macos.js";
-import { encodePng } from "../src/png.js";
+import type { Look } from "../src/driver.js";
+import { encodePng, tableCrc32 } from "../src/png.js";
 import type { RawImage } from "../src/types.js";
 
 /*
@@ -77,6 +79,7 @@ process.stdin.on("data", (chunk) => {
       continue;
     }
     if (request.op === "capture") say({ id: request.id, ...JSON.parse(fs.readFileSync(path.join(state, "fake-capture.json"), "utf8")) });
+    else if (request.op === "look") say({ id: request.id, ...JSON.parse(fs.readFileSync(path.join(state, "fake-look.json"), "utf8")) });
     else say({ id: request.id, ok: true });
   }
 });
@@ -117,6 +120,32 @@ describe("bringing a capture to points", () => {
     expect(points.width).toBe(2);
     expect(points.height).toBe(1);
     expect([...points.data]).toEqual([0, 100, 200, 255, 20, 0, 0, 255]);
+  });
+
+  it("rounds each mean as Math.round does, for every sum four samples can have, and does not mix the channels", () => {
+    // 1021 points, each with its own sum from 0 to 1020 in red, the reverse in green, and a third order in blue.
+    const parts = (sum: number, k: number): number => Math.min(255, Math.max(0, sum - 255 * k));
+    const pixels = solid(2042, 2, (x, y) => {
+      const sum = Math.floor(x / 2);
+      const k = y * 2 + (x % 2);
+      return [parts(sum, k), parts(1020 - sum, k), parts((sum * 7) % 1021, k), k * 80];
+    });
+    const { data } = toPoints(pixels, 1021, 1, 2);
+    for (let sum = 0; sum <= 1020; sum += 1) {
+      expect([...data.subarray(sum * 4, sum * 4 + 4)], `sum ${String(sum)}`).toEqual([Math.round(sum / 4), Math.round((1020 - sum) / 4), Math.round(((sum * 7) % 1021) / 4), 255]);
+    }
+  });
+
+  it("answers the same points from pixels that do not start on a word, and from a capture a pixel short of the display", () => {
+    const pixels = solid(8, 6, (x, y) => [x * 31, y * 42, (x * y * 13) % 256, 255]);
+    const shifted = new Uint8Array(pixels.data.length + 1);
+    shifted.set(pixels.data, 1);
+    const whole = toPoints(pixels, 4, 3, 2);
+    expect([...toPoints({ ...pixels, data: shifted.subarray(1) }, 4, 3, 2).data]).toEqual([...whole.data]);
+    // Asked for a point more each way: the ones wholly there are the same, and the ones past the pixels are black.
+    const more = toPoints(pixels, 5, 4, 2);
+    for (let y = 0; y < 3; y += 1) expect([...more.data.subarray(y * 20, y * 20 + 16)]).toEqual([...whole.data.subarray(y * 16, y * 16 + 16)]);
+    expect([...more.data.subarray(3 * 20, 3 * 20 + 4)]).toEqual([0, 0, 0, 255]);
   });
 
   it("leaves an image already in points as it is", () => {
@@ -367,6 +396,49 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
       // Each point the mean of its two-by-two pixels: red 5, 25, 45, 65 along a row.
       expect([0, 1, 2, 3].map((x) => image.data[x * 4])).toEqual([5, 25, 45, 65]);
       expect(windows[0]!.shape).toEqual([{ x: 0, y: 1, width: 4, height: 1 }]);
+    } finally {
+      await driver.close();
+    }
+  });
+});
+
+/*
+ * A settle look (design §12.5) asks for the display's picture alone, and what
+ * counts as the same screen is what it was when each look was a whole
+ * capture: its points, whatever the PNG around them.
+ */
+describe("one look at the display, for the settle", () => {
+  const png = (paint: (x: number, y: number) => [number, number, number, number], level = 6): string => {
+    const image = solid(80, 60, paint);
+    const raw = Buffer.concat(Array.from({ length: 60 }, (_, y) => Buffer.concat([Buffer.from([0]), Buffer.from(image.data.subarray(y * 320, (y + 1) * 320))])));
+    const chunk = (type: string, data: Buffer): Buffer => {
+      const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+      const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+      size.writeUInt32BE(data.length);
+      sum.writeUInt32BE(tableCrc32(body));
+      return Buffer.concat([size, body, sum]);
+    };
+    const header = Buffer.from([0, 0, 0, 80, 0, 0, 0, 60, 8, 6, 0, 0, 0]);
+    // When it was made: what a screenshot tool may write, and no pixel of it.
+    const made = chunk("tEXt", Buffer.from(`made\0${String(Math.random())}`, "latin1"));
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), made, chunk("IDAT", deflateSync(raw, { level })), chunk("IEND", Buffer.alloc(0))]).toString("base64");
+  };
+  const still = (x: number, y: number): [number, number, number, number] => [x * 3, y * 4, 90, 255];
+
+  // The stand-in osascript is a script run by its #! line, which Windows does not run.
+  it.skipIf(process.platform === "win32")("is alike for the same pixels however they are packed, and not for others", async () => {
+    const helper = fake();
+    const driver = new MacDriver({ osascript: helper.osascript, script: "yam", stateDir: helper.state });
+    const seen = async (picture: string): Promise<Look> => {
+      writeFileSync(join(helper.state, "fake-look.json"), JSON.stringify({ ok: true, png: picture, scaleFactor: 2, bounds: { x: 0, y: 0, width: 40, height: 30 } }));
+      return await driver.look("primary");
+    };
+    try {
+      const first = await seen(png(still));
+      expect((await seen(png(still))).sameAs(first)).toBe(true);
+      expect((await seen(png(still, 0))).sameAs(first)).toBe(true);
+      expect((await seen(png((x, y) => (y < 30 ? still(x, y) : [255, 255, 255, 255])))).sameAs(first)).toBe(false);
+      expect(helper.log().filter((one) => one["op"] !== undefined).map((one) => one["op"])).toEqual(["look", "look", "look", "look"]);
     } finally {
       await driver.close();
     }

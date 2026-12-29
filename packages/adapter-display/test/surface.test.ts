@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { offeredActions } from "@svatah/yam-schema";
 import { adapterProbe, hasAdapter, unregisterAdapter, SessionError, UnsupportedError, type DisplayGuardSet } from "@svatah/yam-surface";
-import { DISPLAY_ADAPTER, DISPLAY_CAPABILITIES, HELD_IDLE_MS, MASK_COLOUR, NOT_ON_THIS_COMPUTER, createDisplaySurface, decodePng, displayReadiness, registerDisplayAdapter } from "../src/index.js";
+import { DISPLAY_ADAPTER, DISPLAY_CAPABILITIES, HELD_IDLE_MS, ImageLook, MASK_COLOUR, NOT_ON_THIS_COMPUTER, createDisplaySurface, decodePng, displayReadiness, registerDisplayAdapter, type DisplayDriver } from "../src/index.js";
 import { FakeDriver, FakeScreen } from "../src/drivers/fake.js";
 
 const EDITOR = { pid: 10, start: "t10", executable: "/usr/bin/gedit", name: "gedit" };
@@ -215,6 +215,28 @@ describe("a batch run under the broker's guard set (design §12.4)", () => {
     expect(ran.frame?.id).not.toBe(first.id);
     expect(ran.cursor).toEqual({ x: 50, y: 60 });
     expect(decodePng(readFileSync(join(state, "two.png"))).width).toBe(ran.frame?.width);
+  });
+
+  /*
+   * A driver with a look of its own (macOS, 2026-12-28) is asked for looks
+   * until two are alike, and the frame is still one whole capture, masked.
+   */
+  it("settles on the driver's own looks where it has them, waits while they differ, and masks the frame as ever", async () => {
+    const { surface, state, driver } = await session();
+    const first = await surface.screenshotFrame(join(state, "one.png"), {}, { guard: onlyEditor });
+    const capture = vi.spyOn(driver, "capture");
+    const colours = [1, 2, 3, 3];
+    const looks: string[] = [];
+    (driver as DisplayDriver).look = async (monitor) => {
+      looks.push(monitor);
+      expect(capture).not.toHaveBeenCalled();
+      const colour = colours[looks.length - 1]!;
+      return new ImageLook(() => ({ width: 20, height: 20, data: new Uint8Array(1600).fill(colour) }));
+    };
+    const ran = await surface.input({ frame: first.id, events: [{ type: "move", at: { x: 50, y: 60 } }], screenshot: true }, { guard: onlyEditor, screenshotPath: join(state, "two.png") });
+    expect(looks).toEqual(["primary", "primary", "primary", "primary"]);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(ran.frame?.masked.length).toBeGreaterThan(0);
   });
 });
 
