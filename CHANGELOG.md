@@ -7,6 +7,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.16] — 2026-12-29
+
 ### Security
 
 - **Yam's signing key on a Mac is kept in a keychain of its own, which stays locked.** `install-yam-macos.sh` signs

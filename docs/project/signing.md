@@ -235,7 +235,7 @@ than the `certificate root` above; both pin the same certificate. `tools/repo-ch
 the script's entitlements to the files here, and
 `docs/spec/computer-control/release-0.2.9.md` says what it does step by step.
 
-#### The signing keychain (BN-2, 0.2.16)
+#### The signing keychain (0.2.16)
 
 macOS records Yam's permissions against `com.svatah.yam` and that certificate.
 Up to 0.2.15 the script imported the key into the login keychain with a standing
