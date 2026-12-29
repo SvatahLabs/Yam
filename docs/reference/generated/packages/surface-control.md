@@ -101,6 +101,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `CLI_EXIT_CODES` | variable | `CLI_EXIT_CODES:` |  |
 | `CLIENT_STALE_MS` | variable | `CLIENT_STALE_MS = 30_000` | How long a record may go unrefreshed before a reader stops believing it. |
 | `CliFlag` | interface | `interface CliFlag` |  |
+| `ClipOfGrant` | interface | `export interface ClipOfGrant` | Which clip of its permission one was, as the record says it. |
 | `clipShape` | function | `export function clipShape(input: Pick<LiveClipInput, "seconds" \| "fps" \| "maxLongEdge">): ClipShape` | The numbers an agent gave, each lowered to its limit, and which were. |
 | `closeInputSchema` | variable | `closeInputSchema: z.ZodObject<` |  |
 | `closeOutputSchema` | variable | `closeOutputSchema: z.ZodObject<` |  |
@@ -115,6 +116,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `Controls` | interface | `export interface Controls` | What the person keeps ahead of time that applies to one connection: the switches, and the known program it is. |
 | `controlsFor` | function | `export async function controlsFor(ctx: AccessPointContext, connection: Connection): Promise<Controls>` | The switches, and the known program a connection is, read from the person's policy at every decision, as the grants are. |
 | `CoordinationStore` | interface | `export interface CoordinationStore` |  |
+| `CountedGrant` | interface | `export interface CountedGrant` | A permission, with the configuration of the agent it is used by: what a launch grant is counted for. |
 | `createAdapterFactory` | function | `export function createAdapterFactory(` |  |
 | `createCoordinationStore` | function | `export function createCoordinationStore(options: CoordinationOptions = {}): CoordinationStore` |  |
 | `createEventStore` | function | `export function createEventStore(): EventStore` |  |
@@ -242,8 +244,15 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `Lease` | interface | `export interface Lease` |  |
 | `linuxProcessTable` | variable | `linuxProcessTable: ProcessTable ` |  |
 | `LiveClips` | class | `export class LiveClips` | How many clips an agent may ask for: one at a time, and six in any minute. |
+| `liveCountsPath` | function | `export function liveCountsPath(stateDir: string): string` |  |
+| `LiveGrants` | class | `export class LiveGrants` |  |
+| `LiveMarks` | class | `export class LiveMarks` |  |
 | `looksLikeYamApp` | function | `export function looksLikeYamApp(executable: string): boolean` | Whether a real executable path names Yam's app by its shape alone — the executable, or anything inside its bundle, its renderer helpers included. |
 | `makeRequestId` | function | `export function makeRequestId(): string` |  |
+| `MARK_LEAD_MS` | variable | `MARK_LEAD_MS = 500` | How long the words are up before anything is captured. |
+| `MARK_WAIT_MS` | variable | `MARK_WAIT_MS = 3_000` | How long the app has to put the sign up and say so. |
+| `MarkReport` | typealias | `export type MarkReport = { readonly clip: string; readonly up: true; readonly window: MarkWindow } \| { readonly clip: string; readonly up: false; readonly reaso` | What the app says of the sign for a clip: up, in this window; or not, and why. |
+| `MarkWindow` | interface | `export interface MarkWindow` | The sign's window, as the app gives it and the helper looks for it. |
 | `NetstatRow` | interface | `export interface NetstatRow` | One row of `netstat -ano -p TCP`. |
 | `NEW_PER_CONFIGURATION_PER_MINUTE` | variable | `NEW_PER_CONFIGURATION_PER_MINUTE = 4` | Of those, how many one agent configuration may make (the owner's answer of 2026-10-11): ten a minute across every agent let one agent's requests crowd out another's. |
 | `NEW_PER_MINUTE` | variable | `NEW_PER_MINUTE = 10` | New requests a minute, across every agent. |
@@ -366,6 +375,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `SessionStore` | interface | `export interface SessionStore` |  |
 | `sessionUse` | function | `export async function sessionUse(` | Whether an agent may use the session an operation names. |
 | `setKnown` | function | `export function setKnown(stateDir: string, entry: KnownProgram): KnownProgram` | Add or change one known program, by its identity: one line per identity. |
+| `setLiveView` | function | `export function setLiveView(stateDir: string, state: LiveViewSwitch \| "off"): void` | Turn live view on (`ask`) or off: what the policy keeps, and nothing else changed. |
 | `setSwitch` | function | `export function setSwitch(stateDir: string, capability: Capability, state: SwitchState): void` | Set one switch: what the policy keeps, and nothing else changed. |
 | `SETUP_BEFORE_HANDOVER` | variable | `SETUP_BEFORE_HANDOVER = ["Accessibility", "Screen Recording"] as const` | The permissions Set up must have before a handover on a Mac (N2): Screen Recording's grant restarts Yam. |
 | `setupUnfinished` | function | `export function setupUnfinished(platform: NodeJS.Platform \| string, rows: ReadonlyArray<Pick<OsPermissionRow, "permission" \| "state">>): string \| undefined` | Why a handover waits for Set up (N2, Yam 0.2.5), or `undefined` when it need not: on macOS, while the rows the broker measured say Accessibility or Screen Recording is denied or waiting on its prompt. |

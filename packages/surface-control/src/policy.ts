@@ -184,14 +184,14 @@ export function writePolicy(
   grants: readonly Grant[],
   settings?: PolicySettings,
   agents?: readonly PairedAgent[],
-  controls?: { readonly switches: Switches; readonly known: readonly KnownProgram[] },
+  controls?: { readonly switches: Switches; readonly known: readonly KnownProgram[]; readonly liveView?: LiveViewSwitch | "off" },
 ): void {
   const path = policyPath(stateDir);
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (process.platform !== "win32") chmodSync(dir, 0o700);
   const temporary = `${path}.${String(process.pid)}.${String(Date.now())}.tmp`;
-  // Always read: live view's switch is kept through every other change, and nothing but `ask` is.
+  // Always read: live view's switch is kept through every other change, and nothing but `ask` is written.
   const before = readPolicy(stateDir);
   const kept = settings ?? before.settings;
   const paired = agents ?? before.agents;
@@ -204,7 +204,7 @@ export function writePolicy(
     ...(paired.length === 0 ? {} : { agents: paired.map((one) => pairedAgentSchema.parse(one)) }),
     ...(Object.keys(switches).length === 0 ? {} : { switches: switchesSchema.parse(switches) }),
     ...(known.length === 0 ? {} : { known: known.map((one) => knownProgramSchema.parse(one)) }),
-    ...liveViewOf(before.liveView),
+    ...liveViewOf(controls?.liveView ?? before.liveView),
   };
   const text = `${JSON.stringify(body, null, 2)}\n`;
   writeFileSync(temporary, text, { encoding: "utf8", mode: 0o600 });
@@ -294,6 +294,13 @@ export function setSwitch(stateDir: string, capability: Capability, state: Switc
   // *Ask* is what a switch not written is: kept out, so an empty policy stays empty.
   if (state === "ask") delete switches[capability];
   writePolicy(stateDir, policy.grants, policy.settings, policy.agents, { switches, known: policy.known });
+}
+
+/** Turn live view on (`ask`) or off: what the policy keeps, and nothing else changed. Off is what a policy without the key says. */
+export function setLiveView(stateDir: string, state: LiveViewSwitch | "off"): void {
+  const policy = readPolicy(stateDir);
+  if (!policy.ok) throw new Error(policy.reason);
+  writePolicy(stateDir, policy.grants, policy.settings, policy.agents, { switches: policy.switches, known: policy.known, liveView: state });
 }
 
 /** Add or change one known program (D12), by its identity: one line per identity. */

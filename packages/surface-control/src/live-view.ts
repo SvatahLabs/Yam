@@ -10,6 +10,7 @@
 import { LIVE_CLIP_LIMITS, type LiveClip, type LiveClipInput } from "@svatah/yam-contract";
 import { checkedClip, type CaptureEnded, type CaptureOutcome, type CaptureRequest, type CaptureSource } from "./capture-source.js";
 import { makeRequestId, refusedEnvelope, successEnvelope } from "./envelope.js";
+import type { MarkRaised } from "./live-mark.js";
 
 /** What a clip is, once its numbers are held to the limits. */
 export interface ClipShape {
@@ -74,8 +75,11 @@ export interface ClipLoss {
 /** What the decision point hands over for a clip it allows. Made by the broker, and never read from a caller's arguments. */
 export interface LiveAccess {
   readonly shape: ClipShape;
-  readonly request: CaptureRequest;
+  /** What the helper is asked, less the sign's window, which is known once it is up. */
+  readonly request: Omit<CaptureRequest, "mark">;
   readonly source: CaptureSource;
+  /** The sign that an agent is watching: put up before anything is captured, by the clip's id, and taken down after. */
+  readonly mark: { readonly raise: (clip: string) => Promise<MarkRaised>; readonly lower: (clip: string, watched: boolean) => void };
   /** The applications whose windows are listed, and those asked for that have none to show. */
   readonly applications: readonly string[];
   readonly notShown: readonly string[];
@@ -109,6 +113,7 @@ const ENDED_WORDS: Readonly<Record<CaptureEnded, string>> = {
   "secure-input": "a password field was in use",
   locked: "the screen was locked, or another person's session came up",
   display: "the display slept or changed",
+  mark: "Yam's sign that says who is watching was not on the screen, or something covered it",
   window: "one of the windows changed owner, or may not be shared",
   stream: "macOS ended it",
   stopped: "it was stopped",
@@ -116,6 +121,11 @@ const ENDED_WORDS: Readonly<Record<CaptureEnded, string>> = {
 
 /** A clip that ended early, in one sentence. */
 export const clipEnded = (why: string): string => `The clip ended early, so there are no pictures: ${why}.`;
+
+/** Without the sign no clip is taken: what the agent is told when Yam's app is not there to show it, and when it did not. */
+export const NO_MARK_APP = "Live view needs Yam's app open, so the person can see that you are watching. Nothing was done.";
+export const NO_MARK_SHOWN = "Yam could not show on the screen that you are watching, so it took no clip.";
+export const OPEN_YAM = { kind: "tell-person", sentence: "I can't watch the screen until Yam is open. Could you open it?" } as const;
 
 /** Answers whose clip wrote its own entry in the record, or tried to, so the broker does not write a second. */
 const recorded = new WeakSet<object>();
@@ -145,12 +155,12 @@ export async function dispatchLiveClip(ctx: ClipContext, input: { readonly sessi
   let changes = 0;
   let lost: (why: ClipLoss) => void = () => undefined;
   const cut = new Promise<ClipLoss>((resolve) => (lost = resolve));
-  const capture = startCapture(live);
+  let capture: ReturnType<typeof startCapture> | undefined;
   /** The first loss ends the clip: its source is closed at once, before anything else is asked. */
   const lose = (why: ClipLoss): void => {
     if (loss !== undefined) return;
     loss = why;
-    capture.close();
+    capture?.close();
     lost(why);
   };
   const check = async (whole: boolean): Promise<void> => {
@@ -199,9 +209,19 @@ export async function dispatchLiveClip(ctx: ClipContext, input: { readonly sessi
   const cutShort = (why: ClipLoss): Record<string, unknown> => none(why.code, why.reason, why.message, why);
 
   try {
+    // The sign first: nothing is captured until it has been up long enough to be read.
+    const raised = await Promise.race([live.mark.raise(requestId), cut.then(() => undefined)]);
+    if (loss !== undefined || raised === undefined) return cutShort(loss ?? CANNOT_TELL);
+    if ("why" in raised) {
+      return raised.why === "no-app"
+        ? none("ADAPTER_UNAVAILABLE", "mark: no app", NO_MARK_APP, { retryable: true, next: OPEN_YAM })
+        : none("ADAPTER_UNAVAILABLE", "mark: not shown", NO_MARK_SHOWN, { retryable: true });
+    }
+    const request: CaptureRequest = { ...live.request, mark: raised.window };
+    capture = startCapture(live.source, request);
     const first = await Promise.race([capture.done, cut.then(() => undefined)]);
     if (loss !== undefined || first === undefined) return cutShort(loss ?? CANNOT_TELL);
-    const outcome = checkedClip(live.request, first);
+    const outcome = checkedClip(request, first);
     if (outcome.kind === "ended") return none("OUTCOME_UNKNOWN", outcome.reason, clipEnded(ENDED_WORDS[outcome.reason]), { retryable: true });
     if (outcome.kind === "error") return none("ADAPTER_UNAVAILABLE", `error: ${outcome.stage}`, captureError(outcome), { retryable: false });
     /*
@@ -241,16 +261,17 @@ export async function dispatchLiveClip(ctx: ClipContext, input: { readonly sessi
     clearInterval(poll);
     unhear?.();
     ctx.signal?.removeEventListener("abort", aborted);
-    capture.close();
+    capture?.close();
+    live.mark.lower(requestId, capture !== undefined);
     leave();
   }
 }
 
 /** The source started; one that throws is one that failed. */
-function startCapture(live: LiveAccess): { readonly done: Promise<CaptureOutcome>; close(): void } {
+function startCapture(source: CaptureSource, request: CaptureRequest): { readonly done: Promise<CaptureOutcome>; close(): void } {
   const failed: CaptureOutcome = { kind: "error", stage: "start", message: "" };
   try {
-    const capture = live.source.start(live.request);
+    const capture = source.start(request);
     return { done: capture.done.catch(() => failed), close: () => capture.close() };
   } catch {
     return { done: Promise.resolve(failed), close: () => undefined };

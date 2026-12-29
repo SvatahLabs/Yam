@@ -51,6 +51,7 @@ import {
   type AccessRequestRow,
   type AccessState,
   type AccessSwitch,
+  switchChoices,
   type GoneAgent,
   type KnownRow,
   type Action,
@@ -1700,18 +1701,22 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
               cell: (row) => (
                 <>
                   <strong>{row.name}</strong> <span className="sv-muted">{row.covers}</span>
+                  {row.note === undefined ? null : (
+                    <span className="sv-muted" id={rowId("access-switch-note", row.capability)} style={{ display: "block", marginTop: 4 }}>
+                      {row.note}
+                    </span>
+                  )}
                 </>
               ),
             },
-            { key: "now", header: "Now", cell: (row) => <Pill tone={SWITCH_TONE[row.state]} label={row.label} /> },
+            { key: "now", header: "Now", cell: (row) => <Pill tone={row.state === "off" && row.capability === "live-view" ? "neutral" : SWITCH_TONE[row.state]} label={row.label} /> },
             {
               key: "change",
               header: "",
               floor: 160,
               cell: (row) => (
                 <>
-                  {state.switchStates
-                    .filter((one) => one.state !== row.state)
+                  {switchChoices(row, state.switchStates)
                     .map((one) => (
                       <Fragment key={one.state}>
                         <Button

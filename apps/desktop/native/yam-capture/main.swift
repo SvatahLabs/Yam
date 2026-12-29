@@ -8,7 +8,8 @@
 // What it deliberately does not do:
 // - it takes no argument and reads no environment variable, and it opens no socket, no named pipe and no file;
 // - it writes no picture before the closing line, so a clip that ends early gives none;
-// - it never captures the whole display. The filter names the windows, and only those.
+// - it never captures the whole display. The filter names the windows, and only those;
+// - it gives no picture unless Yam's sign, which says who is watching, is on the display with nothing over its words.
 //
 // Standard input closing ends it at once, with no frames. The broker stops it that way, and a broker that dies
 // stops it the same way.
@@ -77,6 +78,38 @@ func windowsSeen(_ ids: Set<UInt32>) -> [WindowSeen]? {
   return seen
 }
 
+/// Whether a process is the window server. One that cannot be told is not: its window then counts as covering.
+nonisolated(unsafe) private var servers: [Int32: Bool] = [:]
+func isWindowServer(_ pid: Int32) -> Bool {
+  if let known = servers[pid] { return known }
+  var path = [CChar](repeating: 0, count: 4096)
+  let told = proc_pidpath(pid, &path, UInt32(path.count)) > 0
+  let program = told ? String(cString: path) : ""
+  let server = program.hasPrefix("/System/Library/PrivateFrameworks/SkyLight.framework/") && program.hasSuffix("/WindowServer")
+  servers[pid] = server
+  return server
+}
+
+/// The mark's window and every window on the screen above it, or nil when the list does not say. Read on one queue.
+func markSeen(_ mark: WindowRef) -> [MarkSeen]? {
+  guard let list = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .optionIncludingWindow], mark.id) as? [[String: Any]]
+  else { return nil }
+  var seen: [MarkSeen] = []
+  for entry in list {
+    guard let id = (entry[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+      let pid = (entry[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
+      let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
+      let place = CGRect(dictionaryRepresentation: bounds)
+    else { return nil }
+    seen.append(
+      MarkSeen(
+        ref: WindowRef(id: id, pid: pid), onScreen: (entry[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue == true,
+        alpha: (entry[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1, system: isWindowServer(pid), x: place.origin.x,
+        y: place.origin.y, width: place.width, height: place.height))
+  }
+  return seen
+}
+
 // MARK: - The clip
 
 /// One clip. Everything it holds is used on `queue` alone, where the timer and the stream's frames arrive too.
@@ -107,9 +140,10 @@ final class Clip: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendabl
   func begin() { queue.async { self.start() } }
 
   private func read() -> Reading {
-    Reading(
+    let display = displaySeen(request.display)
+    return Reading(
       at: clock(), windows: windowsSeen(ids), secureInput: IsSecureEventInputEnabled(), sessionOpen: sessionOpen(),
-      display: displaySeen(request.display))
+      display: display, markUp: markUp(request.mark, above: markSeen(request.mark), over: display))
   }
 
   /// Reads once and ends the clip if the read says so.

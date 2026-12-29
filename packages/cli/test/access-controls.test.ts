@@ -116,6 +116,17 @@ describe.skipIf(!posix)("what Yam may control, from the command line (D12)", () 
     expect(readPolicy(state).switches).toEqual({});
   }, 60_000);
 
+  it("does not offer live view where there is no Yam app to take a clip, and never sets it to Allowed", async () => {
+    expect((await asPerson(["access", "controls"])).out).not.toContain("Live view");
+    const on = await asPerson(["access", "switch", "live-view", "ask"]);
+    expect(on.code, on.out + on.err).not.toBe(0);
+    expect(on.out + on.err).toContain("Nothing was changed.");
+    const allowed = await asPerson(["access", "switch", "live-view", "allowed"]);
+    expect(allowed.code).not.toBe(0);
+    expect((allowed.out + allowed.err).replace(/\s+/g, " ")).toContain("Live view is Off or Ask");
+    expect(readPolicy(state).liveView).toBeUndefined();
+  }, 60_000);
+
   it("cannot set a name an agent gives itself to Allow, and says why; Ask and Deny it can", async () => {
     const allow = await asPerson(["access", "known", "allow", "--name", "Claude Code"]);
     expect(allow.code, allow.out + allow.err).not.toBe(0);

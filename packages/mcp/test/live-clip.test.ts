@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createAdapterFactory, discoverBroker, generateToken, openAccessEvents, policyPath, startBroker, writeBrokerDescriptor, type CaptureRequest, type RunningBroker } from "@svatah/yam-surface-control";
+import { createAdapterFactory, accessBroker, discoverBroker, generateToken, openAccessEvents, policyPath, startBroker, writeBrokerDescriptor, type CaptureRequest, type RunningBroker } from "@svatah/yam-surface-control";
 import { buildMcpServer, clipContent } from "../src/server.js";
 
 const io = { out: () => undefined, err: () => undefined };
@@ -57,6 +57,8 @@ describe.skipIf(!posix)("surface_live_clip", () => {
   let before: string | undefined;
   let broker: RunningBroker;
   const asked: CaptureRequest[] = [];
+  /** A stand-in for Yam's app, which puts the sign up: by its files, as the broker knows the app. */
+  const SIGN = { id: 900, pid: 600 };
   const watching = new AbortController();
   beforeAll(async () => {
     before = process.env["YAM_BROKER_STATE_DIR"];
@@ -79,13 +81,19 @@ describe.skipIf(!posix)("surface_live_clip", () => {
     const proc = (pid: number, parent: number, terminal: number) => ({
       pid, parent, start: `t${String(pid)}`, executable: "/usr/bin/node", command: ["node"], session: parent, group: pid, terminal, foreground: pid, stdinTerminal: terminal !== 0, stdoutTerminal: terminal !== 0,
     });
-    const table = new Map([proc(1, 0, 0), proc(10, 1, 34816), proc(30, 10, 34816), proc(90, 1, 0), proc(process.pid, 90, 0)].map((one) => [one.pid, one]));
+    const executable = join(state, "Yam.app", "Contents", "MacOS", "Yam");
+    mkdirSync(dirname(executable), { recursive: true });
+    mkdirSync(join(state, "Yam.app", "Contents", "Resources"), { recursive: true });
+    writeFileSync(executable, "");
+    writeFileSync(join(state, "Yam.app", "Contents", "Resources", "app.asar"), "");
+    const table = new Map([{ ...proc(600, 1, 0), executable }, proc(601, 600, 0), proc(1, 0, 0), proc(10, 1, 34816), proc(30, 10, 34816), proc(90, 1, 0), proc(process.pid, 90, 0)].map((one) => [one.pid, one]));
     broker = await startBroker({
       processTable: { verifies: true, read: async (pid) => table.get(pid), ownsConnection: async (pid) => table.has(pid) },
       token,
       stateDir: state,
       platform: "darwin",
       askWaitMs: 100,
+      liveMark: { leadMs: 20 },
       registeredAdapters: ["display"],
       captureSource: {
         unavailable: () => undefined,
@@ -102,6 +110,23 @@ describe.skipIf(!posix)("surface_live_clip", () => {
     const reader = view.body!.getReader();
     void (async () => {
       while (!(await reader.read()).done);
+    })().catch(() => undefined);
+    const app = { url: broker.url, token, instance: "app", hello: { kind: "person", channel: "app", transport: "service", pid: 601 } };
+    const events = await openAccessEvents(app as never, watching.signal);
+    expect(events.status).toBe(200);
+    const told = events.body!.getReader();
+    void (async () => {
+      const words = new TextDecoder();
+      for (let rest = ""; ; ) {
+        const { done, value } = await told.read();
+        if (done) return;
+        const blocks = (rest + words.decode(value, { stream: true })).split("\n\n");
+        rest = blocks.pop()!;
+        for (const block of blocks.filter((one) => one.startsWith("event: live.starting"))) {
+          const { clip } = JSON.parse(block.slice(block.indexOf("data: ") + 6)) as { clip: string };
+          await accessBroker(app as never, "POST", "/access/live-mark", { clip, up: true, window: SIGN });
+        }
+      }
     })().catch(() => undefined);
     writeBrokerDescriptor({ url: broker.url, token, pid: process.pid, startedAt: new Date().toISOString() }, state);
     // The broker a client finds here is this one, or nothing goes on: a client that finds none looks for the app.
@@ -150,6 +175,7 @@ describe.skipIf(!posix)("surface_live_clip", () => {
       expect(answer.isError ?? false, answer.content[0]?.text).toBe(false);
       expect(asked).toHaveLength(1);
       expect(asked[0]!.windows).toEqual([{ id: 7, pid: 99_999_999 }]);
+      expect(asked[0]!.mark).toEqual(SIGN);
       const at = answer.content.findIndex((c) => /^3 pictures of TextEdit/.test(c.text ?? ""));
       expect(at).toBeGreaterThanOrEqual(0);
       expect(answer.content.slice(at).map((c) => c.type)).toEqual(["text", "text", "image", "text", "image", "text", "image"]);

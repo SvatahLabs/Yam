@@ -339,9 +339,16 @@ libraries.
   (`entitlements_kind`) and signs it with `plist_for capture`. The file is
   universal: `file` lists such a file once and then once for each architecture,
   and `signing_order` skips those extra lines, which are not paths.
-- It carries no launch constraint. Another program can start it, and one that
-  gives up responsibility for its child is answered by macOS as Yam (measured on
-  macOS 27.2.1). That has to be closed before live view is offered to anyone.
+- It carries the same launch constraint as the app's own Node
+  (`build/launch-constraint.node.plist`), so on macOS 14 and newer it is meant
+  to start only for a process signed as Yam. Without it another program could
+  start it, and one that gives up responsibility for its child was answered by
+  macOS as Yam (measured on macOS 27.2.1). It needs no second copy outside the
+  bundle. Both signers check it after signing. That macOS refuses the helper to
+  another program has still to be measured in a guest; it has been for the Node.
+- An ad-hoc build constrains it with the Node, on
+  `YAM_ADHOC_NODE_CONSTRAINT=1`: after `--deep`, which signs what is in
+  `Helpers` again without it, and then the app is sealed once more.
 
 Check it on an installed copy:
 

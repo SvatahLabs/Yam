@@ -221,11 +221,124 @@ export function chipOnScreen(windows: readonly (ChipWindow | undefined)[]): bool
  * "Ctrl+Alt+Shift+Esc stops it." while those keys stopped nothing (W5-1071).
  */
 export function overlayWords(agent: string, waits?: MarkWaits, keysYams = true, chipShown = true): string {
-  const stops = keysYams ? `${markChord(process.platform)} stops it.` : chipShown ? STOP_ON_THE_CHIP : STOP_WITH_NO_CHIP;
+  return `${inputLine(agent, waits)} ${stopLine(keysYams, chipShown)}`;
+}
+
+const stopLine = (keysYams: boolean, chipShown: boolean): string => (keysYams ? `${markChord(process.platform)} stops it.` : chipShown ? STOP_ON_THE_CHIP : STOP_WITH_NO_CHIP);
+
+function inputLine(agent: string, waits?: MarkWaits): string {
   // An act that waits is not using the screen yet (W5-1046): it says what it waits for, in the chip's words.
-  if (waits === "hands") return `${agent} waits for your hands. ${stops}`;
-  if (waits === "program") return `${agent} waits until the keyboard and mouse are left alone. ${stops}`;
-  return `${agent} ${agent === "You" ? "are" : "is"} using this screen. ${stops}`;
+  if (waits === "hands") return `${agent} waits for your hands.`;
+  if (waits === "program") return `${agent} waits until the keyboard and mouse are left alone.`;
+  return `${agent} ${agent === "You" ? "are" : "is"} using this screen.`;
+}
+
+/* ── the sign while an agent watches (live view) ─────────────────────────── */
+
+/** How long the words stay after a clip, in the past tense: a clip can be over before anyone has read them. */
+export const LIVE_SAID_AFTER_MS = 5_000;
+/** How long after a clip's own seconds its words go, when nothing said that it ended: the broker is gone. */
+export const LIVE_OVERDUE_MS = 20_000;
+/** The most clips named on the sign, a line each; the rest are counted. */
+export const LIVE_LINES = 3;
+
+/** One clip, as the sign shows it. */
+interface LiveShown {
+  readonly clip: string;
+  readonly agent: string;
+  readonly applications: string;
+  readonly display: number;
+  readonly until: number;
+}
+
+/** What the sign says now of clips: its lines, and, while one runs, the display it has to be on. */
+export interface LiveSays {
+  readonly lines: readonly string[];
+  /** The display being watched, by the system's id; undefined once every clip is over and only the past is said. */
+  readonly display: number | undefined;
+  /** When the words change with no event to say so. */
+  readonly recheckAt: number;
+}
+
+/** A name on the sign, short enough that its words stay in the strip the capture helper looks at. */
+const shortName = (name: string): string => (name.length > 40 ? `${name.slice(0, 39)}…` : name);
+const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? "this screen") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`);
+
+/**
+ * The clips the broker tells of, for the sign. An agent the person paired is
+ * named as they named it; any other is "An agent (not paired)", whatever it
+ * calls itself, since the sign is the one thing that says who is watching.
+ */
+export function liveTracker(now: () => number = Date.now): {
+  /** True when the event changed what the sign says. */
+  see(event: { readonly kind: string; readonly [key: string]: unknown }): boolean;
+  says(): LiveSays | undefined;
+  /** The clips running now, and the display each is of. */
+  running(): ReadonlyArray<{ readonly clip: string; readonly display: number }>;
+} {
+  const running = new Map<string, LiveShown>();
+  let over: LiveShown[] = [];
+  const tidy = (): void => {
+    for (const [clip, one] of running) if (one.until <= now()) running.delete(clip);
+    over = over.filter((one) => one.until > now());
+  };
+  return {
+    see(event) {
+      if (event.kind === "access.stopped") {
+        if (running.size === 0) return false;
+        running.clear();
+        return true;
+      }
+      if (event.kind !== "live.starting" && event.kind !== "live.ended") return false;
+      const { clip, display, seconds } = event;
+      if (typeof clip !== "string" || typeof display !== "number") return false;
+      const by = typeof event["by"] === "string" ? event["by"] : "";
+      const name = (by.split(" · ")[0] ?? by).replace(/\s*\((MCP|mcp)\)$/, "").trim();
+      const applications = Array.isArray(event["applications"]) ? event["applications"].filter((one): one is string => typeof one === "string") : [];
+      const shown = { clip, display, agent: event["paired"] === true && name !== "" ? shortName(name) : "An agent (not paired)", applications: listed(applications.map(shortName)) };
+      if (event.kind === "live.starting") {
+        running.set(clip, { ...shown, until: now() + (typeof seconds === "number" && Number.isFinite(seconds) ? seconds * 1_000 : 0) + LIVE_OVERDUE_MS });
+        return true;
+      }
+      const was = running.delete(clip);
+      if (event["watched"] !== true) return was;
+      over = [...over, { ...shown, until: now() + LIVE_SAID_AFTER_MS }];
+      return true;
+    },
+    says() {
+      tidy();
+      const all = [...[...running.values()].map((one) => `${one.agent} is watching ${one.applications}.`), ...over.map((one) => `${one.agent} watched ${one.applications}.`)];
+      if (all.length === 0) return undefined;
+      const rest = all.length - LIVE_LINES;
+      return {
+        lines: rest > 0 ? [...all.slice(0, LIVE_LINES), `And ${String(rest)} more.`] : all,
+        display: [...running.values()][0]?.display,
+        recheckAt: Math.min(...[...running.values(), ...over].map((one) => one.until)),
+      };
+    },
+    running() {
+      tidy();
+      return [...running.values()].map(({ clip, display }) => ({ clip, display }));
+    },
+  };
+}
+
+/**
+ * The mark's words, a line each: who watches first, then who sends input, then
+ * how to stop them. Where only the past is said there is nothing to stop.
+ */
+export function markLines(live: LiveSays | undefined, input: { readonly agent: string; readonly waits?: MarkWaits } | undefined, keysYams = true, chipShown = true): string[] {
+  if (live === undefined) return input === undefined ? [] : [overlayWords(input.agent, input.waits, keysYams, chipShown)];
+  const lines = [...live.lines, ...(input === undefined ? [] : [inputLine(input.agent, input.waits)])];
+  if (live.display === undefined && input === undefined) return lines;
+  const stops = stopLine(keysYams, chipShown);
+  return lines.length === 1 ? [`${lines[0]!} ${stops}`] : [...lines, stops];
+}
+
+/** The mark's window as the capture helper looks for it: the number in Electron's "window:<id>:0". */
+export function markWindowId(source: string): number | undefined {
+  const id = Number(/^window:(\d+):/.exec(source)?.[1]);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
 }
 
 /** What an act the mark names waits for before it goes ahead: the person's hands, or another program's input (W5-419, W4-51). */
@@ -298,12 +411,13 @@ export type MarkWindow = {
 /**
  * Loads the mark's words into its window and shows it without taking the
  * keyboard: loaded again only when the words change, so a batch every second
- * does not redraw it. `shown` is told when it appears.
+ * does not redraw it. `shown` is told when it appears, and `up` each time,
+ * once these words are on the screen: a live clip waits for that.
  */
-export function markShower(window: MarkWindow): (words: string, shown: () => void) => void {
+export function markShower(window: MarkWindow): (words: string, shown: () => void, up?: () => void) => void {
   let says: string | undefined;
   let loaded: Promise<void> = Promise.resolve();
-  return (words, shown) => {
+  return (words, shown, up) => {
     // A batch while the words load waits for the same load: shown before its page had loaded, the mark took every click (W4-48).
     if (says !== words) loaded = window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(overlayPage(words))}`);
     says = words;
@@ -314,7 +428,8 @@ export function markShower(window: MarkWindow): (words: string, shown: () => voi
       // Click-through once shown and loaded, each time: on X11 a window shown or loaded since has the whole screen as its input shape (W4-48).
       window.setIgnoreMouseEvents(true);
       if (appearing) shown();
-    });
+      if (says === words) up?.();
+    }, () => undefined);
   };
 }
 
@@ -449,7 +564,7 @@ export function overlayPage(words: string): string {
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">",
     "<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:600 14px system-ui,sans-serif}",
     "body{box-sizing:border-box;border:4px solid #c2410c}",
-    "p{position:absolute;top:0;left:50%;transform:translateX(-50%);margin:0;padding:6px 14px;background:#c2410c;color:#fff;border-radius:0 0 8px 8px}</style>",
-    `</head><body><p>${escape(words)}</p></body></html>`,
+    "p{position:absolute;top:0;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;box-sizing:border-box;text-align:center;overflow-wrap:anywhere;margin:0;padding:6px 14px;background:#c2410c;color:#fff;border-radius:0 0 8px 8px}</style>",
+    `</head><body><p>${words.split("\n").map(escape).join("<br>")}</p></body></html>`,
   ].join("");
 }

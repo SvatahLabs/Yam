@@ -61,7 +61,7 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "pipe" {
 // MARK: - The request
 
 let good: [String: Any] = [
-  "format": 2, "display": 1, "windows": [["id": 123, "pid": 456]], "seconds": 3, "fps": 4, "frames": 12, "longEdge": 1280,
+  "format": 2, "display": 1, "mark": ["id": 7, "pid": 8], "windows": [["id": 123, "pid": 456]], "seconds": 3, "fps": 4, "frames": 12, "longEdge": 1280,
   "maxPixels": 12_300_000,
 ]
 
@@ -84,10 +84,12 @@ func refuses(_ changes: [String: Any?], _ part: String, line: Int = #line) {
 }
 
 let spec = Data(
-  #"{"format":2,"display":1,"windows":[{"id":123,"pid":456}],"seconds":3,"fps":4,"frames":12,"longEdge":1280,"maxPixels":12300000}"#.utf8)
+  #"{"format":2,"display":1,"mark":{"id":7,"pid":8},"windows":[{"id":123,"pid":456}],"seconds":3,"fps":4,"frames":12,"longEdge":1280,"maxPixels":12300000}"#.utf8)
 equal(
   try? parseRequest(spec),
-  Request(display: 1, windows: [WindowRef(id: 123, pid: 456)], seconds: 3, fps: 4, frames: 12, longEdge: 1280, maxPixels: 12_300_000),
+  Request(
+    display: 1, mark: WindowRef(id: 7, pid: 8), windows: [WindowRef(id: 123, pid: 456)], seconds: 3, fps: 4, frames: 12, longEdge: 1280,
+    maxPixels: 12_300_000),
   "the specification's own line")
 
 takes(["fps": 0.5], "a fraction for fps")
@@ -97,7 +99,7 @@ takes(["seconds": 10], "10 seconds")
 takes(["seconds": 1.5], "a fraction for seconds")
 takes(["frames": 1], "1 frame")
 takes(["longEdge": 64], "a long edge of 64")
-takes(["windows": (1...64).map { ["id": $0, "pid": 9] }], "64 windows")
+takes(["windows": (101...164).map { ["id": $0, "pid": 9] }], "64 windows")
 refuses(["format": 1], "format")
 refuses(["format": nil], "format")
 refuses(["display": 0], "display")
@@ -124,6 +126,12 @@ refuses(["windows": [["id": 1, "pid": 0]]], "above 0")
 refuses(["windows": [["id": 1]]], "pid")
 refuses(["windows": [["id": 1, "pid": 2], ["id": 1, "pid": 3]]], "twice")
 refuses(["windows": [["id": 1, "pid": 2, "title": "x"]]], "does not know")
+refuses(["mark": nil], "mark")
+refuses(["mark": ["id": 7]], "pid")
+refuses(["mark": ["id": 0, "pid": 8]], "above 0")
+refuses(["mark": ["id": 7, "pid": 0]], "above 0")
+refuses(["mark": ["id": 7, "pid": 8, "up": true]], "does not know")
+refuses(["mark": ["id": 123, "pid": 456]], "lists the mark")
 refuses(["path": "/tmp/x"], "does not know")
 for bad in ["", "null", "[]", "{", "{}", "hello", #"{"format":2,"seconds":1e999}"#] {
   check((try? parseRequest(Data(bad.utf8))) == nil, "refuses \(bad)")
@@ -206,9 +214,9 @@ func window(_ id: UInt32, _ pid: Int32, shared: Bool = true, onScreen: Bool = tr
   WindowSeen(ref: WindowRef(id: id, pid: pid), shared: shared, onScreen: onScreen, x: 10, y: 20, width: 300, height: 200)
 }
 func reading(
-  at: Double = 1, _ windows: [WindowSeen]?, secure: Bool = false, open: Bool = true, display: DisplaySeen? = screen
+  at: Double = 1, _ windows: [WindowSeen]?, secure: Bool = false, open: Bool = true, display: DisplaySeen? = screen, mark: Bool = true
 ) -> Reading {
-  Reading(at: at, windows: windows, secureInput: secure, sessionOpen: open, display: display)
+  Reading(at: at, windows: windows, secureInput: secure, sessionOpen: open, display: display, markUp: mark)
 }
 let listed = [WindowRef(id: 1, pid: 10), WindowRef(id: 2, pid: 20)]
 func why(_ now: Reading, before: Reading? = nil) -> EndReason? { endReason(now, before: before, display: screen, listed: listed) }
@@ -223,6 +231,8 @@ equal(why(reading(calm, secure: true)), .secureInput, "secure input")
 equal(why(reading(calm, open: false)), .locked, "the lock")
 equal(why(reading(calm, display: nil)), .display, "the display asleep or gone")
 equal(why(reading(calm, display: moved)), .display, "the display changed")
+equal(why(reading(calm, mark: false)), .mark, "the sign gone or covered")
+equal(why(reading(calm, display: nil, mark: false)), .display, "the display is said before the sign")
 equal(why(reading(at: 1.5, calm), before: reading(at: 1, calm)), nil, "half a second between reads")
 equal(why(reading(at: 9, calm), before: reading(at: 1, calm)), .display, "eight seconds between reads")
 equal(why(reading(nil, secure: true, open: false, display: nil)), .secureInput, "secure input is said first")
@@ -231,6 +241,35 @@ equal(
   places(reading([window(1, 10), window(2, 20, onScreen: false), window(3, 30)]), of: Set(listed)),
   [Place(id: 1, pid: 10, x: 10, y: 20, width: 300, height: 200)], "the places of captured windows on the screen, and no other")
 equal(places(reading([window(1, 10), window(2, 20)]), of: [listed[1]]).map(\.id), [2], "not of a listed window the filter lacks")
+
+// The sign that says who is watching.
+let mark = WindowRef(id: 7, pid: 8)
+func seen(
+  _ ref: WindowRef = mark, onScreen: Bool = true, alpha: Double = 1, system: Bool = false, x: Double = 0, y: Double = 0,
+  width: Double = 1280, height: Double = 800
+) -> MarkSeen {
+  MarkSeen(ref: ref, onScreen: onScreen, alpha: alpha, system: system, x: x, y: y, width: width, height: height)
+}
+let other = WindowRef(id: 9, pid: 99)
+func up(_ above: [MarkSeen]?, over display: DisplaySeen? = screen) -> Bool { markUp(mark, above: above, over: display) }
+check(up([seen()]), "the sign alone over the display")
+check(!up(nil), "no list is no sign")
+check(!up([]), "a list without it is no sign")
+check(!up([seen()], over: nil), "nor is one with no display")
+check(!up([seen(WindowRef(id: 7, pid: 9))]), "its id with another owner is not the sign")
+check(!up([seen(onScreen: false)]), "the sign off the screen")
+check(!up([seen(alpha: 0.5)]), "the sign half seen through")
+check(!up([seen(width: 1279)]), "the sign over less than the display's width")
+check(!up([seen(x: 1280)]), "the sign on another display")
+check(!up([seen(height: 100)]), "the sign over less than its words' strip")
+check(!up([seen(y: 1)]), "the sign below the display's top")
+check(up([seen(x: -1280, y: 0, width: 2560)]), "a sign larger than the display")
+check(!up([seen(other, x: 600, y: 10, width: 50, height: 10), seen()]), "a window over the words")
+check(!up([seen(other, alpha: 0.05), seen()]), "even one that is nearly clear")
+check(up([seen(other, alpha: 0), seen()]), "one that is wholly clear covers nothing")
+check(up([seen(other, y: 120, height: 600), seen()]), "nor does one below the words")
+check(up([seen(other, x: 1280), seen()]), "nor one on the display beside")
+check(up([seen(other, system: true, x: 600, y: 10, width: 24, height: 24), seen()]), "nor the pointer")
 
 // MARK: - The answer
 
@@ -256,8 +295,8 @@ equal(
   object(.error(stage: "permission", message: "a \"b\"\nc")), ["format": 2, "kind": "error", "stage": "permission", "message": "a \"b\"\nc"],
   "error")
 equal(
-  [EndReason.secureInput, .locked, .display, .window, .stream, .stopped].map(\.rawValue),
-  ["secure-input", "locked", "display", "window", "stream", "stopped"], "the reasons' words")
+  [EndReason.secureInput, .locked, .display, .mark, .window, .stream, .stopped].map(\.rawValue),
+  ["secure-input", "locked", "display", "mark", "window", "stream", "stopped"], "the reasons' words")
 equal(errorStage("start", domain: "com.apple.ScreenCaptureKit.SCStreamErrorDomain", code: -3801), "permission", "a refusal of macOS's")
 equal(errorStage("start", domain: "com.apple.ScreenCaptureKit.SCStreamErrorDomain", code: -3802), "start", "another error of the stream's")
 equal(errorStage("start", domain: "NSOSStatusErrorDomain", code: -3801), "start", "the same number from elsewhere")

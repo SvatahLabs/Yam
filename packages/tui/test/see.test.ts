@@ -895,7 +895,9 @@ describe("Access's switches and known programs (D12)", () => {
       ["windows", "ask", "Windows", "Move, resize, minimise and close windows."],
       ["programs", "ask", "Programs", "Start programs as you."],
       ["apps", "ask", "Apps", "Use applications that are already open, and join a browser that is already running."],
-    ].map(([capability, state, name, covers]) => ({ capability, state, name, covers, permissions: [] })),
+    ].map(([capability, state, name, covers]): Record<string, unknown> => ({ capability, state, name, covers, permissions: [] }))
+      // Live view's own switch, Off as it is until a person turns it on, with the words a broker on a Mac gives it.
+      .concat({ capability: "live-view", state: "off", name: "Live view", covers: "Watch the applications you allow for a few seconds at a time, as a short run of pictures.", note: "It sees their windows whole, with the parts another window covers and windows on another desktop, and everything shown or typed in them while it watches. Typing in a password field your Mac protects ends it; it cannot tell a password shown in clear, or a one-time code. Yam keeps no picture. Your agent's own app keeps them, and may save each one as a file.", states: ["off", "ask"], permissions: ["screen.live"] }),
     states: {
       off: { label: "Off", sentence: "No agent may, whatever it was allowed." },
       ask: { label: "Ask", sentence: "Agents ask you first, unless you allowed them already." },

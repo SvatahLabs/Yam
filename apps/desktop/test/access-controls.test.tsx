@@ -77,6 +77,18 @@ describe("what Yam may control, and with whom, on Access (D12)", () => {
     ]);
   });
 
+  it("draws live view's switch with Ask alone to choose while it is off, and what it sees under it", async () => {
+    const row = { capability: "live-view", state: "off", name: "Live view", covers: "Watch the applications you allow.", note: "Yam keeps no picture.", states: ["off", "ask"], permissions: ["screen.live"] };
+    const pressed: Array<[string, unknown]> = [];
+    const state = await load({ controls: { ...controls, switches: [...controls.switches, row] } });
+    const screen = render(<AccessScreen state={state} {...shared} onAction={(id, args) => pressed.push([id, args])} />).container;
+    expect(screen.querySelector("#access-switch-note-live-view")?.textContent).toBe("Yam keeps no picture.");
+    expect(screen.querySelector("#access-switch-allowed-live-view")).toBeNull();
+    expect(screen.querySelector("#access-switch-off-live-view")).toBeNull();
+    fireEvent.click(screen.querySelector<HTMLButtonElement>("#access-switch-ask-live-view")!);
+    expect(pressed).toEqual([["access.switch", { capability: "live-view", state: "ask" }]]);
+  });
+
   it("never offers Allow for a name an agent gives itself, and says why on the screen", async () => {
     const pressed: Array<[string, unknown]> = [];
     const screen = render(<AccessScreen state={await load()} {...shared} onAction={(id, args) => pressed.push([id, args])} />).container;

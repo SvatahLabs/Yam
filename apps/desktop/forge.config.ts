@@ -185,22 +185,28 @@ const APPS_OWN_NODE = /\/Contents\/Resources\/yam\/node$/;
  * `scripts/build-capture-helper.mjs` from `native/yam-capture`). It is signed
  * with a set of its own, under every identity, and that set is empty: the file
  * says why each of the app's exceptions is left out.
+ *
+ * And with the app's Node's launch constraint (LV-16): it takes pictures under
+ * Yam's Screen Recording, so nothing but Yam may start it. It needs no second
+ * copy outside the bundle, since nothing outside Yam has a use for it.
  */
 const macEntitlementsCapture = resolve(here, "build", "entitlements.mac.capture.plist");
 const CAPTURE_HELPER = "yam-capture";
 const CAPTURE_HELPER_IN_APP = /\/Contents\/Helpers\/yam-capture$/;
 const stagedCaptureHelper = resolve(here, ".stage", "helpers", CAPTURE_HELPER);
 
-/** The codesign arguments that constrain `filePath`, when it is the app's own Node beside a second one. */
-function nodeConstraint(filePath: string): { additionalArguments: string[] } | Record<string, never> {
-  if (!APPS_OWN_NODE.test(filePath)) return {};
-  const beside = dirname(filePath);
-  if (!existsSync(join(beside, "runtime-node.gz")) || !existsSync(join(beside, "runtime-node.sha256"))) return {};
+/** The codesign arguments that constrain `filePath`, when it is the app's own Node beside a second one, or the capture helper. */
+function launchConstraint(filePath: string): { additionalArguments: string[] } | Record<string, never> {
+  if (!CAPTURE_HELPER_IN_APP.test(filePath)) {
+    if (!APPS_OWN_NODE.test(filePath)) return {};
+    const beside = dirname(filePath);
+    if (!existsSync(join(beside, "runtime-node.gz")) || !existsSync(join(beside, "runtime-node.sha256"))) return {};
+  }
   return { additionalArguments: ["--launch-constraint-responsible", macNodeLaunchConstraint] };
 }
 
 /**
- * Whether an ad-hoc build's Node is constrained too. Not yet by default: the
+ * Whether an ad-hoc build's Node and capture helper are constrained too. Not yet by default: the
  * owner's decision (2026-12-23) is to constrain ad-hoc builds only once a
  * guest shows that macOS honours the constraint under an ad-hoc signature, so
  * until then it is asked for with `YAM_ADHOC_NODE_CONSTRAINT=1`, which is how
@@ -261,12 +267,12 @@ function macSigning(identity: string): MacSignOptions {
     ...(strict ? {} : { identityValidation: false }),
     optionsForFile: (filePath: string) =>
       CAPTURE_HELPER_IN_APP.test(filePath)
-        ? { hardenedRuntime: true, entitlements: macEntitlementsCapture }
+        ? { hardenedRuntime: true, entitlements: macEntitlementsCapture, ...launchConstraint(filePath) }
         : /\(Plugin\)\.app/.test(filePath) || (strict && /\((GPU|Renderer)\)\.app/.test(filePath))
           ? { hardenedRuntime: true }
           : /\((GPU|Renderer)\)\.app/.test(filePath)
             ? { hardenedRuntime: true, entitlements: macEntitlementsLocalHelper }
-            : { hardenedRuntime: true, entitlements: app, ...nodeConstraint(filePath) },
+            : { hardenedRuntime: true, entitlements: app, ...launchConstraint(filePath) },
     continueOnError: false,
   };
   return options;
@@ -353,11 +359,19 @@ export function signAdHoc(app: string, options: { readonly constrainNode?: boole
    * bundle is sealed, and that is checked below rather than assumed.
    */
   const node = join(app, "Contents", "Resources", "yam", "node");
-  const constrained = options.constrainNode === true && existsSync(node) && "additionalArguments" in nodeConstraint(node);
+  const constrained = options.constrainNode === true && existsSync(node) && "additionalArguments" in launchConstraint(node);
+  /*
+   * The capture helper after `--deep`, which signs what is in `Helpers` again
+   * and would leave its constraint off; and then the app once more, alone,
+   * since its seal covers the helper's signature.
+   */
+  const helper = join(app, "Contents", "Helpers", CAPTURE_HELPER);
+  const locked = options.constrainNode === true && existsSync(helper);
   process.stderr.write(`[forge.config] macOS: signing ${app} ad hoc${why}${constrained ? ", its own Node with a launch constraint" : ""}.\n`);
   for (const args of [
     ...(constrained ? [["--force", "--sign", "-", "--launch-constraint-responsible", macNodeLaunchConstraint, node]] : []),
     ["--force", "--deep", "--sign", "-", app],
+    ...(locked ? [["--force", "--sign", "-", "--launch-constraint-responsible", macNodeLaunchConstraint, helper], ["--force", "--sign", "-", app]] : []),
     ["--verify", "--deep", "--strict", app],
   ]) {
     const ran = spawnSync("codesign", args, { encoding: "utf8" });
@@ -365,10 +379,10 @@ export function signAdHoc(app: string, options: { readonly constrainNode?: boole
       throw new Error(`codesign ${args.join(" ")} exited ${String(ran.status)}: ${(ran.stderr || String(ran.error ?? "")).trim()}`);
     }
   }
-  if (constrained) {
-    const shown = spawnSync("codesign", ["-d", "--verbose=4", node], { encoding: "utf8" });
+  for (const file of [...(constrained ? [node] : []), ...(locked ? [helper] : [])]) {
+    const shown = spawnSync("codesign", ["-d", "--verbose=4", file], { encoding: "utf8" });
     if (!`${shown.stdout}${shown.stderr}`.includes("Responsible Launch Constraints")) {
-      throw new Error(`${node} carries no launch constraint after the app was signed: another program could start it.`);
+      throw new Error(`${file} carries no launch constraint after the app was signed: another program could start it.`);
     }
   }
 }

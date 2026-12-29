@@ -13,7 +13,7 @@ import { captureHelperPath, checkedClip, helperSource, type CaptureOutcome, type
 const folder = mkdtempSync(join(tmpdir(), "yam-capture-source-"));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-const ASKED: CaptureRequest = { display: 1, windows: [{ id: 7, pid: 200 }], seconds: 1, fps: 4, frames: 4, longEdge: 1280, maxPixels: 12_300_000 };
+const ASKED: CaptureRequest = { display: 1, windows: [{ id: 7, pid: 200 }], seconds: 1, fps: 4, frames: 4, longEdge: 1280, maxPixels: 12_300_000, mark: { id: 900, pid: 600 } };
 const FRAME = { t: 0, width: 640, height: 400, windows: [{ id: 7, pid: 200, x: 0, y: 0, width: 640, height: 400 }], jpeg: "/9j/AAAA" };
 const STARTED = JSON.stringify({ format: 2, kind: "started", at: 1, width: 640, height: 400, scale: 2 });
 const clip = (extra: Record<string, unknown> = {}): string => JSON.stringify({ format: 2, kind: "clip", reason: "time", changed: true, frames: [FRAME], ...extra });
@@ -73,6 +73,7 @@ describe("the helper as a source", () => {
   });
   it("passes on that the clip ended, and an error with its stage", async () => {
     expect(await take(say(STARTED, '{"format":2,"kind":"ended","reason":"locked"}'))).toEqual({ kind: "ended", reason: "locked" });
+    expect(await take(say(STARTED, '{"format":2,"kind":"ended","reason":"mark"}'))).toEqual({ kind: "ended", reason: "mark" });
     expect(await take(say('{"format":2,"kind":"error","stage":"permission","message":"declined"}'))).toEqual({ kind: "error", stage: "permission", message: "declined" });
   });
   it("gives no frame for what it cannot read, and for what came out of order", async () => {

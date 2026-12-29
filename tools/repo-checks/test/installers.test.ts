@@ -171,6 +171,7 @@ describe("macOS: Developer ID and notarization", () => {
     expect(sign.optionsForFile!("/out/Yam.app/Contents/Helpers/yam-capture")).toEqual({
       hardenedRuntime: true,
       entitlements: fromRoot("apps/desktop/build/entitlements.mac.capture.plist"),
+      additionalArguments: ["--launch-constraint-responsible", fromRoot("apps/desktop/build/launch-constraint.node.plist")],
     });
 
     expect(config.packagerConfig.osxNotarize).toEqual({
@@ -262,7 +263,12 @@ describe("macOS: a local signing identity (not Developer ID)", () => {
 
   it("signs the capture helper with a set of its own, which has no entitlement, and only the file at the helper's own place", async () => {
     const sign = (await configWith(LOCAL)).packagerConfig.osxSign!;
-    const capture = { hardenedRuntime: true, entitlements: fromRoot("apps/desktop/build/entitlements.mac.capture.plist") };
+    // Only Yam may start it (LV-16), whether or not a second Node is there.
+    const capture = {
+      hardenedRuntime: true,
+      entitlements: fromRoot("apps/desktop/build/entitlements.mac.capture.plist"),
+      additionalArguments: ["--launch-constraint-responsible", fromRoot("apps/desktop/build/launch-constraint.node.plist")],
+    };
     expect(sign.optionsForFile!("/out/Yam.app/Contents/Helpers/yam-capture")).toEqual(capture);
     expect(sign.optionsForFile!("/out/Yam Test.app/Contents/Helpers/yam-capture")).toEqual(capture);
     const app = { hardenedRuntime: true, entitlements: fromRoot("apps/desktop/build/entitlements.mac.local.plist") };
@@ -486,6 +492,11 @@ describe("macOS: the launch constraint on the app's own Node (BN-1)", () => {
       copyFileSync("/bin/echo", helper);
       (await forgeWith({})).signAdHoc(app);
       expect(shown(helper)).toContain("Signature=adhoc");
+      expect(spawnSync("codesign", ["--verify", "--deep", "--strict", app]).status).toBe(0);
+      expect(shown(helper)).not.toContain("Launch Constraints");
+      // And, when asked, with the Node's constraint (LV-16), which signing the app deeply would have left off.
+      (await forgeWith({})).signAdHoc(app, { constrainNode: true });
+      expect(shown(helper)).toContain("Has Responsible Launch Constraints");
       expect(spawnSync("codesign", ["--verify", "--deep", "--strict", app]).status).toBe(0);
     });
 

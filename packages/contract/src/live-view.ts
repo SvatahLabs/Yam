@@ -25,6 +25,8 @@ export const LIVE_CLIP_LIMITS = {
   windows: 64,
   /** Clips an agent may ask for in any sixty seconds, whatever became of them. */
   perMinute: 6,
+  /** Clips one permission gives before the person is asked again, unless it was for one clip only (Q35). */
+  perGrant: 30,
 } as const;
 
 export const liveClipInputSchema = z.object({

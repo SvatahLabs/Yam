@@ -102,7 +102,8 @@ zip_arch() {
 # Recording requests as Yam. With the constraint macOS starts it only when the
 # process responsible for it is signed as Yam. It takes the app's entitlements.
 #
-# `capture` is the capture helper, which gets a set of its own, an empty one.
+# `capture` is the capture helper, which gets a set of its own, an empty one,
+# and the same launch constraint: it takes pictures under Yam's Screen Recording.
 entitlements_kind() {
   case "$1" in
     "/Contents/Helpers/yam-capture") echo capture ;;
@@ -146,9 +147,9 @@ aside_name() {
 # The entitlements, the same keys as apps/desktop/build/entitlements.mac.local.plist,
 # entitlements.mac.local-helper.plist, @electron/osx-sign's plugin default and
 # entitlements.mac.capture.plist, which has none and says why;
-# and `constraint`, the launch constraint for the app's own Node, the same file
+# and `constraint`, the launch constraint for the app's own Node and the capture helper, the same file
 # as apps/desktop/build/launch-constraint.node.plist: the process responsible
-# for it must be signed with Yam's identifier.
+# for each must be signed with Yam's identifier.
 plist_for() {
   case "$1" in
     capture)
@@ -459,8 +460,10 @@ has_outside_node() {
 # carries the second Node, and this macOS has launch constraints for an app's
 # own code (14 and newer; macOS 13's codesign does not know the option).
 constrains_node() {
-  has_outside_node "$1" && [ "$(macos_major)" -ge 14 ] 2>/dev/null
+  has_outside_node "$1" && has_constraints
 }
+
+has_constraints() { [ "$(macos_major)" -ge 14 ] 2>/dev/null; }
 
 # codesign for one path: the identity, the entitlements file, the path, then
 # any further codesign arguments.
@@ -472,10 +475,11 @@ sign_one() {
 }
 
 sign_app() {
-  local app="$1" identity="$2" kind path constrain=0
+  local app="$1" identity="$2" kind path constrain=0 lock=0
   step "Signing Yam $VERSION (this takes a minute)"
   for kind in app helper plugin capture; do plist_for "$kind" >"$YAM_WORK/entitlements.$kind.plist"; done
   plist_for constraint >"$YAM_WORK/launch-constraint.plist"
+  if has_constraints; then lock=1; fi
   if constrains_node "$app"; then
     constrain=1
   elif has_outside_node "$app"; then
@@ -489,6 +493,9 @@ sign_app() {
     kind="$(entitlements_kind "${path#"$app"}")"
     if [ "$kind" = node ] && [ "$constrain" = 1 ]; then
       sign_one "$identity" "$YAM_WORK/entitlements.app.plist" "$path" \
+        --launch-constraint-responsible "$YAM_WORK/launch-constraint.plist"
+    elif [ "$kind" = capture ] && [ "$lock" = 1 ]; then
+      sign_one "$identity" "$YAM_WORK/entitlements.capture.plist" "$path" \
         --launch-constraint-responsible "$YAM_WORK/launch-constraint.plist"
     else
       if [ "$kind" = node ]; then kind=app; fi
@@ -525,6 +532,11 @@ verify_app() {
   if constrains_node "$app"; then
     codesign -d --verbose=4 "$app/Contents/Resources/yam/node" 2>&1 </dev/null | grep -q "Responsible Launch Constraints" ||
       fail "the Node inside Yam is not restricted to Yam: its signature carries no launch constraint."
+  fi
+  # And so does the capture helper, in a release that has one (LV-16).
+  if has_constraints && [ -e "$app/Contents/Helpers/yam-capture" ]; then
+    codesign -d --verbose=4 "$app/Contents/Helpers/yam-capture" 2>&1 </dev/null | grep -q "Responsible Launch Constraints" ||
+      fail "the capture helper inside Yam is not restricted to Yam: its signature carries no launch constraint."
   fi
   say "Valid, and signed by \"$YAM_IDENTITY_NAME\"."
 }

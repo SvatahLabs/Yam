@@ -102,9 +102,9 @@ describe.runIf(process.platform === "darwin")("the capture helper, compiled", ()
       '{"format":2,"display":1',
       "hello\n",
       "{}\n",
-      '{"format":1,"display":1,"windows":[{"id":1,"pid":1}],"seconds":0,"fps":4,"frames":1,"longEdge":64,"maxPixels":4096}\n',
-      '{"format":2,"display":1,"windows":[],"seconds":0,"fps":4,"frames":1,"longEdge":64,"maxPixels":4096}\n',
-      '{"format":2,"display":1,"windows":[{"id":1,"pid":1}],"seconds":11,"fps":4,"frames":1,"longEdge":64,"maxPixels":4096}\n',
+      '{"format":1,"display":1,"mark":{"id":7,"pid":8},"windows":[{"id":1,"pid":1}],"seconds":0,"fps":4,"frames":1,"longEdge":64,"maxPixels":4096}\n',
+      '{"format":2,"display":1,"mark":{"id":7,"pid":8},"windows":[],"seconds":0,"fps":4,"frames":1,"longEdge":64,"maxPixels":4096}\n',
+      '{"format":2,"display":1,"mark":{"id":7,"pid":8},"windows":[{"id":1,"pid":1}],"seconds":11,"fps":4,"frames":1,"longEdge":64,"maxPixels":4096}\n',
       `${"x".repeat(20_000)}\n`,
     ];
     for (const input of bad) {
@@ -132,7 +132,7 @@ describe.runIf(process.platform === "darwin")("the capture helper, compiled", ()
    * clip it serves captures nothing. The request is a good one here because
    * nothing in this program can reach the screen.
    */
-  const REQUEST = '{"format":2,"display":1,"windows":[{"id":123,"pid":456}],"seconds":3,"fps":4,"frames":12,"longEdge":1280,"maxPixels":12300000}\n';
+  const REQUEST = '{"format":2,"display":1,"mark":{"id":7,"pid":8},"windows":[{"id":123,"pid":456}],"seconds":3,"fps":4,"frames":12,"longEdge":1280,"maxPixels":12300000}\n';
 
   /** Starts the pipes around `what`, gives them `input`, closes the input after `started`, and times the end. */
   async function closed(what: string, read = true): Promise<{ code: number | null; signal: string | null; took: number; out: string }> {
@@ -159,7 +159,7 @@ describe.runIf(process.platform === "darwin")("the capture helper, compiled", ()
   }
 
   /** What the broker asks for at most, and the helper's own pipes as the broker starts them. */
-  const ASKED: CaptureRequest = { display: 1, windows: [{ id: 123, pid: 456 }, { id: 4_000_000_000, pid: 99_999 }], seconds: 3, fps: 4, frames: 12, longEdge: 1280, maxPixels: 12_300_000 };
+  const ASKED: CaptureRequest = { display: 1, mark: { id: 7, pid: 8 }, windows: [{ id: 123, pid: 456 }, { id: 4_000_000_000, pid: 99_999 }], seconds: 3, fps: 4, frames: 12, longEdge: 1280, maxPixels: 12_300_000 };
 
   it("gives the broker a whole clip of the largest pictures there are, through the code of both sides", async () => {
     const got = await helperSource({ path: rules, args: ["pipe", "clip"] }).start(ASKED).done;

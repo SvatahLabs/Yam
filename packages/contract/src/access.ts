@@ -1170,6 +1170,9 @@ export const grantSchema = z.object({
 });
 export type Grant = z.infer<typeof grantSchema>;
 
+/** A grant as the broker lists it: with how many of its live clips it has given, where it gives any (Q35). */
+export const listedGrantSchema = grantSchema.extend({ clips: z.object({ used: z.number().int().nonnegative(), of: z.number().int().positive() }).optional() });
+
 export const accessRequestSchema = z.object({
   id: z.string().min(1),
   principal: z.string(),
@@ -1285,13 +1288,22 @@ export const CAPABILITY_PERMISSIONS: Readonly<Record<Capability, readonly Permis
  * "ask"` in the person's policy. It is not one of `CAPABILITIES`, because
  * those mean *Ask* when nothing is written, and this one means *Off*: a file
  * that is missing or damaged, a missing key and any other value (`allowed`
- * among them) all leave live view off. No screen shows it yet.
+ * among them) all leave live view off. Access, the cockpit and `yam access
+ * controls` draw it beside the others as `LIVE_VIEW`.
  */
 export const LIVE_VIEW_SWITCH = "ask" as const;
 export type LiveViewSwitch = typeof LIVE_VIEW_SWITCH;
 
 /** The most applications one request, or one clip, may name. */
 export const LIVE_VIEW_APPLICATIONS = 5;
+
+/** What live view's switch is called where a switch is named: in `yam access switch`, and in the broker's answer. */
+export const LIVE_VIEW = "live-view" as const;
+
+/** Every switch a person has on Access: the capabilities, and live view's own. */
+export const ACCESS_SWITCHES = [...CAPABILITIES, LIVE_VIEW] as const;
+export type AccessSwitchName = (typeof ACCESS_SWITCHES)[number];
+export const accessSwitchSchema = z.enum(ACCESS_SWITCHES);
 
 /** The switch a permission is under, or none. */
 export function capabilityOf(permission: string): Capability | undefined {
@@ -1309,10 +1321,35 @@ export const CAPABILITY_WORDS: Readonly<Record<Capability, { readonly name: stri
   apps: { name: "Apps", covers: "Use applications that are already open, and join a browser that is already running." },
 };
 
+/**
+ * Live view's switch, in a person's words. The note says what an agent sees
+ * while it watches and who keeps the pictures: a person reads it where they
+ * turn the switch on, because the name alone does not say it.
+ */
+export const LIVE_VIEW_WORDS = {
+  name: "Live view",
+  covers: "Watch the applications you allow for a few seconds at a time, as a short run of pictures.",
+  note:
+    "It sees their windows whole, with the parts another window covers and windows on another desktop, and everything shown or typed in them while it watches. " +
+    "Typing in a password field your Mac protects ends it; it cannot tell a password shown in clear, or a one-time code. " +
+    "Yam keeps no picture. Your agent's own app keeps them, and may save each one as a file.",
+  untestedOnIntel: "Live view has not been tested on Intel Macs.",
+} as const;
+
+/** What a switch is called and covers, live view's too. */
+export function accessSwitchWords(name: AccessSwitchName): { readonly name: string; readonly covers: string } {
+  return name === LIVE_VIEW ? LIVE_VIEW_WORDS : CAPABILITY_WORDS[name];
+}
+
 /** A switch: *Off* is a deny no grant overrides; *Ask* is the grants and the defaults as they are; *Allowed* lets the programs you allow use it without asking. */
 export const SWITCH_STATES = ["off", "ask", "allowed"] as const;
 export type SwitchState = (typeof SWITCH_STATES)[number];
 export const switchStateSchema = z.enum(SWITCH_STATES);
+
+/** The states a switch has. Live view is Off or Ask: nothing watches a person's windows unasked. */
+export function accessSwitchStates(name: AccessSwitchName): readonly SwitchState[] {
+  return name === LIVE_VIEW ? ["off", "ask"] : SWITCH_STATES;
+}
 
 /** What each state means, in a person's words. */
 export const SWITCH_WORDS: Readonly<Record<SwitchState, { readonly label: string; readonly sentence: string }>> = {

@@ -145,3 +145,21 @@ describe("the tray's menu while in use (YB-20)", () => {
     expect(trayMenu(stopped, undefined, trayUse(status([HANDOVER_GRANT]), see([CONNECTED]), T0, MAC))).toEqual(trayMenu(stopped));
   });
 });
+
+describe("the tray and live view (LV-05)", () => {
+  const live = (kind: string, extra: Record<string, unknown> = {}): StreamEvent => ({ kind, by: "claude-code (MCP)", agent: "agent-1", clip: "c1", ...extra }) as StreamEvent;
+  it("is on while an agent watches, and a little after, but not for a clip that captured nothing", () => {
+    expect(trayUse(status([]), see([CONNECTED, live("live.starting")]), T0, MAC)?.names).toEqual(["claude-code"]);
+    expect(trayUse(status([]), see([CONNECTED, live("live.ended", { watched: true })]), T0, MAC)?.names).toEqual(["claude-code"]);
+    expect(trayUse(status([]), see([CONNECTED, live("live.ended", { watched: false })]), T0, MAC)).toBeUndefined();
+  });
+  it("counts the last hour's clips in its menu, and says nothing where there were none", () => {
+    const at = (minutes: number): string => new Date(T0 - minutes * 60_000).toISOString();
+    const taken = (times: string[]): unknown => ({ ...(status([]) as object), watching: { now: [], taken: times } });
+    const line = (now: unknown, use?: ReturnType<typeof trayUse>) => trayMenu(now, undefined, use, T0).find((one) => one.id === "watched");
+    expect(line(taken([at(5), at(59), at(61)]))).toMatchObject({ label: "2 live clips in the last hour", enabled: false });
+    expect(line(taken([at(5)]), trayUse(status([HANDOVER_GRANT]), see([CONNECTED]), T0, MAC))?.label).toBe("1 live clip in the last hour");
+    expect(line(taken([at(61)]))).toBeUndefined();
+    expect(line(status([]))).toBeUndefined();
+  });
+});

@@ -11,7 +11,12 @@ import {
   LIVE_CLIP_LIMITS,
   LIVE_CLIP_OPERATION,
   LIVE_VIEW_SWITCH,
+  LIVE_VIEW_WORDS,
   OPERATIONS,
+  SWITCH_STATES,
+  accessSwitchSchema,
+  accessSwitchStates,
+  accessSwitchWords,
   applicationSentence,
   liveClipInputSchema,
   liveClipResultSchema,
@@ -40,7 +45,14 @@ describe("the live clip", () => {
     expect(liveClipInputSchema.safeParse({ ...input, seconds: 60, fps: 60, maxLongEdge: 9_999 }).success).toBe(true);
   });
   it("keeps the limits the specification gives", () => {
-    expect(LIVE_CLIP_LIMITS).toMatchObject({ seconds: 10, defaultSeconds: 3, fps: 5, frames: 12, maxLongEdge: 1280, maxPixels: 12_300_000, windows: 64, perMinute: 6 });
+    expect(LIVE_CLIP_LIMITS).toMatchObject({ seconds: 10, defaultSeconds: 3, fps: 5, frames: 12, maxLongEdge: 1280, maxPixels: 12_300_000, windows: 64, perMinute: 6, perGrant: 30 });
+  });
+  it("has a switch of its own, Off or Ask, whose words say what is seen and who keeps the pictures", () => {
+    expect(accessSwitchSchema.parse("live-view")).toBe("live-view");
+    expect(accessSwitchStates("live-view")).toEqual(["off", "ask"]);
+    expect(accessSwitchStates("screen")).toEqual([...SWITCH_STATES]);
+    expect(accessSwitchWords("live-view").name).toBe("Live view");
+    for (const said of [/another window covers/, /password/, /Yam keeps no picture/, /may save each one as a file/]) expect(LIVE_VIEW_WORDS.note).toMatch(said);
   });
   it("is answered by a clip and nothing else", () => {
     expect(liveClipResultSchema.safeParse({}).success).toBe(false);

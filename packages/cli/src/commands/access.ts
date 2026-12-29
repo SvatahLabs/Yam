@@ -15,7 +15,7 @@
  * lists requests as they arrive and answers them with a key.
  */
 import { openSetting } from "../open-setting.js";
-import { ACCESS_OPERATIONS, CAPABILITY_WORDS, HANDOVER_KEEPS, HANDOVER_WORDS, SWITCH_WORDS, type AccessOperationDescriptor, type Capability, type SwitchState } from "@svatah/yam-contract";
+import { ACCESS_OPERATIONS, HANDOVER_KEEPS, HANDOVER_WORDS, SWITCH_WORDS, accessSwitchWords, type AccessOperationDescriptor, type AccessSwitchName, type SwitchState } from "@svatah/yam-contract";
 
 /** A known program's setting, as a person reads it (D12). */
 const KNOWN_WORDS: Readonly<Record<"allow" | "ask" | "deny", string>> = {
@@ -32,6 +32,7 @@ import {
   UNNAMED_HOLDER,
   agentName,
   allowedWaitsSentence,
+  clipsGiven,
   hasHidden,
   namesBreak,
   presenceWords,
@@ -476,7 +477,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
       return [...head, ...told, ...(batches.length === 0 ? [] : ["Input on the screen, batch by batch:", ...batches.flat()])].join("\n");
     }
     case "grants": {
-      const grants = (answer["grants"] ?? []) as Array<{ id: string; principal: string; permission: string; scope: string[]; effect: string; lifetime: { kind: string; until?: string }; origin: string; reason?: string }>;
+      const grants = (answer["grants"] ?? []) as Array<{ id: string; principal: string; permission: string; scope: string[]; effect: string; lifetime: { kind: string; until?: string }; origin: string; reason?: string; clips?: unknown }>;
       if (grants.length === 0) return "No agent may do anything beyond the defaults. yam access grant allows one.";
       // What a configuration's flags allow, held as *ask* until a person confirms it (D10; W3B-55, L17).
       const held = (one: (typeof grants)[number]): boolean => one.origin === "launch" && one.effect === "ask" && one.reason !== undefined;
@@ -487,7 +488,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
       // A scope is what an agent asked for, drawn and not obeyed (W4-28).
       return grants
         .flatMap((one) => [
-          drawn(`${one.id}  ${one.principal}  ${one.effect} ${one.permission} ${one.scope.join(",")}  ${one.lifetime.kind === "until" ? `until ${one.lifetime.until ?? ""}` : one.lifetime.kind}  (${one.origin})${held(one) ? ` — asked about until a person confirms this agent's configuration: yam access agents names it, yam access confirm <configuration> confirms it.` : ""}`),
+          drawn(`${one.id}  ${one.principal}  ${one.effect} ${one.permission} ${one.scope.join(",")}  ${one.lifetime.kind === "until" ? `until ${one.lifetime.until ?? ""}` : one.lifetime.kind}  (${[one.origin, clipsGiven(one.clips)].filter((each) => each !== undefined).join(", ")})${held(one) ? ` — asked about until a person confirms this agent's configuration: yam access agents names it, yam access confirm <configuration> confirms it.` : ""}`),
           ...said(one),
         ])
         .join("\n");
@@ -558,14 +559,15 @@ export function accessSentence(name: string, status: number, body: unknown): str
        * What Yam may control and with whom (D12), as Access draws it: each
        * switch in a person's words, then each known program and what it may do.
        */
-      const switches = (answer["switches"] ?? []) as Array<{ capability: Capability; state: SwitchState }>;
+      const switches = (answer["switches"] ?? []) as Array<{ capability: AccessSwitchName; state: SwitchState; note?: string }>;
       // As the broker reads each: an Allow the settings hold for one that is never Allow (a name, a shell or an interpreter) is Ask, and says why.
       const known = (answer["known"] ?? []) as Array<{ id: string; label: string; effect: "allow" | "ask" | "deny"; identity: { kind: string; path?: string }; written?: string; notAllowed?: string }>;
-      const width = Math.max(...switches.map((one) => CAPABILITY_WORDS[one.capability].name.length), 0);
+      const width = Math.max(...switches.map((one) => accessSwitchWords(one.capability).name.length), 0);
       return [
         ...(typeof answer["problem"] === "string" ? [drawn(`${answer["problem"]} Every switch is read as Ask, and no program as Allow, until it is fixed.`)] : []),
         "What Yam may control:",
-        ...switches.map((one) => `  ${CAPABILITY_WORDS[one.capability].name.padEnd(width)}  ${SWITCH_WORDS[one.state].label.padEnd(7)}  ${SWITCH_WORDS[one.state].sentence}`),
+        // Live view's line says what it sees and who keeps the pictures, as Access does.
+        ...switches.map((one) => `  ${accessSwitchWords(one.capability).name.padEnd(width)}  ${SWITCH_WORDS[one.state].label.padEnd(7)}  ${SWITCH_WORDS[one.state].sentence}${one.note === undefined ? "" : `\n    ${drawn(`${accessSwitchWords(one.capability).covers} ${one.note}`)}`}`),
         "",
         "Known programs:",
         ...(known.length === 0
@@ -709,7 +711,7 @@ function describe(
         });
   // A batch on the screen: what it would do, every line whole, its hidden characters marked (CA-K05).
   // Only a call's request (it names its `batch`) has lines of what it would do: an access_request's preview is its asks again (W5-1324).
-  const batch = request.batch !== undefined && request.batch !== "" && (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
+  const batch = request.batch !== undefined && request.batch !== "" && (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : liveTermsOf(request);
   // What Yam does itself is its own sentence after the agent's lines, never one of them (W5-1133).
   // "it would type into …", one sentence, as the app and the cockpit say it (W5-1203).
   // A sensitive app's risk is its own line, before what the batch would do, never after "it would" (W5-1417, W3B-54).
@@ -1143,6 +1145,15 @@ export function usingLine(name: string, mark: string, apps: readonly string[]): 
   return `${name}${mark} is using ${apps.length === 0 ? "your screen" : apps.join(", ")}. ^x stops every agent.`;
 }
 
+/** What allowing live view gives, in the broker's own sentences (Q35): after what is asked, in every request for it. */
+const liveTermsOf = (request: { readonly preview: readonly string[]; readonly asks?: Asked }): readonly string[] =>
+  (request.asks ?? []).some((one) => one.permission === "screen.live") ? request.preview.filter((one) => one.startsWith("Yam ")) : [];
+
+/** The same while an agent takes a live clip, for each clip (live view). */
+export function watchingLine(name: string, mark: string, apps: readonly string[]): string {
+  return `${name}${mark} is watching ${apps.length === 0 ? "your screen" : apps.join(", ")}. ^x stops every agent.`;
+}
+
 /**
  * The keys a request is answered with, on the line under it (design §7.1,
  * §16.3). `[o]` only for a request a waiting call made (W2U-11): the broker
@@ -1325,7 +1336,7 @@ export function watchLines(
           return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
         });
   // Only a call's request (it names its `batch`) has lines of what it would do: an access_request's preview is its asks again (W5-1324).
-  const batch = request.batch !== undefined && request.batch !== "" && (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
+  const batch = request.batch !== undefined && request.batch !== "" && (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : liveTermsOf(request);
   const { risks, would: theirs } = risksApart(batch);
   // What Yam does itself ("Yam puts the keyboard back in gedit first.") is its own sentence, after the agent's lines (W5-1133).
   const { would, yam } = yamApart(theirs);
@@ -2038,6 +2049,11 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
             const mark = event.agent === undefined || listed?.paired === true ? "" : listed === undefined ? " (Yam could not check that you paired it)" : " (not paired)";
             io.out(usingLine(agentName(event.by ?? "").name, mark, apps));
           }
+        }
+        if (!json && event.kind === "live.starting") {
+          const listed = event.agent === undefined ? undefined : (await agentsOn(broker)).get(event.agent);
+          const mark = listed?.paired === true ? "" : listed === undefined ? " (Yam could not check that you paired it)" : " (not paired)";
+          io.out(watchingLine(agentName(event.by ?? "").name, mark, event.applications ?? []));
         }
         // Every agent stopped, and free to act again: once each, however many copies tell it (W5-83).
         if (!json && event.kind === "access.stopped") sayStopped(broker.url, event.stop);

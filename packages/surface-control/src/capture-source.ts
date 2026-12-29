@@ -27,9 +27,11 @@ export interface CaptureRequest {
   readonly frames: number;
   readonly longEdge: number;
   readonly maxPixels: number;
+  /** The window of the sign that says who is watching: the helper takes nothing while it is not on the display, uncovered. */
+  readonly mark: { readonly id: number; readonly pid: number };
 }
 
-const ENDED_REASONS = ["secure-input", "locked", "display", "window", "stream", "stopped"] as const;
+const ENDED_REASONS = ["secure-input", "locked", "display", "mark", "window", "stream", "stopped"] as const;
 export type CaptureEnded = (typeof ENDED_REASONS)[number];
 
 const whole = z.number().int();

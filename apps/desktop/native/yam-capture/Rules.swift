@@ -37,6 +37,8 @@ struct WindowRef: Hashable {
 
 struct Request: Equatable {
   let display: UInt32
+  /// The window of Yam's sign that says who is watching. No picture without it on the display, uncovered.
+  let mark: WindowRef
   let windows: [WindowRef]
   let seconds: Double
   let fps: Double
@@ -77,18 +79,20 @@ private struct RequestLine: Decodable {
   }
   let format: Int
   let display: UInt32
+  let mark: Window
   let windows: [Window]
   let seconds: Double
   let fps: Double
   let frames: Int
   let longEdge: Int
   let maxPixels: Int
-  enum Keys: String, CodingKey, CaseIterable { case format, display, windows, seconds, fps, frames, longEdge, maxPixels }
+  enum Keys: String, CodingKey, CaseIterable { case format, display, mark, windows, seconds, fps, frames, longEdge, maxPixels }
   init(from decoder: Decoder) throws {
     try onlyFields(decoder, Set(Keys.allCases.map(\.rawValue)), in: "The request")
     let fields = try decoder.container(keyedBy: Keys.self)
     format = try fields.decode(Int.self, forKey: .format)
     display = try fields.decode(UInt32.self, forKey: .display)
+    mark = try fields.decode(Window.self, forKey: .mark)
     windows = try fields.decode([Window].self, forKey: .windows)
     seconds = try fields.decode(Double.self, forKey: .seconds)
     fps = try fields.decode(Double.self, forKey: .fps)
@@ -125,8 +129,11 @@ func parseRequest(_ line: Data) throws -> Request {
   try within(Limit.windows.contains(read.windows.count), "windows does not list 1 to 64 windows.")
   try within(read.windows.allSatisfy { $0.id > 0 && $0.pid > 0 }, "A window's id or pid is not above 0.")
   try within(Set(read.windows.map(\.id)).count == read.windows.count, "windows lists a window twice.")
+  try within(read.mark.id > 0 && read.mark.pid > 0, "mark's id or pid is not above 0.")
+  try within(!read.windows.contains { $0.id == read.mark.id }, "windows lists the mark.")
   return Request(
-    display: read.display, windows: read.windows.map { WindowRef(id: $0.id, pid: $0.pid) }, seconds: read.seconds,
+    display: read.display, mark: WindowRef(id: read.mark.id, pid: read.mark.pid),
+    windows: read.windows.map { WindowRef(id: $0.id, pid: $0.pid) }, seconds: read.seconds,
     fps: read.fps, frames: read.frames, longEdge: read.longEdge, maxPixels: read.maxPixels)
 }
 
@@ -264,6 +271,37 @@ struct DisplaySeen: Equatable {
   let mirrors: UInt32
 }
 
+/// The mark's window, or one above it, as the system's window list has it.
+struct MarkSeen: Equatable {
+  let ref: WindowRef
+  let onScreen: Bool
+  let alpha: Double
+  /// The window server's own: the pointer, and the dot that says the screen is captured.
+  let system: Bool
+  let x: Double
+  let y: Double
+  let width: Double
+  let height: Double
+}
+
+/// How far down from the display's top the mark's words may reach, in points: five lines of them.
+let MARK_WORDS = 120.0
+
+/// Whether the mark is on this display and can be read: its own window, of the program that was named, opaque, over
+/// the whole strip the words are in, and nothing above it there. `above` is the mark and every window on the screen
+/// above it; no list, or one without the mark, is no mark.
+func markUp(_ mark: WindowRef, above: [MarkSeen]?, over display: DisplaySeen?) -> Bool {
+  guard let above, let display, let own = above.first(where: { $0.ref == mark }) else { return false }
+  let bottom = display.y + min(MARK_WORDS, display.height)
+  guard own.onScreen, own.alpha >= 0.99, own.x <= display.x, own.y <= display.y,
+    own.x + own.width >= display.x + display.width, own.y + own.height >= bottom
+  else { return false }
+  return !above.contains {
+    $0.ref != mark && !$0.system && $0.onScreen && $0.alpha > 0 && $0.width > 0 && $0.height > 0
+      && $0.x < display.x + display.width && $0.x + $0.width > display.x && $0.y < bottom && $0.y + $0.height > display.y
+  }
+}
+
 /// One of the thirty reads a second.
 struct Reading {
   let at: Double
@@ -274,12 +312,15 @@ struct Reading {
   let sessionOpen: Bool
   /// Nil when the display is gone, asleep or not drawing.
   let display: DisplaySeen?
+  /// Yam's sign is on the display, and nothing covers its words.
+  let markUp: Bool
 }
 
 enum EndReason: String {
   case secureInput = "secure-input"
   case locked
   case display
+  case mark
   case window
   case stream
   case stopped
@@ -292,6 +333,7 @@ func endReason(_ now: Reading, before: Reading?, display: DisplaySeen, listed: [
   if !now.sessionOpen { return .locked }
   if now.display != display { return .display }
   if let before, now.at - before.at > Limit.blindSeconds { return .display }
+  if !now.markUp { return .mark }
   guard let windows = now.windows else { return .window }
   let owners = Dictionary(listed.map { ($0.id, $0.pid) }, uniquingKeysWith: { first, _ in first })
   // A listed window that is not in the list has closed, which ends nothing.

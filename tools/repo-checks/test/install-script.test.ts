@@ -560,14 +560,17 @@ describe("signing the app's own Node with a launch constraint (BN-1)", () => {
     expect(node.slice(0, 6)).toEqual(["--force", "--sign", "7923EF6F18FC92420AC74814675D4678853FD4C0", "--options", "runtime", "--timestamp=none"]);
   });
 
-  it("signs the capture helper with its own set, the hardened runtime and no constraint", () => {
+  it("signs the capture helper with its own set, the hardened runtime and the Node's constraint (LV-16)", () => {
     const helper = "/Contents/Helpers/yam-capture";
     const { status, calls } = signed([helper, ...PATHS], "27");
     expect(status).toBe(0);
     const call = calls.find((one) => one.at(-1) === `/nowhere/Yam.app${helper}`)!;
     expect(call[call.indexOf("--entitlements") + 1]).toMatch(/\/entitlements\.capture\.plist$/);
     expect(call.slice(0, 6)).toEqual(["--force", "--sign", "7923EF6F18FC92420AC74814675D4678853FD4C0", "--options", "runtime", "--timestamp=none"]);
-    expect(call.filter((word) => word.startsWith("--launch-constraint"))).toEqual([]);
+    expect(call[call.indexOf("--launch-constraint-responsible") + 1]).toMatch(/\/launch-constraint\.plist$/);
+    // Whether or not the release carries a second Node, which is the Node's own condition; and never where macOS has none.
+    const locked = (major: string, second: boolean): boolean => signed([helper, ...PATHS], major, second).calls.find((one) => one.at(-1) === `/nowhere/Yam.app${helper}`)!.includes("--launch-constraint-responsible");
+    expect([locked("27", false), locked("14", false), locked("13", true)]).toEqual([true, true, false]);
     expect(calls.filter((one) => one.some((word) => word.endsWith("/entitlements.capture.plist")))).toHaveLength(1);
   });
 
@@ -618,6 +621,29 @@ describe("signing the app's own Node with a launch constraint (BN-1)", () => {
     expect(verify("Identifier=node", "13").status).toBe(0);
     // Nor in a release that was signed without it because it carries no second Node.
     expect(verify("Identifier=node", "27", false).status).toBe(0);
+  });
+
+  it("checks afterwards that the capture helper carries it too, in a release that has one", () => {
+    const verify = (helper: string, major = "27", present = true) => {
+      const work = mkdtempSync(join(tmpdir(), "yam-helper-verify-"));
+      try {
+        mkdirSync(join(work, "Yam.app", "Contents", "Helpers"), { recursive: true });
+        if (present) writeFileSync(join(work, "Yam.app", "Contents", "Helpers", "yam-capture"), "");
+        return bash(
+          `YAM_WORK="${work}"; macos_major() { echo ${major}; }; has_outside_node() { return 0; }; ` +
+            `codesign() { case "$1" in --verify) return 0;; -d) if [ "$2" = "-r-" ]; then echo 'designated => identifier "com.svatah.yam" and certificate leaf = H"ab"'; else case "$3" in */yam-capture) echo '${helper}' >&2;; *) echo 'Has Responsible Launch Constraints' >&2;; esac; fi;; esac; }; ` +
+            `verify_app "${work}/Yam.app" AB`,
+        );
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    };
+    expect(verify("Has Responsible Launch Constraints").status).toBe(0);
+    const bare = verify("Identifier=com.svatah.yam.capture");
+    expect(bare.status).not.toBe(0);
+    expect(bare.stderr).toContain("the capture helper inside Yam is not restricted to Yam");
+    expect(verify("", "13").status).toBe(0);
+    expect(verify("", "27", false).status).toBe(0);
   });
 
   it("leaves the Node of a release with no second Node (0.2.14 and earlier) as it was: nothing else could run its yam command", () => {

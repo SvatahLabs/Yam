@@ -6,7 +6,7 @@
  * person was asked, and what the record holds.
  */
 import { holdView } from "./fixtures/hold-view.js";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +17,7 @@ import {
   createAdapterFactory,
   generateToken,
   helloBroker,
+  liveCountsPath,
   openAccessEvents,
   policyPath,
   readStop,
@@ -69,6 +70,13 @@ interface Taken {
 }
 let taken: Taken[] = [];
 let missing: string | undefined;
+/** What Yam's app does when it is told of a clip: the sign goes up in a window of the app's, unless a case says otherwise. */
+type Told = Record<string, unknown> & { kind: string; clip: string };
+const SIGN = { id: 900, pid: 600 };
+const signUp = async (told: Told): Promise<void> => void (await access("POST", "/access/live-mark", { clip: told.clip, up: true, window: SIGN }, yamApp()));
+let onStarting: (told: Told) => Promise<void> = signUp;
+/** What the app was told of the clips, in order. */
+let told: Told[] = [];
 const source = {
   unavailable: () => missing,
   start: (request: CaptureRequest): Capture => {
@@ -98,6 +106,15 @@ const TREE = [
   proc(100, 90, { session: 90, ...away }),
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
+/** Yam's app (600) and the service it started (601): real files, since the app is known by what lies beside it. */
+const appFolder = mkdtempSync(join(tmpdir(), "yam-live-app-"));
+const appExecutable = join(appFolder, "Yam.app", "Contents", "MacOS", "Yam");
+mkdirSync(join(appFolder, "Yam.app", "Contents", "MacOS"), { recursive: true });
+mkdirSync(join(appFolder, "Yam.app", "Contents", "Resources"), { recursive: true });
+writeFileSync(appExecutable, "");
+writeFileSync(join(appFolder, "Yam.app", "Contents", "Resources", "app.asar"), "");
+byPid.set(600, proc(600, 1, { executable: appExecutable, session: 600, ...away }));
+byPid.set(601, proc(601, 600, { session: 600, ...away }));
 const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
 
 let broker: RunningBroker;
@@ -116,6 +133,7 @@ beforeAll(async () => {
     askWaitMs: 5_000,
     now: () => Date.now() + clock,
     captureSource: source,
+    liveMark: { waitMs: 400, leadMs: 20 },
     registeredAdapters: ["display"],
     signerOf: async () => undefined,
     factory: createAdapterFactory(async (name: string) => displaySurface(name), () => ["display"]),
@@ -125,10 +143,43 @@ beforeAll(async () => {
   expect(response.status).toBe(200);
   holdView(response);
   hangUp = () => stop.abort();
+  openApp = await openTheApp();
 });
+/** Yam's app following the broker's events, as its main process does; what it answers closes it. */
+async function openTheApp(): Promise<() => Promise<void>> {
+  const stop = new AbortController();
+  const response = await openAccessEvents(yamApp() as never, stop.signal);
+  expect(response.status).toBe(200);
+  const reader = response.body!.getReader();
+  const words = new TextDecoder();
+  let rest = "";
+  void (async () => {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      const blocks = (rest + words.decode(value, { stream: true })).split("\n\n");
+      rest = blocks.pop()!;
+      for (const block of blocks) {
+        const line = block.split("\n").find((one) => one.startsWith("data: "));
+        const event = line === undefined ? undefined : (JSON.parse(line.slice(6)) as Told);
+        if (event?.kind !== "live.starting" && event?.kind !== "live.ended") continue;
+        told.push(event);
+        if (event.kind === "live.starting") void onStarting(event);
+      }
+    }
+  })().catch(() => undefined);
+  await vi.waitFor(async () => expect((await status()).views.app).toBe(true), { timeout: 4_000 });
+  return async () => {
+    stop.abort();
+    await vi.waitFor(async () => expect((await status()).views.app).toBe(false), { timeout: 4_000 });
+  };
+}
+let openApp: () => Promise<void> = async () => undefined;
 afterAll(async () => {
   hangUp();
+  await openApp();
   await broker.close();
+  rmSync(appFolder, { recursive: true, force: true });
   rmSync(state, { recursive: true, force: true });
 });
 
@@ -138,6 +189,10 @@ const agent = (extra: Record<string, unknown> = {}): Address => ({ url: broker.u
 const script = (): Address => ({ url: broker.url, token, instance: `script-${String((n += 1))}`, hello: { kind: "unattributed", transport: "cli", pid: 40 } });
 let person: Address | undefined;
 const me = (): Address => (person ??= { url: broker.url, token, instance: "person", hello: { kind: "person", channel: "terminal", transport: "cli", pid: 30 } });
+
+let theApp: Address | undefined;
+const yamApp = (): Address => (theApp ??= { url: broker.url, token, instance: "app", hello: { kind: "person", channel: "app", transport: "service", pid: 601 } });
+const status = async (): Promise<{ views: { app: boolean }; watching: { now: Array<Record<string, unknown>>; taken: string[] }; grants?: Array<Record<string, unknown>> }> => (await access("GET", "/access")).body as never;
 
 type Answer = { status: string; sessionId?: string; result?: { clip?: Record<string, unknown> & { frames: Array<Record<string, unknown>> } }; error?: { code: string; message: string; next?: { kind: string }; details?: Record<string, unknown> } };
 const call = async (who: Address, operation: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<Answer> => (await callBroker(who as never, operation as never, args, signal)) as Answer;
@@ -205,6 +260,8 @@ async function ready(live: string[] | undefined = ["TextEdit"]): Promise<{ who: 
 
 beforeEach(() => {
   taken = [];
+  told = [];
+  onStarting = signUp;
   launched = [];
   missing = undefined;
   windows = [
@@ -254,7 +311,9 @@ describe("live view's switch", () => {
     const answering = clip({ applications: ["TextEdit", "Notes"] });
     const asked = await answerNext("approve");
     expect(asked.asks).toEqual([{ permission: "screen.live", scope: ["TextEdit", "Notes"] }]);
+    // What the person allows, said where they allow it: what it shows and who may keep it.
     expect(asked.preview.join(" ")).toMatch(/live/);
+    expect(asked.preview.join(" ")).toMatch(/covered/);
     const one = await nth(1);
     expect(one.request.windows).toEqual([{ id: 1, pid: 200 }, { id: 2, pid: 210 }]);
     whole(one);
@@ -264,6 +323,48 @@ describe("live view's switch", () => {
     await answerNext("deny");
     expect(await again).toMatchObject({ status: "refused", error: { next: { kind: "do-not-retry" } } });
     expect(taken).toHaveLength(1);
+  });
+});
+
+describe("live view's switch, on Access", () => {
+  const row = async (): Promise<Record<string, unknown> | undefined> =>
+    ((await access("GET", "/access/controls")).body as { switches: Array<Record<string, unknown>> }).switches.find((one) => one["capability"] === "live-view");
+  const press = async (to: string, who = me()) => await access("POST", "/access/controls/switches", { capability: "live-view", state: to }, who);
+  it("is Off or Ask, says what is seen and who keeps the pictures, and is turned by the person alone", async () => {
+    const { clip, who } = await ready();
+    turn("off");
+    expect(await row()).toMatchObject({ state: "off", name: "Live view", states: ["off", "ask"], permissions: ["screen.live"], note: expect.stringMatching(/another window covers.*Yam keeps no picture/) });
+    for (const other of [who, script()]) expect((await press("ask", other)).status).toBe(403);
+    expect(await press("allowed")).toMatchObject({ status: 400 });
+    expect((await row())?.["state"]).toBe("off");
+    noPicture(await clip());
+    // On: the same agent's next clip is taken, and nothing else in the file is changed.
+    const grants = (JSON.parse(readFileSync(policyPath(state), "utf8")) as { grants: unknown[] }).grants;
+    expect((await press("ask")).status).toBe(200);
+    expect(JSON.parse(readFileSync(policyPath(state), "utf8"))).toMatchObject({ liveView: "ask", grants });
+    const answering = clip();
+    whole(await nth(1));
+    expect((await answering).status).toBe("succeeded");
+  });
+  it("turned off while a clip runs, ends it with no picture", async () => {
+    const { clip } = await ready();
+    const answering = clip();
+    const one = await nth(1);
+    expect((await press("off")).status).toBe(200);
+    await expect.poll(() => one.closed, { timeout: 4_000 }).toBe(true);
+    whole(one);
+    noPicture(await answering);
+    expect(JSON.parse(readFileSync(policyPath(state), "utf8"))).not.toHaveProperty("liveView", "ask");
+  });
+  it("is not there where no clip can be taken, unless it is on, and then it can be turned off and not on", async () => {
+    turn("off");
+    missing = "Live view needs the Yam app.";
+    expect(await row()).toBeUndefined();
+    expect((await press("ask")).status).toBe(409);
+    turn("ask");
+    expect((await row())?.["state"]).toBe("ask");
+    expect((await press("off")).status).toBe(200);
+    expect(await row()).toBeUndefined();
   });
 });
 
@@ -584,5 +685,154 @@ describe("where a clip may be asked for", () => {
     await answerNext("deny");
     noPicture(await answering);
     expect(taken).toEqual([]);
+  });
+});
+
+describe("the sign that an agent is watching (LV-05)", () => {
+  it("is asked for before anything is captured, names who watches what, and is what the helper looks for", async () => {
+    const { clip } = await ready();
+    const wasTaken = (await status()).watching.taken.length;
+    let said: Told | undefined;
+    onStarting = async (one) => void (said = one);
+    const answering = clip();
+    await expect.poll(() => said?.clip, { timeout: 4_000 }).toBeDefined();
+    expect(taken).toEqual([]);
+    expect(said).toMatchObject({ applications: ["TextEdit"], display: 1, seconds: 1, paired: false });
+    expect((await status()).watching.now).toEqual([expect.objectContaining({ clip: said!.clip, applications: ["TextEdit"] })]);
+    await signUp(said!);
+    const one = await nth(1);
+    expect(one.request.mark).toEqual(SIGN);
+    whole(one);
+    expect((await answering).status).toBe("succeeded");
+    await expect.poll(() => told.map((each) => each.kind)).toEqual(["live.starting", "live.ended"]);
+    expect(told[1]).toMatchObject({ clip: said!.clip, watched: true });
+    const after = (await status()).watching;
+    expect(after.now).toEqual([]);
+    expect(after.taken).toHaveLength(wasTaken + 1);
+  });
+  it("gives no clip when the app says it is not up, says nothing, or names a window that is not Yam's", async () => {
+    const answers: Record<string, (one: Told) => Promise<void>> = {
+      "not up": async (one) => void (await access("POST", "/access/live-mark", { clip: one.clip, up: false, reason: "hidden" }, yamApp())),
+      nothing: async () => undefined,
+      "another program's window": async (one) => void (await access("POST", "/access/live-mark", { clip: one.clip, up: true, window: { id: 1, pid: 80 } }, yamApp())),
+      "a window of nobody": async (one) => void (await access("POST", "/access/live-mark", { clip: one.clip, up: true, window: { id: 1, pid: 99_999 } }, yamApp())),
+    };
+    const wasTaken = (await status()).watching.taken.length;
+    for (const [what, how] of Object.entries(answers)) {
+      const { clip } = await ready();
+      onStarting = how;
+      const answer = await clip();
+      noPicture(answer);
+      expect(answer.error, what).toMatchObject({ code: "ADAPTER_UNAVAILABLE", details: { kind: "live-view-ended", reason: "mark: not shown" } });
+    }
+    expect(taken).toEqual([]);
+    const after = (await status()).watching;
+    expect([after.now, after.taken.length]).toEqual([[], wasTaken]);
+  });
+  it("is reported by the app alone", async () => {
+    const { clip, who } = await ready();
+    let said: Told | undefined;
+    onStarting = async (one) => void (said = one);
+    const answering = clip();
+    await expect.poll(() => said?.clip, { timeout: 4_000 }).toBeDefined();
+    for (const other of [who, me(), script()]) {
+      expect((await access("POST", "/access/live-mark", { clip: said!.clip, up: true, window: SIGN }, other)).status).toBe(403);
+    }
+    noPicture(await answering);
+    expect(taken).toEqual([]);
+    // Late, for a clip refused already: no error of the app's, and no clip.
+    expect(await access("POST", "/access/live-mark", { clip: said!.clip, up: true, window: SIGN }, yamApp())).toMatchObject({ status: 200, body: { waited: false } });
+  });
+  it("a stop while it is awaited ends the clip before anything is captured", async () => {
+    const { clip } = await ready();
+    onStarting = async () => void (await access("POST", "/access/stop", {}));
+    const answer = await clip();
+    noPicture(answer);
+    expect(answer.error?.code).toBe("ACCESS_STOPPED");
+    expect(taken).toEqual([]);
+  });
+  it("ended by the helper because it was covered, the clip says so in plain words", async () => {
+    const { clip } = await ready();
+    const answering = clip();
+    (await nth(1)).end({ kind: "ended", reason: "mark" });
+    const answer = await answering;
+    noPicture(answer);
+    expect(answer.error?.message).toMatch(/sign .* not on the screen, or something covered it/);
+  });
+  it("with no app open refuses before the person is asked, and counts no clip", async () => {
+    const { clip, granted } = await ready();
+    await openApp();
+    try {
+      const answer = await clip({ applications: ["TextEdit", "Notes"] });
+      expect(answer).toMatchObject({ status: "refused", error: { code: "ADAPTER_UNAVAILABLE", next: { kind: "tell-person" } } });
+      expect(await pending()).toEqual([]);
+      expect(taken).toEqual([]);
+      expect(await clipsOf(granted)).toEqual({ used: 0, of: 30 });
+    } finally {
+      openApp = await openTheApp();
+    }
+  });
+});
+
+/** What a listed permission says of its clips. */
+const clipsOf = async (id: string): Promise<unknown> => ((await access("GET", "/access/grants")).body as { grants: Array<{ id: string; clips?: unknown }> }).grants.find((one) => one.id === id)?.clips;
+
+describe("thirty clips for each lasting permission (LV-06)", () => {
+  /** One clip, a minute after the last six, given. */
+  const given = async (clip: () => Promise<Answer>): Promise<void> => {
+    clock += 10_100;
+    const answering = clip();
+    whole(await nth(taken.length + 1));
+    expect((await answering).status).toBe("succeeded");
+  };
+  it("the thirtieth is given, and the next is asked about as if there were none; the answer starts a new thirty", async () => {
+    const { clip, granted } = await ready();
+    const before = clips().length;
+    for (let count = 0; count < 30; count += 1) await given(clip);
+    expect(clips().slice(before).map((one) => (one.operation["ofGrant"] as Array<{ clip: number }>)[0]!.clip)).toEqual(Array.from({ length: 30 }, (_, index) => index + 1));
+    expect(await clipsOf(granted)).toEqual({ used: 30, of: 30 });
+    clock += 61_000;
+    const next = clip();
+    expect((await answerNext("approve", { until: "1h" })).asks).toEqual([{ permission: "screen.live", scope: ["TextEdit"] }]);
+    whole(await nth(31));
+    expect((await next).status).toBe("succeeded");
+    expect((clips().at(-1)!.operation["ofGrant"] as Array<{ clip: number }>)[0]!.clip).toBe(1);
+  }, 60_000);
+  it("one that ended early counts, one refused for asking too often does not, and once is not counted", async () => {
+    const { clip, granted } = await ready();
+    const cut = clip();
+    (await nth(1)).end({ kind: "ended", reason: "locked" });
+    noPicture(await cut);
+    expect(await clipsOf(granted)).toEqual({ used: 1, of: 30 });
+    for (let count = 2; count <= 6; count += 1) {
+      const next = clip();
+      whole(await nth(count));
+      await next;
+    }
+    expect(await clip()).toMatchObject({ error: { details: { kind: "live-view-limit" } } });
+    expect(await clipsOf(granted)).toEqual({ used: 6, of: 30 });
+    clock += 61_000;
+    await access("DELETE", `/access/grants/${granted}`);
+    const once = clip();
+    await answerNext("approve");
+    whole(await nth(7));
+    expect((await once).status).toBe("succeeded");
+    expect(clips().at(-1)!.operation).not.toHaveProperty("ofGrant");
+  });
+  it("gives no clip when the count cannot be kept", async () => {
+    const { clip } = await ready();
+    const file = liveCountsPath(state);
+    rmSync(file, { force: true });
+    // A folder where the file goes: it can be neither read nor replaced.
+    mkdirSync(join(file, "in the way"), { recursive: true });
+    try {
+      const answering = clip();
+      // What it holds cannot be known, so every permission counts as spent, and the person is asked.
+      await answerNext("deny");
+      noPicture(await answering);
+      expect(taken).toEqual([]);
+    } finally {
+      rmSync(file, { recursive: true, force: true });
+    }
   });
 });

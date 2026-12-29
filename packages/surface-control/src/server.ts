@@ -92,13 +92,12 @@ import {
   nameAsSaid,
   type AccessPointContext,
   type BatchAudit,
-  type ViewRefused,
-} from "./access-point.js";
+  type ViewRefused, liveTerms } from "./access-point.js";
 import { isRemoteLoginReason } from "./remote-login.js";
 import { notATerminalInstead } from "./windows-console.js";
 import { LIVE_VIEW_OFF, exeNamesNoProgram, heldUntilConfirmed, launchPolicyRefusal, namesPrincipal, normalizeScope, rulesStoppingNothing, scopeNeverHolds, terminalName } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
-import { confirmedConfigurations, denyDefaultsOff, setDenyDefault, forgetKnown, forgetPaired, pairAgent, pairedByCredential, policyPath, policyWrittenHere, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
+import { confirmedConfigurations, denyDefaultsOff, setDenyDefault, forgetKnown, forgetPaired, pairAgent, pairedByCredential, policyPath, policyWrittenHere, readPolicy, renamePaired, revokeTemporary, setKnown, setLiveView, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
 import { ASK_WAIT_MS, AccessRequests, REQUEST_LIFETIME_MS, askingHarness, harnessWaitMs, parseUntil, whileHeld, type AskerView, type HarnessAnswer } from "./requests.js";
 import { PersonViews, presenceRow, VIEW_REFUSED_HOLD_MS } from "./views.js";
@@ -108,14 +107,16 @@ import { ViewHosts } from "./view-hosts.js";
 import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
-import type { Capability, DenyDefaultId, Grant, KnownIdentity, KnownProgram, Permission } from "@svatah/yam-contract";
-import { LIVE_VIEW_APPLICATIONS, LIVE_VIEW_SWITCH, ASKED_CATEGORIES, ASK_SET_SENTENCE, CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, DENY_DEFAULTS, HARD_EXCLUSIONS, HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, RUNS_CODE_NOT_ALLOWED, SWITCH_WORDS, accessOperationByName, permissionByName, runsAnyCode } from "@svatah/yam-contract";
+import type { AccessSwitchName, DenyDefaultId, Grant, KnownIdentity, KnownProgram, LiveViewSwitch, Permission, SwitchState } from "@svatah/yam-contract";
+import { ACCESS_SWITCHES, LIVE_CLIP_LIMITS, LIVE_VIEW, LIVE_VIEW_APPLICATIONS, LIVE_VIEW_SWITCH, LIVE_VIEW_WORDS, accessSwitchStates, accessSwitchWords, ASKED_CATEGORIES, ASK_SET_SENTENCE, CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, DENY_DEFAULTS, HARD_EXCLUSIONS, HANDOVER_KEEPS, HANDOVER_PERMISSIONS, HANDOVER_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, RUNS_CODE_NOT_ALLOWED, SWITCH_WORDS, accessOperationByName, permissionByName, runsAnyCode } from "@svatah/yam-contract";
 import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
 import { helperSource, type CaptureSource } from "./capture-source.js";
 import { LiveClips, clipRecorded, dispatchLiveClip } from "./live-view.js";
+import { givesClips, LiveGrants } from "./live-grants.js";
+import { LiveMarks } from "./live-mark.js";
 
 /** One operation, by the name the catalogue gives it. */
 export type BrokerOperation =
@@ -318,6 +319,8 @@ export interface BrokerOptions {
   readonly waitOutNotification?: (ms: number) => Promise<void>;
   /** Where a live clip's frames come from: the app's own capture helper, unless a test hands in its own. */
   readonly captureSource?: CaptureSource;
+  /** How long a live clip waits for its sign, and shows it before anything is captured. A test shortens both. */
+  readonly liveMark?: { readonly waitMs?: number; readonly leadMs?: number };
   /**
    * Take `SIGUSR2` as a stop of every agent (design §8). Only a broker that is
    * its own process: a test that starts one in its own process does not want
@@ -883,9 +886,27 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   allowLinkLocalWhen(() => denyDefaultsOff(readPolicy(options.stateDir ?? brokerStateDir()).settings).includes("metadata"));
   // On its own: `ViewHosts` keeps the last answer for one list of processes, and the views' is another.
   const agentHostsOf = new ViewHosts({ table });
+  /* The sign on the screen while an agent watches (live view): the app shows it, and by its executable the window is Yam's. */
+  const liveMarks = new LiveMarks({
+    tell: (kind, data) => views.broadcast(kind, data),
+    appLive: () => views.counts().app,
+    isYam: async (pid) => {
+      const facts = await table.read(pid);
+      return facts !== undefined && yam.isYam({ executable: facts.executable }, []);
+    },
+    ...options.liveMark,
+  });
+  /** The clips each lasting live view permission has given (Q35). */
+  const liveGrants = new LiveGrants({ stateDir, ...(options.now === undefined ? {} : { now: options.now }) });
+  /** With how many of its clips a live view permission has given, for a view to say. */
+  const withClips = (grant: Grant): Grant & { clips?: { used: number; of: number } } => {
+    if (!givesClips(grant)) return grant;
+    const configuration = principals.agentOfId(grant.principal)?.configuration;
+    return { ...grant, clips: { used: liveGrants.used({ grant, ...(configuration === undefined ? {} : { configuration }) }), of: LIVE_CLIP_LIMITS.perGrant } };
+  };
   const access: AccessPointContext = {
     principals,
-    liveView: { source: options.captureSource ?? helperSource(), clips: new LiveClips(), agentHosts: async () => await agentHostsOf.hosts(principals.liveHosts()) },
+    liveView: { source: options.captureSource ?? helperSource(), clips: new LiveClips(), marks: liveMarks, grants: liveGrants, agentHosts: async () => await agentHostsOf.hosts(principals.liveHosts()) },
     yam,
     launchedForSessions,
     viewHosts,
@@ -1396,6 +1417,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       // Whether a person's hand can be told apart on each screen session, and a pause for one (CC-16; CA-D04).
       presence: presenceNow(),
       ...(lastInput !== undefined && (options.now ?? Date.now)() - Date.parse(lastInput.at) < 10_000 ? { input: lastInput } : {}),
+      // Who is watching the screen now, and the last hour's clips (live view): the chip and the tray say both.
+      watching: liveMarks.status(),
       // What Yam may control, and which programs it knows (D12): drawn on Access.
       controls: controlsNow(),
       // The command-line programs seen this broker run (0.2.13): Access lists them beside the agents.
@@ -1450,17 +1473,45 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     }
     return [...out.values()];
   };
+  /*
+   * Live view's switch, where this computer can take a clip — or where it is
+   * on anyway, so a person can always turn it off. Elsewhere it is not drawn:
+   * a switch that does nothing would promise what Yam cannot do there.
+   */
+  interface SwitchRow {
+    capability: AccessSwitchName;
+    state: SwitchState;
+    permissions: Permission[];
+    name: string;
+    covers: string;
+    note?: string;
+    states?: SwitchState[];
+  }
+  const liveViewRow = (written: LiveViewSwitch | undefined): SwitchRow[] =>
+    written === undefined && access.liveView?.source.unavailable() !== undefined
+      ? []
+      : [
+          {
+            capability: LIVE_VIEW,
+            state: written ?? "off",
+            permissions: ["screen.live"],
+            name: LIVE_VIEW_WORDS.name,
+            covers: LIVE_VIEW_WORDS.covers,
+            note: process.arch === "x64" ? `${LIVE_VIEW_WORDS.note} ${LIVE_VIEW_WORDS.untestedOnIntel}` : LIVE_VIEW_WORDS.note,
+            states: [...accessSwitchStates(LIVE_VIEW)],
+          },
+        ];
   const controlsNow = (): Record<string, unknown> => {
     const policy = readPolicy(stateDir);
     return {
       // With the contract's words, so every view draws the same ones and none restates them.
-      switches: CAPABILITIES.map((capability) => ({
+      switches: CAPABILITIES.map((capability): SwitchRow => ({
         capability,
         state: policy.switches[capability] ?? "ask",
         permissions: [...CAPABILITY_PERMISSIONS[capability]],
         name: CAPABILITY_WORDS[capability].name,
         covers: CAPABILITY_WORDS[capability].covers,
-      })),
+      })).concat(liveViewRow(policy.liveView)),
       states: SWITCH_WORDS,
       known: policy.known.map(asRead),
       unlisted: "ask",
@@ -1509,17 +1560,25 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     switch: async (connection, input) => {
       const parsed = accessOperationByName("switch")!.inputSchema.safeParse(input);
       if (!parsed.success) {
-        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `Name a capability — ${CAPABILITIES.join(", ")} — and off, ask or allowed.`)];
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `Name a capability — ${ACCESS_SWITCHES.join(", ")} — and off, ask or allowed.`)];
       }
-      const asked = parsed.data as { capability: Capability; state: "off" | "ask" | "allowed" };
+      const asked = parsed.data as { capability: AccessSwitchName; state: SwitchState };
+      const words = accessSwitchWords(asked.capability);
+      if (asked.capability === LIVE_VIEW && asked.state === "allowed") {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Live view is Off or Ask: an agent always asks before it watches. Nothing was changed.")];
+      }
+      // Turned on only where a clip can be taken, and turned off anywhere.
+      const cannot = asked.capability === LIVE_VIEW && asked.state !== "off" ? access.liveView?.source.unavailable() : undefined;
+      if (cannot !== undefined) return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${cannot} Nothing was changed.`)];
       try {
-        setSwitch(stateDir, asked.capability, asked.state);
+        if (asked.capability === LIVE_VIEW) setLiveView(stateDir, asked.state === "ask" ? LIVE_VIEW_SWITCH : "off");
+        else setSwitch(stateDir, asked.capability, asked.state);
       } catch (error) {
         return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", error instanceof Error ? error.message : String(error))];
       }
       views.broadcast("access.decided", { switch: asked, by: connection.principal.label });
-      record("access", { event: "access.switched", capability: asked.capability, state: asked.state, name: CAPABILITY_WORDS[asked.capability].name }, connection);
-      return [200, { ok: true, capability: asked.capability, state: asked.state, sentence: `${CAPABILITY_WORDS[asked.capability].name}: ${SWITCH_WORDS[asked.state].label}. ${SWITCH_WORDS[asked.state].sentence}` }];
+      record("access", { event: "access.switched", capability: asked.capability, state: asked.state, name: words.name }, connection);
+      return [200, { ok: true, capability: asked.capability, state: asked.state, sentence: `${words.name}: ${SWITCH_WORDS[asked.state].label}. ${SWITCH_WORDS[asked.state].sentence}` }];
     },
 
     /*
@@ -1712,6 +1771,26 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       chord = { keys: input["keys"].slice(0, 40), registered: input["registered"], ...(typeof input["reason"] === "string" ? { reason: input["reason"].slice(0, 200) } : {}) };
       return [200, { ok: true }];
     },
+    /* The app's word on its sign for a live clip (live view): from the app's own channel, for the clip that waits on it. */
+    "live-mark": async (connection, input) => {
+      if (connection.principal.channel !== "app") return [403, failedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", "Only Yam's app says whether its sign is on the screen.")];
+      const clip = input["clip"];
+      const window = input["window"] as { id?: unknown; pid?: unknown } | undefined;
+      const above = (one: unknown): one is number => typeof one === "number" && Number.isSafeInteger(one) && one > 0;
+      if (typeof clip !== "string" || typeof input["up"] !== "boolean") {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Say which clip, and whether its sign is on the screen.")];
+      }
+      if (input["up"] && (!above(window?.id) || !above(window.pid))) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Say which window the sign is.")];
+      }
+      const waited = liveMarks.report(
+        input["up"]
+          ? { clip, up: true, window: { id: window!.id as number, pid: window!.pid as number } }
+          : { clip, up: false, ...(typeof input["reason"] === "string" ? { reason: input["reason"].slice(0, 200) } : {}) },
+      );
+      // One that comes late is for a clip that was refused already: nothing to do, and no error of the app's.
+      return [200, { ok: true, waited }];
+    },
     /*
      * Take a share back (W1B-18, owner 2026-10-10). The agent's next call on
      * the session is refused as any other agent's is, and what it held there
@@ -1774,7 +1853,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         ? heldLaunchGrants()
         : heldUntilConfirmed(principals.launchGrantsFor(connection), agent !== undefined && confirmedConfigurations(stateDir).has(agent.configuration));
       // With what waiting acts spent of an Allow once, to be taken back while they wait (W5-671).
-      const grants = [...readPolicy(access.stateDir).grants, ...launched, ...requests.grants(), ...requests.waitingOnce()].filter((grant) => everything || mine(grant) || forScripts(grant));
+      const grants = [...readPolicy(access.stateDir).grants, ...launched, ...requests.grants(), ...requests.waitingOnce()].filter((grant) => everything || mine(grant) || forScripts(grant)).map(withClips);
       /*
        * Stopped as the decision point stops it: by its connection, its
        * configuration, or its paired record (W2-37). A paired agent stopped
@@ -1926,6 +2005,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           preview: [
             ...(handover ? [`use this computer until it disconnects: ${HANDOVER_WORDS.join("; ")}`] : []),
             ...asks.map((one) => requestPreviewOf(one.permission, one.scope as string[])),
+            ...(live.length > 0 ? liveTerms() : []),
           ],
           reason: asked.reason,
           ...(handover ? { handover: true as const } : {}),
@@ -1954,7 +2034,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             return [200, { request: answered, message: `The person handed this computer over to you ${where}, until you disconnect: you may ${HANDOVER_WORDS.join("; ")}, without asking again. ${HANDOVER_KEEPS}` }];
           }
           const how = answered.answer?.via === "harness" ? ", until this agent disconnects" : "; access_status says for how long";
-          return [200, { request: answered, message: `The person allowed it ${where}${how}. You may now ${answered.preview.join("; ")}.` }];
+          return [200, { request: answered, message: `The person allowed it ${where}${how}. You may now ${answered.preview.filter((one) => !one.startsWith("Yam ")).join("; ")}.` }];
         }
         if (answered.status === "denied") return [200, { request: answered, message: saidNo(agent.name, answered), next: { kind: "do-not-retry" } }];
         // Unanswered: the prompt was closed, or taken back when its time ran out (HX-03, YB-08).
@@ -2032,6 +2112,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       // Always is the person's policy, for a paired agent (PA-16): kept on disk, so it outlives the broker.
       const kept = answered.grants.filter((one) => one.lifetime.kind === "always");
       if (kept.length > 0) writePolicy(stateDir, [...readPolicy(stateDir).grants, ...kept]);
+      liveGrants.renew(answered.grants.map((grant) => ({ grant })));
       return [200, { request: answered.request, grants: answered.grants }];
     },
 
@@ -2061,6 +2142,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const code = answered.why === "missing" ? 404 : answered.why === "forbidden" ? 403 : 409;
         return [code, failedEnvelope(makeRequestId(), undefined, code === 403 ? "PERMISSION_REQUIRED" : "INVALID_ARGUMENT", answered.refused)];
       }
+      liveGrants.renew(answered.grants.map((grant) => ({ grant })));
       const state = answered.request.status === "approved" ? "approved" : answered.request.status === "pending" ? "pending" : "denied";
       return [200, { request: answered.request.id, state }];
     },
@@ -2172,7 +2254,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       });
       const all = [...readPolicy(stateDir).grants, ...launch, ...requests.grants(), ...requests.waitingOnce()];
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
-      const grants = all.filter((one) => agent === undefined || one.principal === agent || one.principal === configuration || one.principal === "agent:*");
+      const grants = all.filter((one) => agent === undefined || one.principal === agent || one.principal === configuration || one.principal === "agent:*").map(withClips);
       // A denial or ask kept whose exe: names no program is kept, and said (W5-78).
       const stopsNothing = rulesStoppingNothing(grants);
       return [200, { grants, ...(stopsNothing.length === 0 ? {} : { stopsNothing }) }];
@@ -2272,6 +2354,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       };
       if (until === "disconnect") requests.addGrant(grant);
       else writePolicy(stateDir, [...readPolicy(stateDir).grants, grant]);
+      liveGrants.renew([{ grant }]);
       views.broadcast("access.decided", { grant, by: connection.principal.label });
       record("access", { event: "access.granted", grant: grant.id, permission: grant.permission, scope: grant.scope, principal: grant.principal }, connection);
       return [200, { grant }];

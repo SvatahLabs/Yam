@@ -2416,7 +2416,7 @@
     "/events": {
       "get": {
         "summary": "The event stream (WebSocket)",
-        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`, `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `access.confirmed`, `access.view-refused`, `access.web-reached`, `access.app-used`, `access.program-started`, `agent.connected`, `agent.left`, `control.changed`, `input.starting`, `input.dispatched`, `screenshot.taken`, `display.held`, `display.person`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
+        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`, `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `access.confirmed`, `access.view-refused`, `access.web-reached`, `access.app-used`, `access.program-started`, `agent.connected`, `agent.left`, `control.changed`, `input.starting`, `input.dispatched`, `screenshot.taken`, `live.starting`, `live.ended`, `display.held`, `display.person`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
         "security": [
           {
             "bearerAuth": []
@@ -2432,7 +2432,7 @@
     "/events/sse": {
       "get": {
         "summary": "The event stream (server-sent events)",
-        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`, `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `access.confirmed`, `access.view-refused`, `access.web-reached`, `access.app-used`, `access.program-started`, `agent.connected`, `agent.left`, `control.changed`, `input.starting`, `input.dispatched`, `screenshot.taken`, `display.held`, `display.person`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
+        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`, `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `access.confirmed`, `access.view-refused`, `access.web-reached`, `access.app-used`, `access.program-started`, `agent.connected`, `agent.left`, `control.changed`, `input.starting`, `input.dispatched`, `screenshot.taken`, `live.starting`, `live.ended`, `display.held`, `display.person`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
         "security": [
           {
             "bearerAuth": []
@@ -2895,6 +2895,47 @@
     "/access/chord": {
       "post": {
         "summary": "Say whether the app's global stop chord is registered (person, the app)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/live-mark": {
+      "post": {
+        "summary": "Say whether the app's sign for a live clip is on the screen (person, the app)",
         "security": [
           {
             "bearerAuth": []

@@ -72,6 +72,7 @@ public class GeneratedClient {
       "POST /access/controls/never",
       "POST /access/controls/switches",
       "POST /access/grants",
+      "POST /access/live-mark",
       "POST /access/os/{permission}",
       "POST /access/requests",
       "POST /access/requests/{id}/approve",
@@ -152,6 +153,8 @@ public class GeneratedClient {
       "input.starting",
       "input.dispatched",
       "screenshot.taken",
+      "live.starting",
+      "live.ended",
       "display.held",
       "display.person"
   );
@@ -443,6 +446,11 @@ public class GeneratedClient {
   /** {@code POST /access/grants} — Grant a permission to an agent (person) */
   public String postAccessGrants(String body) {
     return call("post", "/access/grants", body, "application/json");
+  }
+
+  /** {@code POST /access/live-mark} — Say whether the app's sign for a live clip is on the screen (person, the app) */
+  public String postAccessLivemark(String body) {
+    return call("post", "/access/live-mark", body, "application/json");
   }
 
   /** {@code POST /access/os/{permission}} — Ask the operating system for a permission (person) */

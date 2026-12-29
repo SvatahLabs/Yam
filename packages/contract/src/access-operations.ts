@@ -15,7 +15,7 @@
  */
 import { z } from "zod";
 import type { CliFlag } from "./catalogue.js";
-import { accessRequestSchema, capabilitySchema, errorNextSchema, grantSchema, knownEffectSchema, knownProgramSchema, permissionSchema, switchStateSchema, type Permission } from "./access.js";
+import { accessRequestSchema, accessSwitchSchema, errorNextSchema, grantSchema, knownEffectSchema, listedGrantSchema, knownProgramSchema, permissionSchema, switchStateSchema, type Permission } from "./access.js";
 
 /** Who may call an access operation (design §3.5, §14.1). */
 export type AccessCaller =
@@ -102,7 +102,7 @@ const statusOutput = z.object({
       }),
     )
     .optional(),
-  grants: z.array(grantSchema),
+  grants: z.array(listedGrantSchema),
   requests: z.array(accessRequestSchema),
 });
 
@@ -225,7 +225,7 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     service: { method: "GET", path: "/access/grants" },
     inputSchema: z.object({ agent: z.string().optional() }),
     outputSchema: z.object({
-      grants: z.array(grantSchema),
+      grants: z.array(listedGrantSchema),
       /** Each denial or ask kept whose `exe:` names no program, so it stops nothing (W5-78): kept, and said. */
       stopsNothing: z.array(z.object({ grant: z.string(), permission: permissionSchema, effect: z.enum(["deny", "ask"]), entry: z.string(), sentence: z.string() })).optional(),
     }),
@@ -346,6 +346,21 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     outputSchema: ok,
   },
   {
+    /*
+     * What the app says of its sign for a live clip (live view): up, and which
+     * window it is, or not and why. The broker holds the clip until it hears,
+     * and the capture helper then looks for that window itself. The app's, with
+     * no command line: a terminal has no sign.
+     */
+    name: "live-mark",
+    description: "Say whether the sign for a live clip is on the screen",
+    caller: "person",
+    mutation: true,
+    service: { method: "POST", path: "/access/live-mark" },
+    inputSchema: z.object({ clip: z.string(), up: z.boolean(), window: z.object({ id: z.number().int(), pid: z.number().int() }).optional(), reason: z.string().optional() }),
+    outputSchema: ok,
+  },
+  {
     name: "resume",
     description: "Let agents act again after a stop",
     caller: "person",
@@ -463,7 +478,7 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     service: { method: "GET", path: "/access/controls" },
     inputSchema: z.object({}),
     outputSchema: z.object({
-      switches: z.array(z.object({ capability: capabilitySchema, state: switchStateSchema, permissions: z.array(permissionSchema) })),
+      switches: z.array(z.object({ capability: accessSwitchSchema, state: switchStateSchema, permissions: z.array(permissionSchema) })),
       known: z.array(knownProgramSchema),
     }).passthrough(),
   },
@@ -475,12 +490,12 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     cli: {
       command: "access switch",
       flags: [
-        flag("capability", "string", "screen, pointer, keyboard, clipboard, windows, programs or apps", true),
-        flag("state", "string", "off, ask or allowed", true),
+        flag("capability", "string", "screen, pointer, keyboard, clipboard, windows, programs, apps or live-view", true),
+        flag("state", "string", "off, ask or allowed; live-view is off or ask", true),
       ],
     },
     service: { method: "POST", path: "/access/controls/switches" },
-    inputSchema: z.object({ capability: capabilitySchema, state: switchStateSchema }),
+    inputSchema: z.object({ capability: accessSwitchSchema, state: switchStateSchema }),
     outputSchema: ok,
   },
   {

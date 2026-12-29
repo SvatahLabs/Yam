@@ -74,7 +74,9 @@ import { ASK_WAIT_MS, askingHarness, batchOf, grantAsMade, HARNESS_WAIT_MS, PREV
 import { isStopped, type StopState } from "./stop.js";
 import type { AuditLog } from "./audit.js";
 import type { CaptureSource } from "./capture-source.js";
-import { CLIP_BUSY, clipEnded, clipShape, tooManyClips, type ClipLoss, type LiveAccess, type LiveClips } from "./live-view.js";
+import { givesClips, type LiveGrants } from "./live-grants.js";
+import type { LiveMarks } from "./live-mark.js";
+import { CLIP_BUSY, clipEnded, clipShape, NO_MARK_APP, OPEN_YAM, tooManyClips, type ClipLoss, type LiveAccess, type LiveClips } from "./live-view.js";
 import { targetIdFor, type SessionEntry, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { CoordinationStore } from "./coordination.js";
 
@@ -137,7 +139,7 @@ export interface AccessPointContext {
    * asked for, and the processes connected agents run in, up to their
    * terminals, which no clip shows. Absent, no clip is taken.
    */
-  readonly liveView?: { readonly source: CaptureSource; readonly clips: LiveClips; readonly agentHosts: () => Promise<number[]> };
+  readonly liveView?: { readonly source: CaptureSource; readonly clips: LiveClips; readonly marks: LiveMarks; readonly grants: LiveGrants; readonly agentHosts: () => Promise<number[]> };
   /**
    * Where a request was answered in a live person view in a terminal: `yam
    * access watch` (W5-1126; the owner, 2026-11-04: "Cover the watch too") or
@@ -832,6 +834,14 @@ function refusal(decision: Extract<Decision, { effect: "deny" }>, check: Check, 
  * reach the operating system's shell by name as well (YB-31; `withHandedShell`).
  */
 export function grantsFor(ctx: AccessPointContext, connection: Connection, controls?: Controls): { grants: Grant[]; policyProblem?: string } {
+  const held = heldGrants(ctx, connection, controls);
+  // Less each live view permission that has given its thirty clips: the next is asked about as if there were none.
+  const configuration = ctx.principals.agentOf(connection)?.configuration;
+  return { ...held, grants: held.grants.filter((grant) => ctx.liveView?.grants.spent({ grant, ...(configuration === undefined ? {} : { configuration }) }) !== true) };
+}
+
+/** The same with those that have given every clip they had, which the last clip of one is still shown under. */
+function heldGrants(ctx: AccessPointContext, connection: Connection, controls?: Controls): { grants: Grant[]; policyProblem?: string } {
   const policy = readPolicy(ctx.stateDir);
   // A configuration's launch grants, held as *ask* until a person confirms it (§5.3, D10).
   const configuration = ctx.principals.agentOf(connection)?.configuration;
@@ -1253,6 +1263,18 @@ function connectKeyboards(ctx: AccessPointContext): Map<string, { readonly windo
   let kept = connectKeyboardsOf.get(ctx);
   if (kept === undefined) connectKeyboardsOf.set(ctx, (kept = new Map()));
   return kept;
+}
+
+/**
+ * What allowing live view gives, after the line that says of what: sentences
+ * of Yam's own, so each starts with its name, as every view tells them apart.
+ */
+export function liveTerms(arch: string = process.arch): string[] {
+  const { seconds, frames, perMinute, perGrant } = LIVE_CLIP_LIMITS;
+  return [
+    `Yam asks you again after ${String(perGrant)} clips, however long you allow it. A clip is up to ${String(seconds)} seconds and ${String(frames)} pictures, at most ${String(perMinute)} a minute. It shows everything in those windows, covered or not, and ends if you type in a protected password field. The agent's own app may keep the pictures.`,
+    ...(arch === "x64" ? ["Yam has not tested live view on Intel Macs."] : []),
+  ];
 }
 
 /** What a request says a call would do, in a person's words (design §7.1). */
@@ -2785,6 +2807,9 @@ function liveApplication(ctx: AccessPointContext, entry: string, display: string
 
 const NO_CLIP = "Nothing was done.";
 
+/** An application as the sign on the screen names it: a program asked for by its path is its own name. */
+const liveName = (asked: string): string => (asked.startsWith("exe:") ? basename(asked.slice("exe:".length).replace(/\\/g, "/")) : asked);
+
 /**
  * A live clip, decided (live view, the first clip). In this order, and nothing
  * is asked of the person before the last step:
@@ -2844,6 +2869,8 @@ async function admitLiveClip(ctx: AccessPointContext, connection: Connection, ar
   const live = ctx.liveView;
   const missing = live === undefined ? "Live view is not part of this Yam." : live.source.unavailable();
   if (live === undefined || missing !== undefined) return refuse("ADAPTER_UNAVAILABLE", `${missing!} ${NO_CLIP}`, never);
+  // Before the person is asked, and before a clip is counted: with no app to show the sign, none is taken.
+  if (!live.marks.possible()) return refuse("ADAPTER_UNAVAILABLE", NO_MARK_APP, OPEN_YAM);
   if (live.clips.busy(agent.configuration)) return refuse("CONTROL_BUSY", CLIP_BUSY);
   const limited = live.clips.count(agent.configuration, (ctx.now ?? Date.now)());
   if (limited !== undefined) return refuse("CONTROL_BUSY", tooManyClips(limited.wait), undefined, { kind: "live-view-limit", waitSeconds: limited.wait });
@@ -2935,9 +2962,24 @@ async function admitLiveClip(ctx: AccessPointContext, connection: Connection, ar
     );
     if (once.some((one) => ctx.requests?.consume(one) === false)) continue;
     spent.push(...once);
+    // And a clip is counted for each lasting permission it is taken under, whatever becomes of it.
+    const lasting = [...new Map(decisions.filter((one) => having.has(one.application)).flatMap((one) => (one.decision.grant === undefined || !givesClips(one.decision.grant) ? [] : [[one.decision.grant.id, one.decision.grant] as const]))).values()];
+    let counted: ReturnType<LiveGrants["take"]>;
+    try {
+      counted = live.grants.take(lasting.map((grant) => ({ grant, configuration: agent.configuration })));
+    } catch {
+      return refuse("ADAPTER_UNAVAILABLE", `Yam could not keep count of this clip on disk. ${NO_CLIP}`);
+    }
+    if (counted === "spent") continue;
+    const ofGrant = counted;
+    // The thirtieth clip spends its permission, and is still taken under it, for as long as the person leaves it held.
+    const under = (): Grant[] => {
+      const held = new Set(heldGrants(ctx, connection).grants.map((one) => one.id));
+      return [...spent, ...lasting.filter((one) => held.has(one.id))];
+    };
 
     const shown: Shown[] = [];
-    for (const one of windows.shown) if (await allowedNow(one.live, spent)) shown.push(one);
+    for (const one of windows.shown) if (await allowedNow(one.live, under())) shown.push(one);
     const listedWindows = shown.slice(0, LIVE_CLIP_LIMITS.windows);
     if (listedWindows.length === 0) return refuse("OUT_OF_SCOPE", `None of these applications has a window you may see live. ${NO_CLIP}`, undefined, { kind: "nothing-to-show", permissions: ["screen.live"] });
     const seen = new Set(listedWindows.map((one) => one.application));
@@ -2946,7 +2988,7 @@ async function admitLiveClip(ctx: AccessPointContext, connection: Connection, ar
     const again = async (whole: boolean): Promise<ClipLoss | undefined> => {
       if (ctx.sessions.get(input.session) !== entry) return { code: "SESSION_CLOSED", reason: "session-closed", message: clipEnded("the session was closed") };
       for (const check of [...applications.filter((one) => seen.has(one)).map((one) => one.check), ...checks]) {
-        const changed = await changedSince(ctx, connection, [check], check.permission === "screen.live" ? spent : []);
+        const changed = await changedSince(ctx, connection, [check], check.permission === "screen.live" ? under() : []);
         if (changed !== undefined) return lostTo(changed);
       }
       if (whole && listedWindows.some(((isClosed) => (one: Shown) => isClosed(one.owner))(await closedNow()))) {
@@ -2962,11 +3004,25 @@ async function admitLiveClip(ctx: AccessPointContext, connection: Connection, ar
       applications: applications.filter((one) => seen.has(one)).map((one) => one.asked),
       notShown: applications.filter((one) => !seen.has(one)).map((one) => one.asked),
       again,
+      mark: {
+        raise: (clip) =>
+          live.marks.raise({
+            clip,
+            session: input.session,
+            by: connection.principal.label,
+            agent: agent.id,
+            paired: agent.paired !== undefined,
+            applications: applications.filter((one) => seen.has(one)).map((one) => liveName(one.asked)),
+            display: windows.display,
+            seconds: shape.seconds,
+          }),
+        lower: (clip, watched) => live.marks.lower(clip, watched),
+      },
       enter: () => live.clips.enter(agent.configuration),
       record: (clip, outcome) => {
         // No record, no clip.
         if (ctx.audit === undefined) throw new Error("There is no record to write this clip in.");
-        ctx.audit.append({ kind: "operation", principal, operation: { name: "live_clip", session: input.session, ...clip }, outcome });
+        ctx.audit.append({ kind: "operation", principal, operation: { name: "live_clip", session: input.session, ...clip, ...(ofGrant.length === 0 ? {} : { ofGrant }) }, outcome });
       },
     };
     const admitted = { session: input.session, live: handed };
@@ -3016,7 +3072,7 @@ async function askForLive(
     {
       asks: [{ permission: "screen.live", scope }],
       batch,
-      preview: [line],
+      preview: [line, ...liveTerms()],
       ...(typeof args["intent"] === "string" ? { reason: args["intent"] } : {}),
       ...(harnessAsks(connection) ? { askedIn: agent.name } : {}),
     },

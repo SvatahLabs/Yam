@@ -74,6 +74,7 @@ OpenAPI 3.1.0, service version 0.2.15. The document itself is `openApiDocument()
 | `POST` | `/access/shares` | Share a session with an agent (person) |
 | `DELETE` | `/access/shares/{session}/{agent}` | Take back a session shared with an agent (person) |
 | `POST` | `/access/chord` | Say whether the app's global stop chord is registered (person, the app) |
+| `POST` | `/access/live-mark` | Say whether the app's sign for a live clip is on the screen (person, the app) |
 | `POST` | `/access/confirmations` | Confirm an agent configuration's launch grants, once (person) |
 | `POST` | `/access/stop` | Stop every agent, or one, now (anyone: a stop only lowers access) |
 | `POST` | `/access/resume` | Let agents act again after a stop; `at` names the stop it lifts, and one made later stays (person) |

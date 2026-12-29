@@ -13,11 +13,16 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `ACCESS_OPERATIONS` | variable | `ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [` |  |
+| `ACCESS_SWITCHES` | variable | `ACCESS_SWITCHES = [...CAPABILITIES, LIVE_VIEW] as const` | Every switch a person has on Access: the capabilities, and live view's own. |
 | `AccessCaller` | typealias | `export type AccessCaller ` | Who may call an access operation. |
 | `accessOperationByName` | function | `export function accessOperationByName(name: string): AccessOperationDescriptor \| undefined` |  |
 | `AccessOperationDescriptor` | interface | `export interface AccessOperationDescriptor` |  |
 | `AccessRequest` | typealias | `export type AccessRequest = z.infer<typeof accessRequestSchema>;` |  |
 | `accessRequestSchema` | variable | `accessRequestSchema = z.object(` |  |
+| `AccessSwitchName` | typealias | `export type AccessSwitchName = (typeof ACCESS_SWITCHES)[number];` |  |
+| `accessSwitchSchema` | variable | `accessSwitchSchema = z.enum(ACCESS_SWITCHES)` |  |
+| `accessSwitchStates` | function | `export function accessSwitchStates(name: AccessSwitchName): readonly SwitchState[]` | The states a switch has. |
+| `accessSwitchWords` | function | `export function accessSwitchWords(name: AccessSwitchName): { readonly name: string; readonly covers: string }` | What a switch is called and covers, live view's too. |
 | `actInputSchema` | variable | `actInputSchema = z.object(` |  |
 | `actOutputSchema` | variable | `actOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `AGENT_PROGRAMS` | variable | `AGENT_PROGRAMS: ReadonlyArray<{ readonly name: string; readonly executables: readonly string[]; readonly bundles?: readonly string[] }> = [` | Programs known to be agents, by executable file name (Yam 0.2.13): what a command-line program is named by when one of these is in its process chain ("Codex (command line)"). |
@@ -95,10 +100,13 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `linuxNamesFor` | function | `export function linuxNamesFor(entry: string): string[]` | Every executable name a person's name for an application stands for on Linux, lower case: what a scope entry matches. |
 | `linuxScriptName` | function | `export function linuxScriptName(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): string \| undefined` | The name a process is known by beside its executable's and its process's, lower case, by the script it runs: `desktop icons` for GNOME's desktop. |
 | `linuxScriptRow` | function | `export function linuxScriptRow(owner: { readonly executable?: string; readonly name?: string; readonly script?: string }): LinuxApplication \| undefined` | The row a process is by the script it runs: its interpreter, by executable file name or process name, is one the row names, and its script is an absolute path that ends as the row says. |
+| `listedGrantSchema` | variable | `listedGrantSchema = grantSchema.extend({ clips: z.object({ used: z.number().int().nonnegative(), of: z.number().int().positive() }).optional() })` | A grant as the broker lists it: with how many of its live clips it has given, where it gives any (Q35). |
 | `LIVE_CLIP_LIMITS` | variable | `LIVE_CLIP_LIMITS ` | What one clip may be, at most, and what it is when the agent names nothing. |
 | `LIVE_CLIP_OPERATION` | variable | `LIVE_CLIP_OPERATION ` | The operation, as the broker, the MCP server and the fingerprint read it. |
+| `LIVE_VIEW` | variable | `LIVE_VIEW = "live-view" as const` | What live view's switch is called where a switch is named: in `yam access switch`, and in the broker's answer. |
 | `LIVE_VIEW_APPLICATIONS` | variable | `LIVE_VIEW_APPLICATIONS = 5` | The most applications one request, or one clip, may name. |
 | `LIVE_VIEW_SWITCH` | variable | `LIVE_VIEW_SWITCH = "ask" as const` | Live view's own switch, and the one value that turns it on: `"liveView": "ask"` in the person's policy. |
+| `LIVE_VIEW_WORDS` | variable | `LIVE_VIEW_WORDS ` | Live view's switch, in a person's words. |
 | `LiveClip` | typealias | `export type LiveClip = z.infer<typeof liveClipSchema>;` |  |
 | `LiveClipInput` | typealias | `export type LiveClipInput = z.infer<typeof liveClipInputSchema>;` |  |
 | `liveClipInputSchema` | variable | `liveClipInputSchema = z.object(` |  |
