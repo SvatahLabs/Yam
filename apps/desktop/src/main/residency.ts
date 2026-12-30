@@ -630,15 +630,16 @@ export interface StreamEvent {
 /**
  * Follow the service's event stream as the app: access events reach only the
  * person's subscribers (design §16.4), so this is what tells the main process
- * of a request when no window is watching. Returns when the stream ends or the
- * signal aborts.
+ * of a request when no window is watching. Returns when the stream ends, and
+ * throws when it drops or the signal aborts; `onOpen` is called once it is open.
  */
-export async function followEvents(door: ServiceDoor, onEvent: (event: StreamEvent) => void, signal: AbortSignal, fetchImpl: Fetch = fetch): Promise<void> {
+export async function followEvents(door: ServiceDoor, onEvent: (event: StreamEvent) => void, signal: AbortSignal, fetchImpl: Fetch = fetch, onOpen?: () => void): Promise<void> {
   const answer = await fetchImpl(`${door.url}/events/sse`, {
     headers: { authorization: `Bearer ${door.token}`, "x-yam-app": door.secret, accept: "text/event-stream" },
     signal,
   });
-  if (answer.body === null) return;
+  if (!answer.ok || answer.body === null) return;
+  onOpen?.();
   const reader = answer.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -660,6 +661,50 @@ export async function followEvents(door: ServiceDoor, onEvent: (event: StreamEve
       }
       end = buffer.indexOf("\n\n");
     }
+  }
+}
+
+/** The wait before the stream is opened again, doubling to the longest while the service cannot be reached. */
+const FOLLOW_AGAIN_MS = 500;
+const FOLLOW_AGAIN_MAX_MS = 10_000;
+
+/**
+ * Follow the service's events for as long as the app does, opening the stream
+ * again whenever it ends or drops, as the window does with its own (W3B-80).
+ * Read once, a dropped stream left the main process deaf until Yam was opened
+ * again: no notification of a request, no mark on the screen, and a tray that
+ * said what it last heard. `onAgain` is called when it is open
+ * again, since what was said in between was not heard.
+ */
+export async function keepFollowing(
+  door: () => ServiceDoor | undefined,
+  onEvent: (event: StreamEvent) => void,
+  signal: AbortSignal,
+  options: { readonly onAgain?: () => void; readonly fetchImpl?: Fetch; readonly waitMs?: number } = {},
+): Promise<void> {
+  const least = options.waitMs ?? FOLLOW_AGAIN_MS;
+  let wait = least;
+  let opened = 0;
+  while (!signal.aborted) {
+    const reached = door();
+    const before = opened;
+    if (reached !== undefined) {
+      await followEvents(reached, onEvent, signal, options.fetchImpl, () => {
+        opened += 1;
+        if (opened > 1) options.onAgain?.();
+      }).catch(() => undefined);
+    }
+    if (signal.aborted) return;
+    wait = opened > before ? least : Math.min(wait * 2, FOLLOW_AGAIN_MAX_MS);
+    await new Promise<void>((done) => {
+      const over = (): void => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", over);
+        done();
+      };
+      const timer = setTimeout(over, wait);
+      signal.addEventListener("abort", over, { once: true });
+    });
   }
 }
 
