@@ -14,6 +14,7 @@ import {
   STOP_CHORD,
   attendedControlLive,
   followEvents,
+  keepFollowing,
   hasTray,
   notificationFor,
   notificationToShow,
@@ -315,6 +316,66 @@ describe("the calls go to the service as the app (design §3.3)", () => {
     const got: string[] = [];
     await followEvents(door, (event) => got.push(event.kind), new AbortController().signal, async () => new Response(stream));
     expect(got).toEqual(["access.requested", "agent.left"]);
+  });
+
+  /*
+   * Read once, a stream that dropped left the main process deaf until Yam was
+   * opened again: no sign for a live clip, so every clip was refused, and no
+   * notification of a request (found in a macOS guest, 2026-12-30).
+   */
+  describe("and keeps following it", () => {
+    const says = (kind: string, then: "end" | "drop" | "stay", signal?: AbortSignal): Response =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(`event: ${kind}\ndata: {"kind":"${kind}"}\n\n`));
+            if (then === "end") controller.close();
+            if (then === "stay") signal?.addEventListener("abort", () => controller.error(new Error("aborted")));
+          },
+          pull(controller) {
+            // As undici does with a body silent for five minutes.
+            if (then === "drop") controller.error(new TypeError("terminated"));
+          },
+        }),
+      );
+    it("opens it again when it ends, drops or cannot be opened, and says each time that it is open again", async () => {
+      const stop = new AbortController();
+      const tries: Array<() => Response> = [
+        () => says("one", "end"),
+        () => says("two", "drop"),
+        () => {
+          throw new TypeError("fetch failed");
+        },
+        () => new Response("no", { status: 503 }),
+        () => says("three", "stay", stop.signal),
+      ];
+      const got: string[] = [];
+      let again = 0;
+      const over = keepFollowing(() => door, (event) => got.push(event.kind), stop.signal, { waitMs: 5, onAgain: () => (again += 1), fetchImpl: async () => tries.shift()!() });
+      await vi.waitFor(() => expect(got).toEqual(["one", "two", "three"]), { timeout: 3_000 });
+      expect(again, "open again twice: after the end and after the drop").toBe(2);
+      stop.abort();
+      await over;
+      expect(tries).toEqual([]);
+    });
+    it("asks for the door each time, since a service opened again has another, and lets go when told", async () => {
+      const stop = new AbortController();
+      const urls: string[] = [];
+      const doors = [undefined, { ...door, url: "http://127.0.0.1:1" }, { ...door, url: "http://127.0.0.1:2" }];
+      const over = keepFollowing(() => (doors.length > 1 ? doors.shift() : doors[0]), () => undefined, stop.signal, {
+        waitMs: 5,
+        fetchImpl: async (url) => {
+          urls.push(String(url));
+          return says("one", "end");
+        },
+      });
+      await vi.waitFor(() => expect(urls.slice(0, 2)).toEqual(["http://127.0.0.1:1/events/sse", "http://127.0.0.1:2/events/sse"]), { timeout: 3_000 });
+      stop.abort();
+      await over;
+      const opened = urls.length;
+      await new Promise((done) => setTimeout(done, 50));
+      expect(urls).toHaveLength(opened);
+    });
   });
 });
 

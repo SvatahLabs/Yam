@@ -152,8 +152,9 @@ nothing moves, take a screenshot instead.
   goes or is covered, the clip ends and you get no pictures. The first time,
   macOS may cover it with its own message about recording the screen: ask the
   person to answer that message, then ask for the clip again.
-- One clip at a time, six a minute. A lasting permission gives thirty clips,
-  then the person is asked again.
+- One clip at a time, six a minute. While another agent's clip runs, yours
+  waits its turn, for up to twenty seconds. A lasting permission gives thirty
+  clips, then the person is asked again.
 - If Yam was closed and opened again while you had a session, a clip is
   refused and says so. Close the session, wait five seconds, connect again, then
   ask again.

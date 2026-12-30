@@ -29,6 +29,7 @@ import {
   type ProcessTable,
   type RunningBroker,
 } from "../src/index.js";
+import { clipShape, dispatchLiveClip, LiveClips, type LiveAccess } from "../src/live-view.js";
 
 type Owner = LiveWindows["windows"][number]["owner"];
 const app = (pid: number, name: string, extra: Partial<Owner> = {}): Owner =>
@@ -666,6 +667,68 @@ describe("how much an agent may ask for", () => {
     expect(seventh.error?.message).toMatch(/6 clips a minute\. Ask again in \d+ seconds?\./);
     expect(taken).toHaveLength(6);
   });
+  /** Clips of two agents: the first running, the second asked for and waiting, for longer than a clip takes to start. */
+  const two = async (): Promise<{ first: Promise<Answer>; one: Taken; second: Promise<Answer>; aborting: AbortController; third: () => Promise<Answer> }> => {
+    const a = await ready();
+    const b = await ready();
+    const c = await ready();
+    const first = a.clip();
+    const one = await nth(1);
+    const aborting = new AbortController();
+    const second = b.clip({}, aborting.signal);
+    await new Promise((done) => setTimeout(done, 500));
+    return { first, one, second, aborting, third: async () => await c.clip() };
+  };
+  it("two agents' clips at the same moment are taken one after the other, and both are given", async () => {
+    const { first, one, second } = await two();
+    expect(taken, "a second capture ran beside the first, and macOS ends one of two").toHaveLength(1);
+    // Nor does the sign say that an agent watches while it only waits.
+    expect(told.filter((event) => event.kind === "live.starting")).toHaveLength(1);
+    whole(one);
+    expect((await first).status).toBe("succeeded");
+    const next = await nth(2);
+    expect(one.closed).toBe(true);
+    whole(next);
+    expect((await second).status).toBe("succeeded");
+    await expect.poll(() => told.map((event) => event.kind)).toEqual(["live.starting", "live.ended", "live.starting", "live.ended"]);
+  });
+  it("a stop ends the one that waits too, and nothing is ever captured for it", async () => {
+    const { first, second } = await two();
+    await access("POST", "/access/stop", {});
+    for (const answer of [await first, await second]) {
+      noPicture(answer);
+      expect(answer.error?.code).toBe("ACCESS_STOPPED");
+    }
+    expect(taken).toHaveLength(1);
+  });
+  it("one that gives up while it waits lets nobody past the clip still running, and holds nobody up after it", async () => {
+    const { first, one, second, aborting, third } = await two();
+    const last = third();
+    aborting.abort();
+    await second.catch(() => undefined);
+    await new Promise((done) => setTimeout(done, 300));
+    expect(taken).toHaveLength(1);
+    whole(one);
+    expect((await first).status).toBe("succeeded");
+    whole(await nth(2));
+    expect((await last).status).toBe("succeeded");
+  });
+  it("one whose turn does not come is refused in plain words, may ask again, and leaves the running clip alone", async () => {
+    const all = new LiveClips();
+    const running = all.enter("a")!;
+    const recorded: string[] = [];
+    const refuseUse = (): never => {
+      throw new Error("a clip that waits asks for nothing");
+    };
+    const live = { shape: clipShape({}), request: { display: 1, windows: [], seconds: 1 }, applications: ["TextEdit"], notShown: [], source: { unavailable: refuseUse, start: refuseUse }, mark: { raise: refuseUse, lower: () => undefined }, again: async () => undefined, enter: () => all.enter("b"), record: (clip: { ended: string }) => void recorded.push(clip.ended) } as unknown as LiveAccess;
+    const answer = (await dispatchLiveClip({ turnMs: 50 }, { session: "s", live })) as unknown as Answer;
+    noPicture(answer);
+    expect(answer.error).toMatchObject({ code: "CONTROL_BUSY", retryable: true, message: expect.stringMatching(/one at a time.*Ask again/) });
+    expect(recorded).toEqual(["queue"]);
+    expect([all.busy("a"), all.busy("b")]).toEqual([true, false]);
+    running.leave();
+    await all.enter("b")!.turn;
+  });
   it("lowers what is over a limit, and says so", async () => {
     const { clip } = await ready();
     const answering = clip({ seconds: 60, fps: 30, maxLongEdge: 9_000 });
@@ -722,7 +785,7 @@ describe("where a clip may be asked for", () => {
   });
   it("not with an access of the caller's own making", async () => {
     const { clip } = await ready();
-    const answering = clip({ applications: ["Notes"], live: { source, enter: () => () => undefined } });
+    const answering = clip({ applications: ["Notes"], live: { source, enter: () => ({ turn: Promise.resolve(), leave: () => undefined }) } });
     await answerNext("deny");
     noPicture(await answering);
     expect(taken).toEqual([]);

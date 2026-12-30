@@ -34,10 +34,23 @@ export function clipShape(input: Pick<LiveClipInput, "seconds" | "fps" | "maxLon
   return { seconds, fps, frames: Math.max(1, Math.min(LIVE_CLIP_LIMITS.frames, Math.ceil(seconds * fps))), maxLongEdge, lowered };
 }
 
-/** How many clips an agent may ask for: one at a time, and six in any minute. By its configuration, which a reconnect keeps. */
+/** A clip's place: `turn` comes when every clip that asked before it is over, and `leave` gives the place up, its turn come or not. */
+export interface ClipPlace {
+  readonly turn: Promise<void>;
+  readonly leave: () => void;
+}
+
+/**
+ * How many clips an agent may ask for: one at a time, and six in any minute.
+ * By its configuration, which a reconnect keeps. And one at a time on the whole
+ * computer, in the order they asked: macOS ends one of two captures that run
+ * together, so two agents' clips at the same moment both failed.
+ */
 export class LiveClips {
   private readonly asked = new Map<string, number[]>();
   private readonly running = new Set<string>();
+  /** Settled when every clip asked for so far is over. */
+  private last: Promise<unknown> = Promise.resolve();
 
   /** Whether a clip of this agent's is being taken now. */
   busy(agent: string): boolean {
@@ -56,10 +69,21 @@ export class LiveClips {
   }
 
   /** Takes the agent's one place; nothing when a clip of its is being taken. */
-  enter(agent: string): (() => void) | undefined {
+  enter(agent: string): ClipPlace | undefined {
     if (this.running.has(agent)) return undefined;
     this.running.add(agent);
-    return () => void this.running.delete(agent);
+    const before = this.last;
+    let over: () => void = () => undefined;
+    const mine = new Promise<void>((done) => (over = done));
+    // One that gives up while it waits lets nobody past those still before it.
+    this.last = Promise.all([before, mine]);
+    return {
+      turn: before.then(() => undefined),
+      leave: () => {
+        this.running.delete(agent);
+        over();
+      },
+    };
   }
 }
 
@@ -85,8 +109,8 @@ export interface LiveAccess {
   readonly notShown: readonly string[];
   /** Whether all of it is still allowed; with `whole`, every process that must stay out is read again too. */
   readonly again: (whole: boolean) => Promise<ClipLoss | undefined>;
-  /** Takes the agent's one place, until what it returns is called. */
-  readonly enter: () => (() => void) | undefined;
+  /** Takes the agent's one place, and a place after the clips running or waiting. */
+  readonly enter: () => ClipPlace | undefined;
   /** Writes the clip in the record. Throws when it cannot. */
   readonly record: (clip: ClipRecord, outcome: string) => void;
 }
@@ -97,7 +121,7 @@ export interface ClipRecord {
   readonly applications: readonly string[];
   readonly display: number;
   readonly secondsAsked: number;
-  /** How long the whole call took, the wait for the sign included; the clip an agent gets says only what its pictures cover. */
+  /** How long the whole call took, the wait for its turn and for the sign included; the clip an agent gets says only what its pictures cover. */
   readonly ranMs: number;
   readonly frames: number;
   readonly bytes: number;
@@ -105,6 +129,9 @@ export interface ClipRecord {
 }
 
 export const CLIP_BUSY = "You already have a live clip running. Wait for it to end, then ask for another. Nothing was done.";
+export const CLIP_QUEUED = "Other agents are taking live clips, and Yam takes one at a time, so it took none for you. Ask again in a few seconds.";
+/** How long a clip waits for those before it: one full clip, with its sign and its helper's start. */
+export const CLIP_TURN_MS = 20_000;
 
 export const tooManyClips = (seconds: number): string =>
   `Live view gives an agent ${String(LIVE_CLIP_LIMITS.perMinute)} clips a minute. Ask again in ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}. Nothing was done.`;
@@ -149,6 +176,8 @@ export interface ClipContext {
   readonly signal?: AbortSignal;
   readonly accessChanged?: (wake: () => void) => () => void;
   readonly now?: () => number;
+  /** Tests shorten the wait for a clip's turn. */
+  readonly turnMs?: number;
 }
 
 /** Take a clip, and give its frames if it may still be given when it is whole. */
@@ -157,8 +186,8 @@ export async function dispatchLiveClip(ctx: ClipContext, input: { readonly sessi
   const live = input.live;
   // The broker's own hand-over, without which nothing decided this.
   if (live === undefined) return refusedEnvelope(requestId, input.session, "PERMISSION_REQUIRED", "Nothing decided this clip, so it was not taken.") as unknown as Record<string, unknown>;
-  const leave = live.enter();
-  if (leave === undefined) return { ...refusedEnvelope(requestId, input.session, "CONTROL_BUSY", CLIP_BUSY) } as Record<string, unknown>;
+  const place = live.enter();
+  if (place === undefined) return { ...refusedEnvelope(requestId, input.session, "CONTROL_BUSY", CLIP_BUSY) } as Record<string, unknown>;
 
   const clock = ctx.now ?? Date.now;
   const began = clock();
@@ -206,7 +235,7 @@ export async function dispatchLiveClip(ctx: ClipContext, input: { readonly sessi
     ended,
   });
   /** An answer with no frame, in the record too; one the record cannot take is still an answer, since it gives nothing. */
-  const none = (code: ClipLoss["code"] | "ADAPTER_UNAVAILABLE", reason: string, message: string, more: Pick<ClipLoss, "next" | "retryable"> = {}): Record<string, unknown> => {
+  const none = (code: ClipLoss["code"] | "ADAPTER_UNAVAILABLE" | "CONTROL_BUSY", reason: string, message: string, more: Pick<ClipLoss, "next" | "retryable"> = {}): Record<string, unknown> => {
     const envelope = refusedEnvelope(requestId, input.session, code, message, { kind: "live-view-ended", reason }) as unknown as { error: Record<string, unknown> } & Record<string, unknown>;
     const answer = { ...envelope, error: { ...envelope.error, ...(more.retryable === undefined ? {} : { retryable: more.retryable }), ...(more.next === undefined ? {} : { next: more.next }) } };
     recorded.add(answer);
@@ -219,8 +248,17 @@ export async function dispatchLiveClip(ctx: ClipContext, input: { readonly sessi
   };
   const cutShort = (why: ClipLoss): Record<string, unknown> => none(why.code, why.reason, why.message, why);
 
+  let late: NodeJS.Timeout | undefined;
   try {
-    // The sign first: nothing is captured until it has been up long enough to be read.
+    // Its turn before its sign: the sign says who watches now, and nobody who waits does.
+    const turn = await Promise.race([
+      place.turn.then(() => "come" as const),
+      cut.then(() => "lost" as const),
+      new Promise<"late">((done) => (late = setTimeout(() => done("late"), ctx.turnMs ?? CLIP_TURN_MS))),
+    ]);
+    if (loss !== undefined) return cutShort(loss);
+    if (turn === "late") return none("CONTROL_BUSY", "queue", CLIP_QUEUED, { retryable: true });
+    // The sign next: nothing is captured until it has been up long enough to be read.
     const raised = await Promise.race([live.mark.raise(requestId), cut.then(() => undefined)]);
     if (loss !== undefined || raised === undefined) return cutShort(loss ?? CANNOT_TELL);
     if ("why" in raised) {
@@ -271,12 +309,13 @@ export async function dispatchLiveClip(ctx: ClipContext, input: { readonly sessi
     recorded.add(answer);
     return answer;
   } finally {
+    clearTimeout(late);
     clearInterval(poll);
     unhear?.();
     ctx.signal?.removeEventListener("abort", aborted);
     capture?.close();
     live.mark.lower(requestId, capture !== undefined);
-    leave();
+    place.leave();
   }
 }
 
