@@ -326,6 +326,80 @@ describe("masking's other cases (design §11.4)", () => {
     expect(asked).toEqual([["0xe"], undefined]);
   });
 
+  /*
+   * A window outside the region has no pixel in the frame, so its shape is
+   * not read (2026-12-29). The source below is macOS's: it answers the shape
+   * of each window it is asked for, and the whole box of every other, and it
+   * may be told to answer every one that may be shown, as it was asked to before.
+   */
+  describe("reads no shape of a window outside the region", () => {
+    const LEFT: Box = { x: 0, y: 0, width: 200, height: 150 };
+    const RIGHT: Box = { x: 200, y: 0, width: 200, height: 150 };
+    const cut = (b: Box): Box[] => [{ x: b.x + 4, y: b.y, width: Math.max(1, b.width - 8), height: b.height }, { x: b.x, y: b.y + 4, width: b.width, height: Math.max(1, b.height - 8) }];
+    const mac = (listed: WindowInfo[], everyShape: boolean, asked: string[][] = []): FrameSource => ({
+      monitors: async () => [
+        { id: "primary", name: "Left", bounds: LEFT, scaleFactor: 1 },
+        { id: "right", name: "Right", bounds: RIGHT, scaleFactor: 1 },
+      ],
+      windows: async () => listed,
+      shapesFromCapture: true,
+      capture: async (monitor, options) => {
+        const revealed = options?.revealed ?? [];
+        asked.push([...revealed]);
+        const m = monitor === "right" ? RIGHT : LEFT;
+        const data = new Uint8Array(m.width * m.height * 4);
+        for (let i = 0; i < data.length; i += 1) data[i] = i % 4 === 3 ? 255 : (i * 7) % 251;
+        return { image: { width: m.width, height: m.height, data }, windows: listed.map((one) => ((everyShape && one.owner === IN_SCOPE) || revealed.includes(one.id) ? { ...one, shape: cut(one.bounds) } : one)) };
+      },
+    });
+
+    it("on another display or outside a zoom, and reads one that only reaches over the edge", async () => {
+      const listed = [
+        window("in", IN_SCOPE, { x: 60, y: 60, width: 30, height: 30 }),
+        window("over", IN_SCOPE, { x: 99, y: 10, width: 40, height: 60 }),
+        window("touching", IN_SCOPE, { x: 100, y: 80, width: 40, height: 40 }),
+        window("across", IN_SCOPE, { x: 180, y: 100, width: 60, height: 30 }),
+        window("far", IN_SCOPE, { x: 300, y: 20, width: 40, height: 40 }),
+        window("theirs", OTHER, { x: 60, y: 10, width: 20, height: 20 }),
+      ];
+      const asked: string[][] = [];
+      await takeFrame(mac(listed, false, asked), {}, GUARD);
+      await takeFrame(mac(listed, false, asked), { display: "right" }, GUARD);
+      const zoom = await takeFrame(mac(listed, false, asked), { region: [50, 0, 50, 100] }, GUARD);
+      expect(asked).toEqual([["in", "over", "touching", "across"], ["across", "far"], ["in", "over"]]);
+      // The table kept with the frame says whose shape was not read: those that may be shown, and no other.
+      expect(zoom.record.windows.filter((one) => one.shapeUnread === true).map((one) => one.id)).toEqual(["touching", "across", "far"]);
+    });
+
+    it("and gives the same picture and the same masked list as when every shape was read, whatever the windows", async () => {
+      let seed = 20261229;
+      const next = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+      let left = 0;
+      for (let scene = 0; scene < 60; scene += 1) {
+        const listed = Array.from({ length: 1 + next(7) }, (_, i) => window(`w${String(i)}`, next(3) === 0 ? OTHER : IN_SCOPE, { x: next(380) - 10, y: next(140) - 10, width: 10 + next(120), height: 10 + next(90) }));
+        const display = next(2) === 0 ? "primary" : "right";
+        const m = display === "right" ? RIGHT : LEFT;
+        const x = next(150);
+        const y = next(100);
+        const region: [number, number, number, number] = [m.x + x, m.y + y, 1 + next(m.width - x), 1 + next(m.height - y)];
+        const request = next(3) === 0 ? { display } : { display, region };
+        const asked: string[][] = [];
+        const few = await takeFrame(mac(listed, false, asked), request, GUARD);
+        const all = await takeFrame(mac(listed, true), request, GUARD);
+        expect(few.png.equals(all.png), `scene ${String(scene)}`).toBe(true);
+        expect(few.record.frame.masked).toEqual(all.record.frame.masked);
+        left += listed.filter((one) => one.owner === IN_SCOPE).length - asked[0]!.length;
+      }
+      expect(left, "windows left out over the scenes").toBeGreaterThan(50);
+    });
+
+    it("and marks nothing for a source whose table has the shapes itself", async () => {
+      const listed = [window("far", IN_SCOPE, { x: 300, y: 20, width: 40, height: 40 })];
+      const taken = await takeFrame({ ...mac(listed, false), shapesFromCapture: false }, {}, GUARD);
+      expect(taken.record.windows).toEqual(listed);
+    });
+  });
+
   /* The masked list (W3A-13): the masked area, not its windows. */
   const masks = (image: RawImage): boolean[] => {
     const at: boolean[] = [];
