@@ -85,6 +85,12 @@ function insideProject(root: string, relativePath: string): string | undefined {
 
 /** How soon a first subscribe to the broker's access events that failed is tried again, and the longest it waits between tries (W3B-80). */
 const SUBSCRIBE_FIRST_MS = 500;
+/**
+ * How often a stream with nothing to say says so. Node's `fetch` drops a body
+ * that is silent for 300 seconds, so Yam's app, which reads its events that
+ * way, heard nothing more after five quiet minutes.
+ */
+export const STREAM_HEARTBEAT_MS = 20_000;
 const SUBSCRIBE_LAST_MS = 15_000;
 
 /** How long, and how many, ended recording sessions are remembered (W5-406). */
@@ -1572,8 +1578,12 @@ export async function createService(options: ServeOptions): Promise<RunningServi
       if (isAccessEvent(event) && !person) return;
       reply.raw.write(`event: ${event.kind}\ndata: ${JSON.stringify(event)}\n\n`);
     });
+    // A comment line, which every reader passes over.
+    const heartbeat = setInterval(() => reply.raw.write(": still here\n\n"), STREAM_HEARTBEAT_MS);
+    heartbeat.unref();
     const end = (): void => {
       openStreams.delete(end);
+      clearInterval(heartbeat);
       unsubscribe();
       if (person) personLeft();
       reply.raw.end();

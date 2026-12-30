@@ -57,7 +57,7 @@ import {
   STOP_CHORD,
   callService,
   diskFollower,
-  followEvents,
+  keepFollowing,
   onlyTheMarkLeft,
   trayIsSeen,
   notificationToShow,
@@ -767,8 +767,8 @@ function startAccess(): void {
   void refreshTray();
   following?.abort();
   following = new AbortController();
-  void followEvents(
-    reached,
+  void keepFollowing(
+    door,
     (event) => {
       // Who uses the computer (YB-20): input redraws the tray from what it last read; access and agent events read again.
       const seen = seeUse(traySeen, event, Date.now());
@@ -812,7 +812,13 @@ function startAccess(): void {
       }
     },
     following.signal,
-  ).catch(() => undefined);
+    {
+      onAgain: () => {
+        debug("access.following-again");
+        void refreshTray();
+      },
+    },
+  );
 }
 
 function createWindow(): void {
