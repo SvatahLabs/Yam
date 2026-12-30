@@ -26,7 +26,8 @@
  *   which answers the application under the Dock's window, and a point it
  *   cannot answer for is refused. For a screenshot, a window above the
  *   applications' layer that covers most of a display is captured alone
- *   (`screencapture -l`) and its shape is where it paints.
+ *   (`screencapture -l`, or the window server asked directly for one the
+ *   frame shows: `paintedDirect`) and its shape is where it paints.
  * - No helper of a script can register the stop chord without another
  *   permission: a listen-only tap needs Input Monitoring, and an active tap,
  *   which needs only Accessibility, holds up every key the person types for
@@ -1503,17 +1504,22 @@ function toolDone(one) {
  * returns when all are done with. A job is { path, args, ended }: ended hears
  * the tool's exit code (-1 for one that did not start or was ended), and what
  * one that would not end was left as: 'killed', or 'running' past even that.
+ *
+ * meanwhile, when given, is work of the helper's own, done a piece at a time
+ * while the tools run: it answers whether it did a piece, so whether to ask
+ * again, and a piece may add a job.
  */
-function runTools(jobs) {
-  var next = 0, running = [];
-  while (next < jobs.length || running.length) {
+function runTools(jobs, meanwhile) {
+  var next = 0, running = [], more = !!meanwhile;
+  while (next < jobs.length || running.length || more) {
     while (next < jobs.length && running.length < TOOLS_AT_ONCE) {
       var started = startTool(jobs[next++]);
       if (started !== null) running.push(started);
     }
     beat();
     running = running.filter(function (one) { return !toolDone(one); });
-    if (running.length) sleepMs(TOOL_POLL_MS);
+    if (more) more = meanwhile();
+    else if (running.length) sleepMs(TOOL_POLL_MS);
   }
 }
 function spawnTool(path, args) {
@@ -1538,13 +1544,15 @@ function privateFolder() {
 /*
  * Takes each picture named in wants ({ name, args }), several at once, and
  * answers them in the same order: base64, or null for one macOS did not give.
- * Each file is read and deleted as its tool ends (D8).
+ * Each file is read and deleted as its tool ends (D8). meanwhile is runTools's:
+ * a piece of it may add a picture to wants.
  */
-function captureAll(folder, wants) {
-  var pictures = wants.map(function () { return null; });
+function captureAll(folder, wants, meanwhile) {
+  var pictures = [], jobs = [];
   TOOL_LEFT = null;
-  runTools(wants.map(function (want, index) {
+  function job(want, index) {
     var file = folder + '/' + want.name + '.png';
+    pictures[index] = null;
     return {
       path: '/usr/sbin/screencapture',
       args: ['-x', '-t', 'png'].concat(want.args).concat([file]),
@@ -1555,8 +1563,52 @@ function captureAll(folder, wants) {
         if (code === 0 && !data.isNil() && Number(data.length) > 0) pictures[index] = data.base64EncodedStringWithOptions(0).js;
       }
     };
-  }));
+  }
+  function add() { while (jobs.length < wants.length) jobs.push(job(wants[jobs.length], jobs.length)); }
+  add();
+  runTools(jobs, meanwhile && function () { var did = meanwhile(); add(); return did; });
   return pictures;
+}
+/*
+ * Where a window paints, asked of the window server by the helper itself: the
+ * alpha of its picture alone, a byte a pixel, deflated. No tool is started, no
+ * file is written, and nothing else of the picture leaves this function.
+ * 18 windows took 246 ms so and 504 by screencapture, four at once (a macOS 27
+ * guest, 2026-12-29), with the same pixels painted in all but one.
+ *
+ * null, for screencapture to be asked instead, when the answer cannot be
+ * believed: no picture, one of another size than the window's, or one with
+ * nothing painted. The menu bar's comes back wholly clear, with no error.
+ * The call is marked obsolete since macOS 15, so a macOS without it is met
+ * here too: it throws.
+ *
+ * As imported, not bound: bound by hand it answered the whole display. And
+ * the image is let go of by name: nothing else does, and the helper grew by
+ * some 7 MB with each (CFRelease of it ends the helper).
+ */
+function paintedDirect(row, scale) {
+  var image = null, canvas = null;
+  try {
+    // CGRectNull: the window's own box. 8: this window alone. 9: without its shadow, in the display's own pixels.
+    image = $.CGWindowListCreateImage($.CGRectNull, 8, Number(row.id), 9);
+    var width = Number($.CGImageGetWidth(image)), height = Number($.CGImageGetHeight(image));
+    if (!(width > 0) || !(height > 0)) { image = null; return null; }
+    if (Math.abs(width - row.bounds.width * scale) > 1 || Math.abs(height - row.bounds.height * scale) > 1) return null;
+    canvas = $.CGBitmapContextCreate(null, width, height, 8, width, null, 7); // kCGImageAlphaOnly
+    $.CGContextSetBlendMode(canvas, 17); // copy
+    $.CGContextSetInterpolationQuality(canvas, 1); // none
+    $.CGContextDrawImage(canvas, $.CGRectMake(0, 0, width, height), image);
+    var alpha = $.NSData.dataWithBytesNoCopyLengthFreeWhenDone($.CGBitmapContextGetData(canvas), width * height, false);
+    if (Number(alpha.length) !== width * height || alpha.isEqualToData($.NSMutableData.dataWithLength(width * height))) return null;
+    var packed = alpha.compressedDataUsingAlgorithmError(3, null); // zlib
+    if (packed.isNil() || !(Number(packed.length) > 0)) return null;
+    return { width: width, height: height, alpha: packed.base64EncodedStringWithOptions(0).js };
+  } catch (e) {
+    return null;
+  } finally {
+    if (canvas !== null) $.CGContextRelease(canvas);
+    if (image !== null) $.CGImageRelease(image);
+  }
 }
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 function capture(request) {
@@ -1568,7 +1620,7 @@ function capture(request) {
   try {
     // No grab of the window server on macOS: the table is read before and after the capture, and a capture the table
     // changed around is taken again, up to three times.
-    var before, after, png, overlays, clocks = { table: 0, screencapture: 0, pictures: 0, attempts: 0 }, mark;
+    var before, after, png, overlays, painted, clocks = { table: 0, screencapture: 0, pictures: 0, direct: 0, attempts: 0 }, mark;
     for (var attempt = 0; attempt < 3; attempt++) {
       clocks.attempts += 1;
       mark = now();
@@ -1583,19 +1635,34 @@ function capture(request) {
         if (!row.owner) return false;
         return (row.layer > 0 && row.bounds.width * row.bounds.height >= display / 4) || shown.indexOf(row.id) >= 0;
       });
-      var pictures = captureAll(folder, [{ name: 'display', args: ['-D' + monitor.index] }].concat(alone.map(function (row) { return { name: 'window-' + row.id, args: ['-o', '-l' + row.id] }; })));
+      // Of a window the frame shows, the helper asks for itself, while the tool takes the display: a pixel missed there
+      // is given to what is below, by whose own rule it is shown or masked. A pixel missed of an overlay the frame may
+      // not show would show the overlay, so that one's is always the tool's.
+      var asked = request.direct === false ? [] : alone.filter(function (row) { return shown.indexOf(row.id) >= 0; });
+      var tooled = alone.filter(function (row) { return asked.indexOf(row) < 0; });
+      var wanted = function (row) { return { name: 'window-' + row.id, args: ['-o', '-l' + row.id] }; };
+      var wants = [{ name: 'display', args: ['-D' + monitor.index] }].concat(tooled.map(wanted)), at = 0;
+      painted = {};
+      var pictures = captureAll(folder, wants, function () {
+        if (at >= asked.length) return false;
+        var row = asked[at++], own = paintedDirect(row, monitor.scaleFactor);
+        if (own !== null) painted[row.id] = own;
+        else { tooled.push(row); wants.push(wanted(row)); }
+        return true;
+      });
       clocks.pictures += pictures.length;
+      clocks.direct += Object.keys(painted).length;
       clocks.screencapture += (now() - mark) * 1000; mark = now();
       png = pictures[0];
       if (png === null) return { ok: false, error: 'capture', message: noImage() };
       overlays = {};
-      alone.forEach(function (row, index) { if (pictures[index + 1] !== null) overlays[row.id] = pictures[index + 1]; });
+      tooled.forEach(function (row, index) { if (pictures[index + 1] !== null) overlays[row.id] = pictures[index + 1]; });
       after = table(false);
       clocks.table += (now() - mark) * 1000;
       // macOS's own capture indicator comes with the capture and is in neither side (isCaptureIndicator).
       if (same(steady(before), steady(after))) break;
     }
-    return { ok: true, png: png, scaleFactor: monitor.scaleFactor, bounds: monitor.bounds, windows: after, overlays: overlays, clocks: clocks };
+    return { ok: true, png: png, scaleFactor: monitor.scaleFactor, bounds: monitor.bounds, windows: after, overlays: overlays, painted: painted, clocks: clocks };
   } finally {
     FM.removeItemAtPathError($(folder), null);
   }

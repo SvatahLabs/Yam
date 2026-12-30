@@ -26,6 +26,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   window on another. The windows it shows are masked as before. With everything allowed and
   about 20 windows open, a zoom took 545 ms instead of 800 in a macOS 27 guest; a whole screenshot of one display takes
   as long as before.
+- **On macOS, Yam's helper reads for itself where each window it may show paints**, instead of starting `screencapture`
+  for each. Only the window's transparency leaves the helper, and no file is written for it. What it cannot be sure of,
+  such as the menu bar, which macOS answers empty this way, is still taken by `screencapture`, and so is a large overlay
+  that must stay hidden. How much time it saves in Yam is not measured yet.
 
 ### Fixed
 

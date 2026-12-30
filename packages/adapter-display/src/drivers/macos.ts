@@ -25,6 +25,7 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
+import { inflateRawSync } from "node:zlib";
 import type { AdapterCheck, AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
 import {
   ImageLook,
@@ -232,7 +233,23 @@ export function toPoints(image: RawImage, width: number, height: number, scale: 
  * it that hides what is below.
  */
 export function paintedShape(png: Buffer, bounds: Box, scale: number): Box[] {
-  const { alpha, ...image } = decodeAlpha(png);
+  return shapeOf(decodeAlpha(png), bounds, scale);
+}
+
+/** The same, of the alpha the helper read itself: a byte a pixel, deflated (`paintedDirect`). It throws for any other size. */
+export function paintedAlphaShape(painted: { readonly width: number; readonly height: number; readonly alpha: string }, bounds: Box, scale: number): Box[] {
+  const { width, height } = painted;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || width * height > PAINTED_MAX) throw new Error("not the size of a window's picture");
+  const alpha = inflateRawSync(Buffer.from(painted.alpha, "base64"), { maxOutputLength: width * height });
+  if (alpha.length !== width * height) throw new Error("not as many bytes as the picture has pixels");
+  return shapeOf({ width, height, alpha }, bounds, scale);
+}
+
+/** Pixels in the largest picture of a window that is read: past an 8K display twice over. */
+const PAINTED_MAX = 2 ** 26;
+
+function shapeOf(picture: { readonly width: number; readonly height: number; readonly alpha: Uint8Array }, bounds: Box, scale: number): Box[] {
+  const { alpha, ...image } = picture;
   const s = Math.max(1, Math.round(scale));
   const width = Math.max(1, Math.ceil(image.width / s));
   const height = Math.max(1, Math.ceil(image.height / s));
@@ -493,15 +510,27 @@ export class MacDriver implements DisplayDriver {
    * Nothing of the display is kept: the helper reads each file and deletes it
    * at once, from a folder only this account can open (D8).
    */
-  async capture(monitor = "primary", options: { readonly revealed?: readonly string[] } = {}): Promise<{ image: RawImage; windows: WindowInfo[] }> {
-    const answer = await clockedAsync("capture.ask", () => this.ask({ op: "capture", monitor, ...(options.revealed === undefined ? {} : { revealed: options.revealed }) }), (got) => ({ chars: String(got["png"] ?? "").length, overlays: Object.keys((got["overlays"] ?? {}) as object).length }));
+  async capture(monitor = "primary", options: { readonly revealed?: readonly string[]; readonly direct?: false } = {}): Promise<{ image: RawImage; windows: WindowInfo[] }> {
+    const answer = await clockedAsync("capture.ask", () => this.ask({ op: "capture", monitor, ...(options.revealed === undefined ? {} : { revealed: options.revealed }), ...(options.direct === undefined ? {} : { direct: options.direct }) }), (got) => ({ chars: String(got["png"] ?? "").length, overlays: Object.keys((got["overlays"] ?? {}) as object).length, painted: Object.keys((got["painted"] ?? {}) as object).length }));
     helperClocks("helper", answer["clocks"]);
     const bounds = answer["bounds"] as Box;
     const scale = Number(answer["scaleFactor"] ?? 1);
     const decoded = clocked("capture.decode", () => decodePng(Buffer.from(String(answer["png"]), "base64")), (got) => ({ width: got.width, height: got.height }));
     const image = clocked("capture.points", () => toPoints(decoded, bounds.width, bounds.height, scale));
     const overlays = (answer["overlays"] ?? {}) as Record<string, string>;
+    const painted = (answer["painted"] ?? {}) as Record<string, Parameters<typeof paintedAlphaShape>[0]>;
+    // What the helper read itself and cannot be read here is no reason to guess: the capture is taken again without it.
+    let unread = false;
     const windows = clocked("capture.shapes", () => (answer["windows"] as WindowInfo[]).map((row) => {
+      const own = painted[row.id];
+      if (own !== undefined) {
+        try {
+          return { ...row, shape: paintedAlphaShape(own, row.bounds, scale) };
+        } catch {
+          unread = true;
+          return row;
+        }
+      }
       const alone = overlays[row.id];
       if (alone === undefined) return row;
       try {
@@ -511,6 +540,7 @@ export class MacDriver implements DisplayDriver {
         return row; // unreadable: the whole box hides what is below, as before
       }
     }));
+    if (unread && options.direct !== false) return await this.capture(monitor, { ...options, direct: false });
     return { image, windows };
   }
 

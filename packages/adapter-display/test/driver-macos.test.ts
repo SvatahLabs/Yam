@@ -11,7 +11,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deflateSync } from "node:zlib";
+import { deflateRawSync, deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { Helper } from "../src/drivers/helper-process.js";
 import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
@@ -78,7 +78,8 @@ process.stdin.on("data", (chunk) => {
       quiet = true;
       continue;
     }
-    if (request.op === "capture") say({ id: request.id, ...JSON.parse(fs.readFileSync(path.join(state, "fake-capture.json"), "utf8")) });
+    const again = path.join(state, "fake-capture-by-tool.json");
+    if (request.op === "capture") say({ id: request.id, ...JSON.parse(fs.readFileSync(request.direct === false && fs.existsSync(again) ? again : path.join(state, "fake-capture.json"), "utf8")) });
     else if (request.op === "look") say({ id: request.id, ...JSON.parse(fs.readFileSync(path.join(state, "fake-look.json"), "utf8")) });
     else say({ id: request.id, ok: true });
   }
@@ -399,6 +400,47 @@ describe.skipIf(process.platform === "win32")("the macOS driver's owner, against
     } finally {
       await driver.close();
     }
+  });
+
+  /*
+   * A window the helper read itself comes as the alpha of its picture, deflated
+   * (paintedDirect): the same shape as from the PNG, and one that cannot be
+   * read is never guessed at.
+   */
+  describe("a window the helper read itself", () => {
+    const paint = (x: number, y: number): [number, number, number, number] => [40, 50, 60, x === 0 || (y > 1 && x > 5) ? 0 : x === 1 ? 1 : 255];
+    const window = { id: "31", owner: { pid: 9, name: "TextEdit" }, bounds: { x: 0, y: 0, width: 4, height: 2 }, overrideRedirect: false, opaque: true, visible: true };
+    const answer = { ok: true, png: encodePng(solid(8, 4, () => [0, 0, 0, 255])).toString("base64"), scaleFactor: 2, bounds: { x: 0, y: 0, width: 4, height: 2 }, windows: [window] };
+    const alpha = Buffer.from(Array.from({ length: 32 }, (_, i) => paint(i % 8, Math.floor(i / 8))[3]));
+    const byTool = { ...answer, overlays: { "31": encodePng(solid(8, 4, paint)).toString("base64") } };
+    const captured = async (painted: Record<string, unknown>, revealed?: string[]) => {
+      const helper = fake();
+      writeFileSync(join(helper.state, "fake-capture.json"), JSON.stringify({ ...answer, overlays: {}, painted: { "31": painted } }));
+      writeFileSync(join(helper.state, "fake-capture-by-tool.json"), JSON.stringify(byTool));
+      const driver = new MacDriver({ osascript: helper.osascript, script: "yam", stateDir: helper.state });
+      try {
+        const { windows } = await driver.capture("primary", revealed === undefined ? {} : { revealed });
+        return { shape: windows[0]!.shape, asked: helper.log().filter((one) => one["op"] === "capture").map(({ direct, revealed: named }) => ({ direct, named })) };
+      } finally {
+        await driver.close();
+      }
+    };
+    const shape = paintedShape(encodePng(solid(8, 4, paint)), window.bounds, 2);
+
+    it.skipIf(process.platform === "win32")("has the shape its PNG gives, from one capture", async () => {
+      expect(shape.length).toBeGreaterThan(0);
+      expect(await captured({ width: 8, height: 4, alpha: deflateRawSync(alpha).toString("base64") }, ["31"])).toEqual({ shape, asked: [{ named: ["31"] }] });
+    });
+
+    it.skipIf(process.platform === "win32").each([
+      ["fewer bytes than it has pixels", { width: 8, height: 4, alpha: deflateRawSync(alpha.subarray(1)).toString("base64") }],
+      ["more bytes than it has pixels", { width: 8, height: 4, alpha: deflateRawSync(Buffer.concat([alpha, alpha])).toString("base64") }],
+      ["bytes that are not deflated", { width: 8, height: 4, alpha: "bm90IGRlZmxhdGVk" }],
+      ["no size", { width: 0, height: 4, alpha: deflateRawSync(alpha).toString("base64") }],
+      ["a size past any display's", { width: 1e6, height: 1e6, alpha: deflateRawSync(alpha).toString("base64") }],
+    ])("with %s is captured again by the tool, for the same windows", async (_what, painted) => {
+      expect(await captured(painted, ["31"])).toEqual({ shape, asked: [{ named: ["31"] }, { direct: false, named: ["31"] }] });
+    });
   });
 });
 
