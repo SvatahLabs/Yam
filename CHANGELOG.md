@@ -29,7 +29,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **On macOS, Yam's helper reads for itself where each window it may show paints**, instead of starting `screencapture`
   for each. Only the window's transparency leaves the helper, and no file is written for it. What it cannot be sure of,
   such as the menu bar, which macOS answers empty this way, is still taken by `screencapture`, and so is a large overlay
-  that must stay hidden. How much time it saves in Yam is not measured yet.
+  that must stay hidden. With everything allowed and about 24 windows open, a whole screenshot took 496 ms instead of 892
+  in a macOS 27 guest, and a zoom 352 instead of 881, the change above included. With one application allowed there was
+  little to save.
 
 ### Fixed
 
