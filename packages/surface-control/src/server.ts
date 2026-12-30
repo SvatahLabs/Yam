@@ -284,6 +284,11 @@ export interface BrokerOptions {
    * takes its permissions from that terminal, which Set up cannot change.
    */
   readonly underApp?: boolean;
+  /**
+   * Whether the copy of the app that started this broker has gone. macOS then
+   * no longer counts the broker as Yam's, and refuses it the capture helper.
+   */
+  readonly appGone?: () => boolean;
   /** Ask the operating system for one permission, on this process's behalf. */
   readonly requestOsPermission?: (check: string) => Promise<boolean | undefined>;
   /**
@@ -906,7 +911,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   };
   const access: AccessPointContext = {
     principals,
-    liveView: { source: options.captureSource ?? helperSource(), clips: new LiveClips(), marks: liveMarks, grants: liveGrants, agentHosts: async () => await agentHostsOf.hosts(principals.liveHosts()) },
+    liveView: { source: options.captureSource ?? helperSource(), clips: new LiveClips(), marks: liveMarks, grants: liveGrants, agentHosts: async () => await agentHostsOf.hosts(principals.liveHosts()), ...(options.appGone === undefined ? {} : { appGone: options.appGone }) },
     yam,
     launchedForSessions,
     viewHosts,
@@ -2590,6 +2595,14 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (open > 0) {
         return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${open === 1 ? "A session is" : `${open} sessions are`} open here; moving the broker would close ${open === 1 ? "it" : "them"}. Close ${open === 1 ? "it" : "them"} first.`)];
       }
+      /*
+       * The app's takeover while agents work (`quiet`) waits for what is in
+       * progress as well: a connect the person is being asked about has no
+       * session yet, and going would end it under them.
+       */
+      if (input["quiet"] === true && posts > 1) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Something is in progress here. Nothing was moved.")];
+      }
       // The app's own takeover as it opens says so (0.2.6 fix 6): Recent names Yam, not the person, for it.
       record("access", { event: "broker.adopted", by: connection.principal.label, ...(input["startup"] === true ? { startup: true } : {}) }, connection);
       /*
@@ -2698,6 +2711,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     idle.unref();
   };
 
+  /** The calls being answered now, a takeover's own among them. */
+  let posts = 0;
   /** Set as `close()` closes the server: a connection is closed as soon as its call is answered (W5-130). */
   let closing = false;
   const server = createServer((request, response) => {
@@ -2710,6 +2725,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     response.once("close", () => {
       if (closing) server.closeIdleConnections();
     });
+    if (request.method === "POST") {
+      posts += 1;
+      response.once("close", () => (posts -= 1));
+    }
     void (async () => {
       const send = (code: number, body: unknown): void => {
         const text = JSON.stringify(body);

@@ -14,7 +14,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   until you turn on Live view in Access, and a handover never gives it: you are asked for the new permission,
   `screen.live`, on its own, and that question offers no handover. A sign stays on the screen while an agent watches, and the clip ends with no pictures if
   the sign goes or is covered. A lasting permission gives thirty clips, then you are asked again. The part that takes
-  the pictures, `yam-capture`, starts only for Yam.app. Tried in a macOS 27 guest; not yet on macOS 15 or 26, nor on a
+  the pictures, `yam-capture`, starts only for Yam.app. When Yam is closed and opened again while an agent has a
+  session, the agent is told to close it and connect again, and Yam then takes over the background service that its
+  closed copy left. Tried in a macOS 27 guest; not yet on macOS 15 or 26, nor on a
   real display.
 - **`@svatah/yam-adapter-display` can be used on macOS by a program other than Yam.** `MacDriver` and `macReadiness`
   take a launcher (`spawn`), a rule for which program should hold macOS's permissions (`holder`), and the name their

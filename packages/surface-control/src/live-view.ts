@@ -128,6 +128,16 @@ export const NO_MARK_APP = "Live view needs Yam's app open, so the person can se
 export const NO_MARK_SHOWN = "Yam could not show on the screen that you are watching, so it took no clip.";
 export const OPEN_YAM = { kind: "tell-person", sentence: "I can't watch the screen until Yam is open. Could you open it?" } as const;
 
+/**
+ * Yam was closed and opened again, and this broker is the closed copy's:
+ * macOS starts the capture helper only for the copy that is running. The
+ * app's service takes the broker over once no session is open on it, so what
+ * is left to do is the agent's.
+ */
+export const YAM_REOPENED =
+  "Yam was closed and opened again, and it can take clips only in a session opened since. Close your session with surface_close, wait five seconds, connect again, and ask for the clip again; the person may be asked for permission again. " +
+  "If this answer comes back, another agent still has a session open, and it has to close first. Nothing was done.";
+
 /** Answers whose clip wrote its own entry in the record, or tried to, so the broker does not write a second. */
 const recorded = new WeakSet<object>();
 export const clipRecorded = (answer: unknown): boolean => typeof answer === "object" && answer !== null && recorded.has(answer);

@@ -54,6 +54,14 @@ describe("the setup status (D3)", () => {
     expect(status.broker).toContain("quit and reopen Yam");
   });
 
+  it("says that a closed Yam left it, and that nothing is to be done but end the session", () => {
+    const status = setupStatus([], { under: "other", left: true, where: "Yam.app 0.2.16", platform: "darwin" });
+    expect(status.underYam).toBe(false);
+    expect(status.broker).toMatch(/^Yam was closed while an agent was connected/);
+    expect(status.broker).toContain("When the agent's session ends, Yam takes over by itself.");
+    expect(status.broker).not.toMatch(/not Yam|reopen/);
+  });
+
   it("lists no macOS permission off macOS", () => {
     expect(setupStatus([row("Accessibility", "denied")], { under: "yam", platform: "linux" }).missing).toEqual([]);
   });
@@ -344,5 +352,9 @@ describe("the app's owner record (D3)", () => {
     expect(brokerUnder(42, () => ({ ...base, appPid: 42 }))).toEqual({ under: "yam" });
     expect(brokerUnder(42, () => ({ ...base, startedBy: "@svatah/yam 0.2.0", bin: "/opt/yam/dist/bin.js" }))).toEqual({ under: "other", where: "@svatah/yam 0.2.0 (/opt/yam/dist/bin.js)" });
     expect(brokerUnder(42, () => undefined)).toEqual({ under: "none" });
+    // One a copy of Yam that has closed left, and one another running copy holds.
+    const other = () => ({ ...base, appPid: 41, startedBy: "Yam.app 0.2.16" });
+    expect(brokerUnder(42, other, () => false)).toEqual({ under: "other", left: true, where: "Yam.app 0.2.16" });
+    expect(brokerUnder(42, other, () => true)).toEqual({ under: "other", where: "Yam.app 0.2.16" });
   });
 });

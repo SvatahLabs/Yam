@@ -76,7 +76,7 @@ import type { AuditLog } from "./audit.js";
 import type { CaptureSource } from "./capture-source.js";
 import { givesClips, type LiveGrants } from "./live-grants.js";
 import type { LiveMarks } from "./live-mark.js";
-import { CLIP_BUSY, clipEnded, clipShape, NO_MARK_APP, OPEN_YAM, tooManyClips, type ClipLoss, type LiveAccess, type LiveClips } from "./live-view.js";
+import { CLIP_BUSY, clipEnded, clipShape, NO_MARK_APP, OPEN_YAM, tooManyClips, YAM_REOPENED, type ClipLoss, type LiveAccess, type LiveClips } from "./live-view.js";
 import { targetIdFor, type SessionEntry, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { CoordinationStore } from "./coordination.js";
 
@@ -139,7 +139,7 @@ export interface AccessPointContext {
    * asked for, and the processes connected agents run in, up to their
    * terminals, which no clip shows. Absent, no clip is taken.
    */
-  readonly liveView?: { readonly source: CaptureSource; readonly clips: LiveClips; readonly marks: LiveMarks; readonly grants: LiveGrants; readonly agentHosts: () => Promise<number[]> };
+  readonly liveView?: { readonly source: CaptureSource; readonly clips: LiveClips; readonly marks: LiveMarks; readonly grants: LiveGrants; readonly agentHosts: () => Promise<number[]>; readonly appGone?: () => boolean };
   /**
    * Where a request was answered in a live person view in a terminal: `yam
    * access watch` (W5-1126; the owner, 2026-11-04: "Cover the watch too") or
@@ -2871,6 +2871,8 @@ async function admitLiveClip(ctx: AccessPointContext, connection: Connection, ar
   if (live === undefined || missing !== undefined) return refuse("ADAPTER_UNAVAILABLE", `${missing!} ${NO_CLIP}`, never);
   // Before the person is asked, and before a clip is counted: with no app to show the sign, none is taken.
   if (!live.marks.possible()) return refuse("ADAPTER_UNAVAILABLE", NO_MARK_APP, OPEN_YAM);
+  // Nor by a broker whose own app has gone: macOS would end the helper as it starts.
+  if (live.appGone?.() === true) return refuse("ADAPTER_UNAVAILABLE", YAM_REOPENED);
   if (live.clips.busy(agent.configuration)) return refuse("CONTROL_BUSY", CLIP_BUSY);
   const limited = live.clips.count(agent.configuration, (ctx.now ?? Date.now)());
   if (limited !== undefined) return refuse("CONTROL_BUSY", tooManyClips(limited.wait), undefined, { kind: "live-view-limit", waitSeconds: limited.wait });

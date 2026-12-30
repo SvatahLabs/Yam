@@ -31,6 +31,8 @@ export const MAC_USES: Readonly<Record<(typeof MAC_PERMISSIONS)[number], string>
 export interface BrokerUnder {
   readonly under: "yam" | "other" | "none";
   readonly where?: string;
+  /** For `other`: a copy of Yam that has closed left it. */
+  readonly left?: boolean;
   readonly platform: string;
 }
 
@@ -56,6 +58,8 @@ export function setupStatus(os: AccessState["os"], broker: BrokerUnder): SetupSt
       ? mac
         ? "Computer control runs inside Yam, so the macOS permissions it needs are Yam's."
         : "Computer control runs inside Yam."
+      : broker.under === "other" && broker.left === true
+        ? "Yam was closed while an agent was connected, and that agent still uses the computer control it left running. Live view does not work there. When the agent's session ends, Yam takes over by itself."
       : broker.under === "other"
         ? mac
           ? `${started}, so macOS checks that program's permissions instead of Yam's. ${takeOver}`

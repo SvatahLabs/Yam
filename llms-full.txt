@@ -161,6 +161,9 @@ nothing moves, take a screenshot instead.
   person to answer that message, then ask for the clip again.
 - One clip at a time, six a minute. A lasting permission gives thirty clips,
   then the person is asked again.
+- If Yam was closed and opened again while you had a session, a clip is
+  refused and says so. Close the session, wait five seconds, connect again, then
+  ask again.
 
 ## Using yam from your shell
 

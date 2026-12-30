@@ -70,6 +70,8 @@ interface Taken {
 }
 let taken: Taken[] = [];
 let missing: string | undefined;
+/** Whether the copy of Yam that started the broker has closed. */
+let appGone = false;
 /** What Yam's app does when it is told of a clip: the sign goes up in a window of the app's, unless a case says otherwise. */
 type Told = Record<string, unknown> & { kind: string; clip: string };
 const SIGN = { id: 900, pid: 600 };
@@ -132,6 +134,7 @@ beforeAll(async () => {
     platform: "darwin",
     askWaitMs: 5_000,
     now: () => Date.now() + clock,
+    appGone: () => appGone,
     captureSource: source,
     liveMark: { waitMs: 400, leadMs: 20 },
     registeredAdapters: ["display"],
@@ -581,6 +584,30 @@ describe("a source that ends, fails or says something wrong", () => {
     const { clip } = await ready();
     missing = "Live view needs the Yam app.";
     expect(await clip()).toMatchObject({ status: "refused", error: { code: "ADAPTER_UNAVAILABLE", next: { kind: "do-not-retry" } } });
+  });
+});
+
+describe("when Yam was closed and opened again, and the closed copy's broker is still here", () => {
+  afterEach(() => void (appGone = false));
+  it("nobody is asked, nothing is started, and the agent is told how to go on", async () => {
+    const { clip } = await ready();
+    appGone = true;
+    const answer = await clip();
+    expect(answer).toMatchObject({ status: "refused", error: { code: "ADAPTER_UNAVAILABLE", message: expect.stringMatching(/closed and opened again.*surface_close.*connect again/) } });
+    expect(answer.error?.next).toBeUndefined();
+    noPicture(answer);
+    expect(taken).toEqual([]);
+    expect(await pending()).toEqual([]);
+  });
+  it("Yam not open at all is still said first", async () => {
+    const { clip } = await ready();
+    appGone = true;
+    await openApp();
+    try {
+      expect(await clip()).toMatchObject({ status: "refused", error: { message: expect.stringMatching(/needs Yam's app open/), next: { kind: "tell-person" } } });
+    } finally {
+      openApp = await openTheApp();
+    }
   });
 });
 

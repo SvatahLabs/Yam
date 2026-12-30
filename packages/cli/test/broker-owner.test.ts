@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { catalogueFingerprint } from "@svatah/yam-contract";
 import { isProcessAlive, readBrokerDescriptor, removeBrokerDescriptor, writeBrokerDescriptor, type AppOwner, type BrokerDescriptor } from "@svatah/yam-surface-control";
-import { adoptBroker, anotherBuildSentence, connectToBroker, forgetAdoptionLooked, openAppArgv, type BrokerOwnerSeams } from "../src/commands/surface-control.js";
+import { adoptBroker, anotherBuildSentence, connectToBroker, forgetAdoptionLooked, openAppArgv, takeOverLeftBroker, type BrokerOwnerSeams } from "../src/commands/surface-control.js";
 import { findYamApp, INSTALLED_APP } from "../src/app-owner-live.js";
 
 const posix = process.platform !== "win32";
@@ -394,6 +394,59 @@ describe.runIf(posix)("the app adopts, at start, a broker it does not hold (D3)"
     } }) });
     expect(adopted).toEqual([]);
     expect(found.url).toBe(terminals.url);
+  });
+});
+
+describe.runIf(posix)("the app takes over, later, the broker a closed copy of Yam left (guest, 2026-12-29)", () => {
+  /** A pid that was a process and is none now. */
+  const closed = async (): Promise<number> => {
+    const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+    await new Promise((done) => child.once("exit", done));
+    return child.pid!;
+  };
+  /** The left broker, and the seams that hand it over and start the app's own. */
+  async function left(appPid: number | undefined, sessions: () => number) {
+    const old = await fakeBroker();
+    writeBrokerDescriptor({ ...old, ...(appPid === undefined ? {} : { appPid }) });
+    const theApps = await fakeBroker();
+    const adopted: Array<[string, boolean | undefined]> = [];
+    const fake = seams({
+      sessionsOn: async () => sessions(),
+      adopt: async (broker, quiet) => {
+        adopted.push([broker.url, quiet]);
+        removeBrokerDescriptor();
+        return true;
+      },
+      spawnBroker: () => {
+        writeBrokerDescriptor({ ...theApps, appPid: process.pid });
+        return { exitCode: null, unref: () => undefined };
+      },
+    });
+    return { old, theApps, adopted, fake };
+  }
+
+  it("not while a session is open, and as soon as none is; the next one is there at once", async () => {
+    let sessions = 1;
+    const { old, theApps, adopted, fake } = await left(await closed(), () => sessions);
+    expect(await takeOverLeftBroker(quiet, fake, process.pid)).toBe(false);
+    expect(readBrokerDescriptor()?.url).toBe(old.url);
+    sessions = 0;
+    expect(await takeOverLeftBroker(quiet, fake, process.pid)).toBe(true);
+    expect(adopted).toEqual([[old.url, true]]);
+    expect(readBrokerDescriptor()?.url).toBe(theApps.url);
+    // Its own is left alone.
+    expect(await takeOverLeftBroker(quiet, fake, process.pid)).toBe(false);
+    expect(adopted).toHaveLength(1);
+  });
+
+  it("never one another running copy holds, nor one a terminal started, nor for a process that is not the app's service", async () => {
+    const running = await left(aProcess(), () => 0);
+    expect(await takeOverLeftBroker(quiet, running.fake, process.pid)).toBe(false);
+    const terminals = await left(undefined, () => 0);
+    expect(await takeOverLeftBroker(quiet, terminals.fake, process.pid)).toBe(false);
+    const mine = await left(await closed(), () => 0);
+    expect(await takeOverLeftBroker(quiet, mine.fake)).toBe(false);
+    expect([...running.adopted, ...terminals.adopted, ...mine.adopted]).toEqual([]);
   });
 });
 

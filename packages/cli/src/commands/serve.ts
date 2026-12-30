@@ -30,7 +30,7 @@ import {
 } from "../service-api.js";
 import { surfaceRoutes } from "../surface-routes.js";
 import { accessRoutes, subscribeAccess } from "../access-routes.js";
-import { connectToBroker } from "./surface-control.js";
+import { connectToBroker, watchForLeftBroker } from "./surface-control.js";
 import { DECIDED_ELSEWHERE, decideBroker, readClients } from "@svatah/yam-surface-control";
 import { runProject } from "./run.js";
 import { newRunId } from "@svatah/yam-runtime";
@@ -189,8 +189,10 @@ export async function serveCommand(args: ParsedArgs, io: CommandIo): Promise<Exi
       "  Ctrl-C to stop.",
   );
 
+  const stopLooking = watchForLeftBroker({ out: () => undefined, err: () => undefined });
   await new Promise<void>((resolve) => {
     const stop = (): void => {
+      stopLooking();
       void service.close().then(resolve);
     };
     process.once("SIGINT", stop);
