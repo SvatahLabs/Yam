@@ -293,8 +293,11 @@ export function canAskHarness(capabilities: { readonly elicitation?: object } | 
  * the terminal's name: Claude Code shows an answer's title whole, where the
  * message below its first three lines is folded away, and the owner chose it
  * not knowing it let the agent see, click and type in their own terminal.
+ *
+ * Live view offers no handover: a handover never covers it, and the owner,
+ * asked only for a clip, gave the whole computer with the first answer.
  */
-function harnessAnswers(kind: HarnessFormKind, agent: string, terminal = false, terminalName?: string): Array<{ readonly const: HarnessAnswer; readonly title: string }> {
+function harnessAnswers(kind: HarnessFormKind, agent: string, terminal = false, terminalName?: string, live = false): Array<{ readonly const: HarnessAnswer; readonly title: string }> {
   const who = agent === "" ? "the agent" : agent;
   const where = terminalName === undefined || terminalName === "" ? "your terminal" : yourTerminal(terminalName);
   const all: Array<{ readonly const: HarnessAnswer; readonly title: string }> = [
@@ -304,7 +307,7 @@ function harnessAnswers(kind: HarnessFormKind, agent: string, terminal = false, 
     { const: "deny", title: "Deny" },
   ];
   // Once only for a held call (HX-01); a request for a handover is answered by one, or no.
-  const offered = all.filter((one) => (kind === "call" || one.const !== "once") && (kind !== "handover" || one.const === "handover" || one.const === "deny"));
+  const offered = all.filter((one) => !(live && kind !== "handover" && one.const === "handover") && (kind === "call" || one.const !== "once") && (kind !== "handover" || one.const === "handover" || one.const === "deny"));
   // In a terminal (YB-25): no handover, which does not cover it, and Deny first, as the default.
   return terminal && kind !== "handover" ? [...offered.filter((one) => one.const === "deny"), ...offered.filter((one) => one.const !== "deny" && one.const !== "handover")] : offered;
 }
@@ -321,7 +324,7 @@ export type HarnessFormKind = "call" | "request" | "handover";
  * title, and an optional reason. The SDK checks an accepted form against it
  * before this server reads it.
  */
-export function harnessForm(kind: HarnessFormKind = "call", agent = "", options: { readonly terminal?: boolean; readonly terminalName?: string } = {}) {
+export function harnessForm(kind: HarnessFormKind = "call", agent = "", options: { readonly terminal?: boolean; readonly terminalName?: string; readonly live?: boolean } = {}) {
   const terminal = options.terminal === true && kind !== "handover";
   return {
     type: "object" as const,
@@ -330,7 +333,7 @@ export function harnessForm(kind: HarnessFormKind = "call", agent = "", options:
         type: "string" as const,
         title: "Your answer",
         description: "Whether the agent may do this.",
-        oneOf: harnessAnswers(kind, agent, terminal, options.terminalName).map((one) => ({ const: one.const, title: one.title })),
+        oneOf: harnessAnswers(kind, agent, terminal, options.terminalName, options.live).map((one) => ({ const: one.const, title: one.title })),
         ...(terminal ? { default: "deny" } : {}),
       },
       reason: {
@@ -524,6 +527,11 @@ export function asksInTerminal(ask: AskerView | undefined): boolean {
   return Array.isArray(sensitive) && sensitive.includes("terminals");
 }
 
+/** Whether an ask is for live view, alone or with more: it is answered for itself, never by a handover. */
+export function asksForLiveView(ask: AskerView | undefined): boolean {
+  return ask !== undefined && ask.handover !== true && ask.asks.some((one) => one.permission === "screen.live");
+}
+
 /**
  * The terminal an ask would act in, by the name the broker gave it ("your
  * terminal (iTerm2)"), for the form's answers (YB-30); none from a broker
@@ -548,7 +556,7 @@ export function terminalNamed(ask: AskerView | undefined): string | undefined {
 export function harnessPrompt(ask: AskerView | undefined, agent: string, options: { readonly once: boolean }) {
   return {
     message: harnessQuestion(ask, agent, options),
-    requestedSchema: harnessForm(ask?.handover === true ? "handover" : options.once ? "call" : "request", agent, { terminal: asksInTerminal(ask), terminalName: terminalNamed(ask) }),
+    requestedSchema: harnessForm(ask?.handover === true ? "handover" : options.once ? "call" : "request", agent, { terminal: asksInTerminal(ask), terminalName: terminalNamed(ask), live: asksForLiveView(ask) }),
   };
 }
 
@@ -574,15 +582,20 @@ export function harnessQuestion(ask: AskerView | undefined, agent: string, optio
   const short = agent === "" ? "the agent" : agent;
   const handover = ask?.handover === true;
   const terminal = !handover && asksInTerminal(ask);
+  const live = asksForLiveView(ask);
   const choices = handover
     ? "Hand it over until the agent disconnects, or deny it."
     : terminal
       ? options.once === false
         ? "Deny it (the default), or allow it until the agent disconnects."
         : "Deny it (the default), allow it once, or allow it until the agent disconnects."
-      : options.once === false
-        ? "Hand it over, allow it until the agent disconnects, or deny it."
-        : "Hand it over, allow it once, allow it until the agent disconnects, or deny it.";
+      : live
+        ? options.once === false
+          ? "Allow it until the agent disconnects, or deny it."
+          : "Allow it once, allow it until the agent disconnects, or deny it."
+        : options.once === false
+          ? "Hand it over, allow it until the agent disconnects, or deny it."
+          : "Hand it over, allow it once, allow it until the agent disconnects, or deny it.";
   if (ask === undefined) return `${who} asks for your permission to use this computer through Yam, and Yam did not say for what.\n${stopLine()}\n\n${handoverParagraph(short)}\n\n${choices}`;
   const reason = (ask.reason as { readonly text?: unknown } | undefined)?.text;
   const said = typeof reason === "string" && reason.trim() !== "" ? [`The agent's reason, in its own words: “${reason}”`] : [];
@@ -641,7 +654,7 @@ export function harnessQuestion(ask: AskerView | undefined, agent: string, optio
     riskLine(ask),
     ...said,
   ];
-  lines.push("", handoverParagraph(short), "", choices);
+  lines.push(...(live ? [] : ["", handoverParagraph(short)]), "", choices);
   return lines.join("\n");
 }
 

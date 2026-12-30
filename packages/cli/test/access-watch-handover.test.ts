@@ -132,6 +132,12 @@ describe("the watch's keys for a handover (D2)", () => {
     expect(approveLine("ar_1", undefined).join(" ")).not.toContain("--handover");
   });
 
+  it("offers no handover for live view, which a handover never gives", () => {
+    const keys = answerKeys({ batch: "sha256:5f1c", asks: [{ permission: "screen.live", scope: ["Safari"] }] }, true);
+    expect(keys).not.toContain("[h]");
+    for (const kept of ["[o] allow once", "[t] allow until it disconnects", "[n] no", "[A] allow always"]) expect(keys).toContain(kept);
+  });
+
   it("says, once handed over, everything it gives and what it leaves as it was", () => {
     const said = answeredLine("h", "claude-code", REQUEST);
     expect(said).toMatch(/^Handed over until it disconnects: claude-code may see everything on your screen; .*start programs as you/);

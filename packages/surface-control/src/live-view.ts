@@ -97,6 +97,7 @@ export interface ClipRecord {
   readonly applications: readonly string[];
   readonly display: number;
   readonly secondsAsked: number;
+  /** How long the whole call took, the wait for the sign included; the clip an agent gets says only what its pictures cover. */
   readonly ranMs: number;
   readonly frames: number;
   readonly bytes: number;
@@ -238,7 +239,9 @@ export async function dispatchLiveClip(ctx: ClipContext, input: { readonly sessi
     /* From here to the answer nothing is awaited. */
     if (ctx.signal?.aborted === true) return cutShort(callLost(ctx.signal));
     const bytes = outcome.frames.reduce((sum, one) => sum + Math.floor((one.jpeg.length * 3) / 4), 0);
-    const ranMs = Math.max(0, clock() - began);
+    const took = Math.max(0, clock() - began);
+    // The time the pictures cover, not the wait for the sign and the helper: an agent told 4.1 s of a 3 s clip looked for what it had missed.
+    const ranMs = outcome.reason === "full" ? outcome.frames[outcome.frames.length - 1]!.t : live.shape.seconds * 1_000;
     const clip: LiveClip = {
       reason: outcome.reason,
       changed: outcome.changed,
@@ -254,7 +257,7 @@ export async function dispatchLiveClip(ctx: ClipContext, input: { readonly sessi
     } catch {
       return none("OUTCOME_UNKNOWN", "record", "Yam could not write this clip in its record, so there are no pictures.");
     }
-    const answer = successEnvelope(requestId, input.session, { clip }, ranMs) as unknown as Record<string, unknown>;
+    const answer = successEnvelope(requestId, input.session, { clip }, took) as unknown as Record<string, unknown>;
     recorded.add(answer);
     return answer;
   } finally {

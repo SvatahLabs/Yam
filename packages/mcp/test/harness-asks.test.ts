@@ -454,6 +454,21 @@ describe("the harness's form (D1, D2)", () => {
     expect(harnessPrompt(undefined, "claude-code", { once: false }).requestedSchema).toEqual(harnessForm("request", "claude-code"));
   });
 
+  it("offers no handover for live view, in the form or the message: the owner, asked for a clip, gave the whole computer", () => {
+    const ask = {
+      asks: [{ permission: "screen.live" as const, scope: ["Safari"] }],
+      preview: ["see Safari live for a few seconds at a time"],
+      risk: "high" as const,
+      expiresAt: "2026-12-29T19:00:00.000Z",
+    };
+    const answers = (once: boolean) => harnessPrompt(ask as never, "claude-code", { once }).requestedSchema.properties.answer.oneOf.map((one) => one.const);
+    expect(answers(true)).toEqual(["once", "session", "deny"]);
+    expect(answers(false)).toEqual(["session", "deny"]);
+    expect(harnessQuestion(ask as never, "claude-code")).not.toMatch(/hand (it )?over/i);
+    expect(harnessQuestion(ask as never, "claude-code")).toMatch(/\nAllow it once, allow it until the agent disconnects, or deny it\.$/);
+    expect(harnessQuestion(ask as never, "claude-code", { once: false })).toMatch(/\nAllow it until the agent disconnects, or deny it\.$/);
+  });
+
   it("offers an agent's own request a handover, until it disconnects, or no: no call is held on it to allow once (HX-01)", () => {
     expect(HARNESS_REQUEST_FORM.properties.answer.oneOf).toEqual([
       { const: "handover", title: "Hand over: let the agent use this computer until it disconnects" },

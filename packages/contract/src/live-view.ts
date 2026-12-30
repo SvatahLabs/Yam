@@ -49,7 +49,7 @@ export const liveClipSchema = z.object({
   reason: z.enum(["time", "full"]),
   /** Whether anything in it changed after the first frame. */
   changed: z.boolean(),
-  /** How long it ran, in milliseconds. */
+  /** How much time it covers, in milliseconds: from its start to its end, without the wait before it. */
   ranMs: z.number().nonnegative(),
   /** What was given, after the limits. */
   given: z.object({ seconds: z.number(), fps: z.number(), maxLongEdge: z.number() }),

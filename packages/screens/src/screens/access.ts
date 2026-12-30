@@ -140,6 +140,8 @@ export interface AccessRequestRow {
   readonly askedIn?: string;
   /** It asks for a handover (D2): answered by handing over, or no. */
   readonly handover?: true;
+  /** It asks for live view, which a handover never gives: no view offers one as an answer to it. */
+  readonly live?: true;
   /**
    * While the agent that asks is stopped — every agent, or this one — what an
    * answer does then, in words, said above the answers (design §8; W2U-12).
@@ -918,6 +920,7 @@ function requestRow(
     // Asked in the harness's prompt (D1), and for a handover (D2), as the broker keeps it.
     ...(typeof (raw["askedIn"] as { harness?: unknown } | undefined)?.harness === "string" ? { askedIn: (raw["askedIn"] as { harness: string }).harness } : {}),
     ...(raw["handover"] === true ? { handover: true as const } : {}),
+    ...(permissions.includes("screen.live") ? { live: true as const } : {}),
     ...(whileStop === undefined ? {} : { stopped: whileStop }),
     ...(saidAsks.some((one) => hasHidden(one.scope)) || would.some(hasHidden) || yamDoes.some(hasHidden) || risks.some(hasHidden) ? { hidden: HIDDEN_CHARACTERS } : {}),
   };

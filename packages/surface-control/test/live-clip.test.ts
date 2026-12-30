@@ -449,6 +449,20 @@ describe("what a clip may show", () => {
     expect((await answerNext("deny")).asks).toEqual([{ permission: "screen.live", scope: ["Notes"] }]);
     noPicture(await clip);
   });
+  it("says how much time its pictures cover, not how long the person and the sign took", async () => {
+    const { who, session } = await ready();
+    const lengthOf = async (index: number, extra: Record<string, unknown>): Promise<number> => {
+      const asking = call(who, "live_clip", { session, applications: ["Notes"], seconds: 3 });
+      if (index === 1) await answerNext("approve", { until: "disconnect" });
+      const one = await nth(index);
+      clock += 1_500;
+      whole(one, extra);
+      return ((await asking) as unknown as { result: { clip: { ranMs: number } } }).result.clip.ranMs;
+    };
+    expect(await lengthOf(1, {})).toBe(3_000);
+    // Full before its time was up: to its last picture.
+    expect(await lengthOf(2, { reason: "full" })).toBe(250);
+  });
   it("when its own request is answered with a handover, is allowed for the applications it named and no other", async () => {
     const { who, session } = await ready();
     const first = call(who, "live_clip", { session, applications: ["Notes"], seconds: 1 });

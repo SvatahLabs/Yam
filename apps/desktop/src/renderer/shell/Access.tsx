@@ -483,9 +483,10 @@ function Decisions(props: {
           {/*
             Hand over (D2): what the harness's form offers first, here for a
             client whose only place is Yam's window, first among the more
-            answers so the small window's first row keeps its room.
+            answers so the small window's first row keeps its room. Not for
+            live view, which a handover never gives.
           */}
-          <Button id={`${props.prefix}-hand-over`} label="Hand over until it disconnects" disabled={inert || unread > 0} title={holdWhy ?? HAND_OVER_TITLE} {...inView} onPress={decide("access.approve", { handover: true })} />
+          {request.live === true ? null : <Button id={`${props.prefix}-hand-over`} label="Hand over until it disconnects" disabled={inert || unread > 0} title={holdWhy ?? HAND_OVER_TITLE} {...inView} onPress={decide("access.approve", { handover: true })} />}
           <Button id={`${props.prefix}-allow-hour`} label="Allow for an hour" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "1h" })} />
           {paired ? <Button id={`${props.prefix}-allow-always`} label="Allow always" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "always" })} /> : null}
           <Button id={`${props.prefix}-deny-always`} label="Deny always" variant="danger" {...inView} onPress={decide("access.deny", { for: "always" })} />

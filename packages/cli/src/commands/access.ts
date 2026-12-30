@@ -1154,6 +1154,9 @@ export function watchingLine(name: string, mark: string, apps: readonly string[]
   return `${name}${mark} is watching ${apps.length === 0 ? "your screen" : apps.join(", ")}. ^x stops every agent.`;
 }
 
+/** Whether a request asks for live view, alone or with more. */
+const asksLive = (request: { readonly asks?: Asked }): boolean => request.asks?.some((one) => one.permission === "screen.live") === true;
+
 /**
  * The keys a request is answered with, on the line under it (design §7.1,
  * §16.3). `[o]` only for a request a waiting call made (W2U-11): the broker
@@ -1162,12 +1165,13 @@ export function watchingLine(name: string, mark: string, apps: readonly string[]
  * `[A]` only for a paired agent's (W2-30). `[h]` hands the computer over
  * (D2), as Yam's window offers it: first among the answers past allow and no,
  * as it is first under its More answers; and, for a request that asks for a
- * handover, in the place of `[t]`, with no other allow.
+ * handover, in the place of `[t]`, with no other allow. Not for a request for
+ * live view, which a handover never gives.
  */
-export function answerKeys(request: { readonly batch?: string; readonly handover?: true }, paired: boolean): string {
+export function answerKeys(request: { readonly batch?: string; readonly handover?: true; readonly asks?: Asked }, paired: boolean): string {
   if (request.handover === true) return "  [h] hand over until it disconnects  [n] no  [N] no, for good  [^x] stop every agent  [q] leave";
   const once = typeof request.batch === "string" && request.batch !== "";
-  return `  ${once ? "[o] allow once  " : ""}[t] allow until it disconnects  [n] no  [h] hand over until it disconnects${paired ? "  [A] allow always" : ""}  [N] no, for good  [^x] stop every agent  [q] leave`;
+  return `  ${once ? "[o] allow once  " : ""}[t] allow until it disconnects  [n] no${asksLive(request) ? "" : "  [h] hand over until it disconnects"}${paired ? "  [A] allow always" : ""}  [N] no, for good  [^x] stop every agent  [q] leave`;
 }
 
 /**
@@ -1676,6 +1680,7 @@ async function watch(own: BrokerAddress, given: CommandIo, json = false): Promis
     const once = typeof first.request.batch === "string" && first.request.batch !== "";
     // A request for a handover is answered by one, or no (D2), as Yam's window offers it: its other allows send nothing.
     if (first.request.handover === true && (key === "o" || key === "t" || key === "A")) return "It asks for a handover, which lasts until it disconnects: [h] hands this computer over, [n] refuses.";
+    if (key === "h" && asksLive(first.request)) return `A handover never gives live view: ${once ? "[o] or [t]" : "[t]"} allows it, [n] refuses.`;
     if (key === "A" && !first.paired) return `Always is only for an agent you paired, and this one is not: ${once ? "[o] or [t]" : "[t]"} allows it for now.`;
     // *Once* only for a request a waiting call made (W2U-11): sent for any other, the broker refuses it.
     if (key === "o" && !once) return "Once is only for a request made by a call that is waiting, and this one was asked ahead: [t] allows it until it disconnects.";
