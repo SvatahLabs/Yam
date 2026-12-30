@@ -27,8 +27,8 @@ export interface FrameSource {
   windows(): Promise<WindowInfo[]>;
   /**
    * The whole monitor, and the window table as it was read under the same grab.
-   * `revealed` names the windows the frame will show, from the listing before:
-   * a source that reads shapes from the capture reads where each paints.
+   * `revealed` names the windows the frame will show within its region, from the
+   * listing before: a source that reads shapes from the capture reads where each paints.
    */
   capture(monitor: string, options?: { readonly revealed?: readonly string[] }): Promise<{ readonly image: RawImage; readonly windows: readonly WindowInfo[] }>;
   /**
@@ -95,6 +95,9 @@ export function sameTable(listed: readonly WindowInfo[], captured: readonly Wind
   return a.every((one, index) => key(one) === key(b[index]!));
 }
 
+/** Whether two boxes share a pixel. */
+const meets = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
 const box = (b: Box): string => `${String(b.x)},${String(b.y)},${String(b.width)},${String(b.height)}`;
 
 export async function takeFrame(
@@ -129,8 +132,15 @@ export async function takeFrame(
      * window paints: macOS lists a window with a transparent part as its whole
      * box, and another application's window showed through it (the guest's
      * shape-mask case).
+     *
+     * Only those with a pixel in the region: reading a shape takes a picture of
+     * the window, and one on another display, or outside a zoom, changes no
+     * pixel of this frame. The table kept with the frame says whose shape was
+     * not read, for a point outside the region (`shapeUnread`).
      */
-    const revealed = before.filter((one) => one.visible && revealable(one, guard) === undefined).map((one) => one.id);
+    const shown = before.filter((one) => one.visible && revealable(one, guard) === undefined);
+    const revealed = shown.filter((one) => meets(one.frameBounds ?? one.bounds, region)).map((one) => one.id);
+    const outside = new Set(source.shapesFromCapture === true ? shown.map((one) => one.id).filter((id) => !revealed.includes(id)) : []);
     const { image, windows } = await clockedAsync("frame.capture", () => source.capture(monitor.id, source.shapesFromCapture === true ? { revealed } : undefined), (got) => ({ width: got.image.width, height: got.image.height, revealed: revealed.length }));
     if (!clocked("frame.compare", () => sameTable(before, windows, { withoutShapes: source.shapesFromCapture === true }))) continue;
     const masked = clocked("frame.mask", () => maskImage(image, { x: m.x, y: m.y }, windows, guard));
@@ -140,7 +150,8 @@ export async function takeFrame(
     const now = options.now?.() ?? Date.now();
     const frame = makeFrame({ display: monitor.id, region, plan, masked: frameMasked(masked, { x: m.x, y: m.y }, region, plan), takenAt: new Date(now) });
     const png = clocked("frame.encode", () => encodePng(scaled), (bytes) => ({ bytes: bytes.length, attempt }));
-    return { record: { frame, configuration, windows, takenAtMs: now }, png, attempts: attempt };
+    const kept = outside.size === 0 ? windows : windows.map((one) => (outside.has(one.id) && one.shape === undefined ? { ...one, shapeUnread: true as const } : one));
+    return { record: { frame, configuration, windows: kept, takenAtMs: now }, png, attempts: attempt };
   }
   throw new FrameRefused(
     "changed during capture",

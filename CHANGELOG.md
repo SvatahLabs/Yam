@@ -22,6 +22,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   3775. The pictures of one frame are taken up to four at a time, and decoding and compressing them takes less time.
   What is masked is unchanged. Not measured on a real display. A screenshot's PNG file is compressed less, so it can
   be larger.
+- **A zoomed screenshot on macOS takes no picture of a window outside the zoom**, nor a screenshot of one display of a
+  window on another. The windows it shows are masked as before. How much time it saves is not measured.
 
 ### Fixed
 
