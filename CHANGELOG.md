@@ -7,6 +7,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Fixed
+
+- **`yam eval self` keeps its result when it cannot tidy up.** It deleted the temporary profile of the app it had
+  tested while the app's broker was still closing, and an error there ended the command before it wrote its report. It
+  now waits for them to end and tries the delete again; a folder it still cannot delete is named on stderr, and the
+  report is written. The nightly self-parity check says "disagreed" only when the report names a disagreement; when
+  the command itself failed, it says that.
+
 ## [0.2.16] — 2026-12-31
 
 ### Security

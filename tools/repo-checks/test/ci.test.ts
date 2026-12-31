@@ -11,7 +11,10 @@
  * Refs: REQ-NFR-7, T0.2, T3.4, T3.6, T4.2, T6.1, T6.2, T6.4, T7.2, T9.3, T11.5, T12.1, T13.2, T23.
  */
 import { describe, expect, it } from "vitest";
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parse } from "yaml";
 import { fromRoot } from "../src/repo.js";
 
@@ -371,6 +374,71 @@ describe("the CI workflow (T0.2, T13.2)", () => {
     expect(script).toContain("::error::");
     expect(script).not.toContain("exit 0");
     expect(script).toContain('exit "$code"');
+  });
+
+  /*
+   * Run 52946310768 (2026-12-31): the command crashed while tidying up, exited
+   * 1 with no report, and the step said the oracles had disagreed. This runs
+   * the step's own script with a `node` that answers as each case would.
+   */
+  describe.skipIf(process.platform === "win32")("what the self-parity step says when the gate fails", () => {
+    const script = github.jobs["self-parity"]!.steps.find((one) => one.name === "Self parity")!.run!;
+    const NOT_CONFORMANT = "**Not conformant.**";
+
+    function step(answer: { code: number; report?: string; summary?: string }): { status: number | null; said: string } {
+      const dir = mkdtempSync(join(tmpdir(), "yam-self-parity-step-"));
+      try {
+        const report = join(dir, "report");
+        if (answer.report !== undefined) writeFileSync(report, answer.report);
+        writeFileSync(
+          join(dir, "node"),
+          "#!/bin/sh\n" +
+            'while [ "$1" != "--report" ]; do shift; done\n' +
+            `if [ -f "${report}" ]; then cp "${report}" "$2"; fi\n` +
+            `echo "${answer.summary ?? ""}"\nexit ${answer.code}\n`,
+          { mode: 0o755 },
+        );
+        const ran = spawnSync("bash", ["-e", "-o", "pipefail", "-c", script], {
+          encoding: "utf8",
+          env: { ...process.env, PATH: `${dir}:${process.env["PATH"] ?? ""}`, RUNNER_TEMP: dir },
+        });
+        return { status: ran.status, said: ran.stdout };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    it("says the oracles disagreed when the report says so", () => {
+      const { status, said } = step({ code: 1, report: `# The gate\n\n${NOT_CONFORMANT} 1 disagreement(s)\n` });
+      expect(status).toBe(1);
+      expect(said).toContain("::error::Yam and an external oracle disagreed");
+      // The words it looks for are the ones the command writes.
+      expect(readFileSync(fromRoot("packages/cli/src/commands/eval-self.ts"), "utf8")).toContain(NOT_CONFORMANT);
+    });
+
+    it("says the command failed when it ended before its report", () => {
+      const { status, said } = step({ code: 1 });
+      expect(status).toBe(1);
+      expect(said).toContain("::error::The self-parity command failed (exit 1) before it wrote its report");
+      expect(said).not.toContain("disagreed");
+    });
+
+    it("says the command failed when its report has no disagreement in it", () => {
+      const { status, said } = step({ code: 2, report: "**100 percent agreement** over the 9 check(s)\n" });
+      expect(status).toBe(2);
+      expect(said).toContain("::error::The self-parity command failed (exit 2) after it wrote a report");
+      expect(said).not.toContain("disagreed");
+    });
+
+    it("passes a conformant run, and fails one that compared nothing", () => {
+      expect(step({ code: 0, summary: "self parity: 100% agreement over 9 check(s)" })).toEqual({
+        status: 0,
+        said: "self parity: 100% agreement over 9 check(s)\n",
+      });
+      const nothing = step({ code: 0, summary: "self parity: 100% agreement over 0 check(s)" });
+      expect(nothing.status).toBe(1);
+      expect(nothing.said).toContain("::error::No check was reached by both sides");
+    });
   });
 
   it("runs the Java runtime against the published fixture (T6.4, REQ-STD-3)", () => {
