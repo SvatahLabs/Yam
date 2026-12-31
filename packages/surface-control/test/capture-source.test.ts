@@ -18,6 +18,11 @@ const FRAME = { t: 0, width: 640, height: 400, windows: [{ id: 7, pid: 200, x: 0
 const STARTED = JSON.stringify({ format: 2, kind: "started", at: 1, width: 640, height: 400, scale: 2 });
 const clip = (extra: Record<string, unknown> = {}): string => JSON.stringify({ format: 2, kind: "clip", reason: "time", changed: true, frames: [FRAME], ...extra });
 
+/** What Windows gives a program started with an empty environment all the same (libuv puts these back). */
+const WINDOWS_OWN = ["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "PATH", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "USERDOMAIN", "USERNAME", "USERPROFILE", "WINDIR"];
+/** The names a stand-in was given, without those its system adds by itself. */
+const given = (names: string[]): string[] => (process.platform === "win32" ? names.filter((one) => !WINDOWS_OWN.includes(one.toUpperCase())) : names);
+
 let n = 0;
 /** A stand-in helper: it reads its line into a file, then does what `body` says with `say(text)`. */
 function helper(body: string): { args: string[]; line: () => string; env: () => string; closed: string } {
@@ -51,7 +56,8 @@ describe("the helper as a source", () => {
     expect(outcome).toEqual({ kind: "clip", reason: "time", changed: true, frames: [FRAME] });
     expect(stand.line().split("\n")).toHaveLength(2);
     expect(JSON.parse(stand.line())).toEqual({ format: 2, ...ASKED });
-    expect(JSON.parse(stand.env())).toEqual({ argv: [], env: [] });
+    const seen = JSON.parse(stand.env()) as { argv: string[]; env: string[] };
+    expect({ argv: seen.argv, env: given(seen.env) }).toEqual({ argv: [], env: [] });
   });
   it("closes the helper's input at once when the clip is closed, and gives no frame", async () => {
     const stand = helper(say(STARTED));
