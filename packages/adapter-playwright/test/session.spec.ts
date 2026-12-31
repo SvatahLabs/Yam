@@ -36,6 +36,7 @@ import {
   registerPlaywrightAdapter,
   translate,
 } from "../src/index.js";
+import type { Page } from "playwright";
 import { expect, refByTestId, test } from "./fixtures.js";
 
 test.describe("pick: a person's click as an element (Draft 2.21, REQ-REC-12)", () => {
@@ -448,6 +449,56 @@ test.describe("screenshots and masking (REQ-NFR-6)", () => {
     // attributes, and an adapter artefact would end up in every fingerprint.
     const attrs = (await surface.describe(password)).attrs;
     expect(Object.keys(attrs)).not.toContain("data-yam-mask");
+  });
+
+  /*
+   * Chromium has no frame yet just after a page opens, and says so: it failed
+   * `[screenshot] screenshot writes a file` on macOS (CI run 53033776955). The
+   * page here answers with `message` for its first `times` captures, and each
+   * capture records how many elements carried the mask's mark when it was asked.
+   */
+  const failing = (surface: PlaywrightSurface, message: string, times: number): number[] => {
+    const page = (surface as unknown as { page(): Page }).page();
+    const original = page.screenshot.bind(page);
+    const marks: number[] = [];
+    page.screenshot = async (options) => {
+      marks.push(await page.locator("[data-yam-mask]").count());
+      if (marks.length <= times) throw new Error(`page.screenshot: Protocol error (Page.captureScreenshot): ${message}`);
+      return await original(options);
+    };
+    return marks;
+  };
+
+  test("a screenshot is asked again when the page has drawn no frame yet, with its masks still in place", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/login");
+    const password = await refByTestId(surface, "password");
+    const path = join(mkdtempSync(join(tmpdir(), "yam-mask-")), "again.png");
+
+    const marks = failing(surface, "Unable to capture screenshot", 2);
+    await surface.screenshot(path, [password]);
+    expect(marks).toEqual([1, 1, 1]);
+    expect(statSync(path).size).toBeGreaterThan(0);
+    expect(Object.keys((await surface.describe(password)).attrs)).not.toContain("data-yam-mask");
+  });
+
+  test("a screenshot is asked three times at most, and the masks are removed when it fails", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/login");
+    const password = await refByTestId(surface, "password");
+    const path = join(mkdtempSync(join(tmpdir(), "yam-mask-")), "never.png");
+
+    const marks = failing(surface, "Unable to capture screenshot", 3);
+    await expect(surface.screenshot(path, [password])).rejects.toThrow("Unable to capture screenshot");
+    expect(marks).toEqual([1, 1, 1]);
+    expect(Object.keys((await surface.describe(password)).attrs)).not.toContain("data-yam-mask");
+  });
+
+  test("a screenshot that fails for another reason is not asked again", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/login");
+    const path = join(mkdtempSync(join(tmpdir(), "yam-mask-")), "closed.png");
+
+    const marks = failing(surface, "Target closed", 1);
+    await expect(surface.screenshot(path)).rejects.toThrow("Target closed");
+    expect(marks).toEqual([0]);
   });
 });
 

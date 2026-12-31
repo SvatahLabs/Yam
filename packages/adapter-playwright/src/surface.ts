@@ -61,7 +61,7 @@ import {
   waitForPage,
 } from "@svatah/yam-surface";
 import { describeElement } from "./page-script.js";
-import { ViewportInput } from "./viewport.js";
+import { capturing, ViewportInput } from "./viewport.js";
 import { PICKED_ATTRIBUTE, PICKER_SCRIPT } from "./picker.js";
 import { OBSERVED_ATTRIBUTE, OBSERVER_BINDING, OBSERVER_SCRIPT, type ScriptedAction } from "./observer.js";
 import { coordsOf, locatorFor } from "./locate.js";
@@ -1652,7 +1652,7 @@ export class PlaywrightSurface implements AgentSurface {
   async screenshot(path: string, mask?: Ref[]): Promise<void> {
     const space = this.refs();
     const marked: Array<{ ref: Ref; handle: ElementHandle<Element> }> = [];
-    const locators = [];
+    const locators: Locator[] = [];
     try {
       for (const ref of mask ?? []) {
         const handle = await space.handleFor(ref).catch(() => null);
@@ -1662,10 +1662,14 @@ export class PlaywrightSurface implements AgentSurface {
         marked.push({ ref, handle });
         locators.push(this.frame().locator(`[data-yam-mask="${marker}"]`));
       }
-      await this.page().screenshot({
-        path,
-        ...(locators.length > 0 ? { mask: locators } : {}),
-      });
+      // The marks stay for every try: a capture asked again is masked as the first was.
+      const page = this.page();
+      await capturing(() =>
+        page.screenshot({
+          path,
+          ...(locators.length > 0 ? { mask: locators } : {}),
+        }),
+      );
     } finally {
       for (const { ref, handle } of marked) {
         await handle
