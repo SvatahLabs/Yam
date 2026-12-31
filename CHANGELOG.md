@@ -7,7 +7,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
-## [0.2.16] — 2026-12-29
+## [0.2.16] — 2026-12-31
 
 ### Security
 
@@ -56,8 +56,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 - **Yam's app hears its service after a quiet spell.** After five minutes in which nothing happened, the app lost the
   connection that tells it what agents do, and did not connect again until Yam was opened again: no notification of a
-  request, no mark on the screen while an agent uses it, and a tray icon that said what it last heard. The service now
-  sends a sign of life every twenty seconds, and the app connects again whenever the connection ends.
+  request, no mark on the screen while an agent uses it, and a tray icon that said what it last heard. About fifteen
+  minutes after the last use, agents could not use Yam at all: every call ended with "Yam did not start its background
+  service within 15 s" until somebody opened Yam's window. The service now sends a sign of life every twenty seconds,
+  and the app connects again whenever the connection ends.
 - **An action on a Mac application is done in the window that was read.** `surface_act` could press a control in
   another open window of the same application, a panel for example, when both had something at the same place. It now
   acts in the window that was read, and refuses when what is there is not what was read. An action takes about 60 ms
