@@ -642,8 +642,12 @@ jobs:
       - name: Put the fixtures project in the app's Recent list
         run: node scripts/seed-app-recents.mjs --my-profile
 
-      # Exit 1 is a disagreement: one oracle is wrong, and the report names both
-      # pieces of evidence. Exit 0 with no check reached by both sides is not a
+      # Exit 1 is a disagreement only when the report says so: one oracle is
+      # wrong, and the report names both pieces of evidence. A command that
+      # crashed exits 1 too, and the step called that a disagreement on
+      # 2026-12-31 (run 52946310768), with no report written at all.
+      #
+      # Exit 0 with no check reached by both sides is not a
       # pass either — "100 percent agreement over 0 checks" is a gate that
       # compared nothing, which is what a runner that can reach neither side
       # would print — so that fails the leg too, saying so.
@@ -664,8 +668,15 @@ jobs:
             | tee "$RUNNER_TEMP/self-parity/summary.txt"
           code=${PIPESTATUS[0]}
           set -e
-          if [ "$code" = "1" ]; then
-            echo "::error::Yam and an external oracle disagreed; the uploaded self-parity report names the checks and both answers."
+          if [ "$code" != "0" ]; then
+            report="$RUNNER_TEMP/self-parity/self-parity.md"
+            if grep -q '^\*\*Not conformant\.\*\*' "$report" 2>/dev/null; then
+              echo "::error::Yam and an external oracle disagreed; the uploaded self-parity report names the checks and both answers."
+            elif [ -f "$report" ]; then
+              echo "::error::The self-parity command failed (exit $code) after it wrote a report with no disagreement in it; its own error is above, in this step's log."
+            else
+              echo "::error::The self-parity command failed (exit $code) before it wrote its report, so Yam and the external oracles were not compared; its own error is above, in this step's log."
+            fi
           fi
           if [ "$code" = "0" ] && grep -q "agreement over 0 check(s)" "$RUNNER_TEMP/self-parity/summary.txt"; then
             echo "::error::No check was reached by both sides, so the parity gate compared nothing."

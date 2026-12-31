@@ -32,12 +32,14 @@
  * drives, and they are what keeps the gate from grading its own homework.
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { boolOption, stringOption, EXIT, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
+import { isProcessAlive } from "@svatah/yam-surface-control";
+import { deleteOnceEnded, processesNaming } from "../throwaway-profile.js";
 
 /* ── the catalogue ────────────────────────────────────────────────────────── */
 
@@ -376,12 +378,23 @@ function startAppWithDebugging(
   const stopRegistry = join(profile, "stop-registry");
   const stopAndPutBack = (): void => {
     stop();
+    let broker: number | undefined;
     try {
-      process.kill((JSON.parse(readFileSync(join(brokerState, "broker.json"), "utf8")) as { pid: number }).pid, "SIGTERM");
+      broker = (JSON.parse(readFileSync(join(brokerState, "broker.json"), "utf8")) as { pid: number }).pid;
+      process.kill(broker, "SIGTERM");
     } catch {
       // No broker started, or it went with the app.
     }
-    rmSync(profile, { recursive: true, force: true });
+    /*
+     * The broker closes its sessions before it ends, and the app's helpers can
+     * outlive the app: the profile is deleted once they are gone, and a delete
+     * that fails is said, never thrown over the parity result.
+     */
+    deleteOnceEnded({
+      dir: profile,
+      running: () => [...(broker !== undefined && isProcessAlive(broker) ? [broker] : []), ...processesNaming(profile)],
+      err: (line) => io.err(line),
+    });
   };
   io.err(`  the app runs on a profile of its own (${profile}), with debugging allowed in it only`);
 
@@ -411,7 +424,7 @@ function startAppWithDebugging(
   }
   open.push("-a", bundle, "--args", `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`);
   if (spawnSync("open", open, { encoding: "utf8" }).status !== 0) {
-    rmSync(profile, { recursive: true, force: true });
+    stopAndPutBack();
     return { ...noop, error: `\`open\` refused to launch ${bundle}` };
   }
   io.err(`  started the app with a DevTools endpoint on ${port}…`);
