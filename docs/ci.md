@@ -269,7 +269,9 @@ of several, and `YAM_APPIUM_CAPS` is merged over the capabilities it sends.
 temporary directory and is uploaded as the `self-parity` artifact, the sources'
 own reports go to a temporary directory of the command's, and the job then
 checks that `reports/` is exactly what was checked out. It fails on a
-disagreement (exit 1) and on a run in which no check was reached by both sides.
+disagreement (exit 1), on a run in which no check was reached by both sides, and
+when the command itself fails. The step's error says which: "disagreed" only
+when the report names a disagreement.
 On a Mac with the Accessibility permission granted:
 
 ```bash
