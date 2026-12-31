@@ -10,14 +10,36 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 ### Added
 
 - **Live view: an agent can watch an application for a few seconds, on macOS.** `surface_live_clip` gives a model that
-  reads images up to twelve pictures over at most ten seconds, of the applications you allow and nothing else. It is off
-  until you turn on Live view in Access, and a handover never gives it: you are asked for the new permission,
-  `screen.live`, on its own, and that question offers no handover. A sign stays on the screen while an agent watches, and the clip ends with no pictures if
-  the sign goes or is covered. A lasting permission gives thirty clips, then you are asked again. The part that takes
-  the pictures, `yam-capture`, starts only for Yam.app. When Yam is closed and opened again while an agent has a
-  session, the agent is told to close it and connect again, and Yam then takes over the background service that its
-  closed copy left. Clips of two agents at the same moment are taken one after the other. Tried in a macOS 27 guest; not yet on macOS 15 or 26, nor on a
-  real display.
+  reads images up to twelve pictures over at most ten seconds, of the applications you allow and nothing else. It is
+  off until you turn on Live view in Access, and a handover never gives it: you are asked for the new permission,
+  `screen.live`, on its own, and that question offers no handover. A sign stays on the screen while an agent watches,
+  and the clip ends with no pictures if the sign goes or is covered. A lasting permission gives thirty clips, then you
+  are asked again. The part that takes the pictures, `yam-capture`, starts only for Yam.app. When Yam is closed and
+  opened again while an agent has a session, the agent is told to close it and connect again, and Yam then takes over
+  the background service that its closed copy left. Clips of two agents at the same moment are taken one after the
+  other. Tried in a macOS 27 guest; not yet on macOS 15 or 26, nor on a real display.
+
+## [0.2.16] — 2026-12-31
+
+### Security
+
+- **Yam's signing key on a Mac is kept in a keychain of its own, which stays locked.** `install-yam-macos.sh` signs
+  Yam on your Mac with a certificate it makes, "Yam Local Signing", and macOS records Yam's permissions against it.
+  Until now its key was in your login keychain with a standing permission for `codesign`, so any program running as
+  you could sign a program of its own as Yam, without a question, and macOS answered it as Yam: measured on macOS
+  27.2.1, such a program got a picture of the screen. The key is now in
+  `~/Library/Keychains/yam-signing.keychain-db`. You choose a passphrase for it at the first install, and each
+  update asks for it once, in Terminal; macOS's own `security` tool asks, and the script never sees it. The keychain
+  is unlocked only while the app is signed and checked, and locks itself when the Mac sleeps and after five minutes.
+  **The first install of this version asks for Accessibility and Screen Recording once more**: the old key cannot be
+  moved, so Yam is signed with a new one, the old one is deleted from your login keychain, and what macOS recorded
+  for Yam is reset. Later updates keep the permissions. What it does not cover: for the minute an install signs, the
+  keychain is unlocked for your whole login session, and a program already running there could sign too; and a
+  passphrase typed into a prompt you did not start gives the key away. Measured on macOS 27.2.1 with the script's
+  own functions; the trust step and the change of permissions were not measured there.
+
+### Added
+
 - **`@svatah/yam-adapter-display` can be used on macOS by a program other than Yam.** `MacDriver` and `macReadiness`
   take a launcher (`spawn`), a rule for which program should hold macOS's permissions (`holder`), and the name their
   sentences say (`product`, which `createDisplaySurface` takes too). Left out, each is what it was: only the Yam app is
@@ -31,13 +53,25 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   3775. The pictures of one frame are taken up to four at a time, and decoding and compressing them takes less time.
   What is masked is unchanged. Not measured on a real display. A screenshot's PNG file is compressed less, so it can
   be larger.
+- **A zoomed screenshot on macOS takes no picture of a window outside the zoom**, nor a screenshot of one display of a
+  window on another. The windows it shows are masked as before. With everything allowed and
+  about 20 windows open, a zoom took 545 ms instead of 800 in a macOS 27 guest; a whole screenshot of one display takes
+  as long as before.
+- **On macOS, Yam's helper reads for itself where each window it may show paints**, instead of starting `screencapture`
+  for each. Only the window's transparency leaves the helper, and no file is written for it. What it cannot be sure of,
+  such as the menu bar, which macOS answers empty this way, is still taken by `screencapture`, and so is a large overlay
+  that must stay hidden. With everything allowed and about 24 windows open, a whole screenshot took 496 ms instead of 892
+  in a macOS 27 guest, and a zoom 352 instead of 881, the change above included. With one application allowed there was
+  little to save.
 
 ### Fixed
 
 - **Yam's app hears its service after a quiet spell.** After five minutes in which nothing happened, the app lost the
   connection that tells it what agents do, and did not connect again until Yam was opened again: no notification of a
-  request, no sign for a live clip, and a tray icon that said what it last heard. The service now sends a sign of life every
-  twenty seconds, and the app connects again whenever the connection ends.
+  request, no mark on the screen while an agent uses it, and a tray icon that said what it last heard. About fifteen
+  minutes after the last use, agents could not use Yam at all: every call ended with "Yam did not start its background
+  service within 15 s" until somebody opened Yam's window. The service now sends a sign of life every twenty seconds,
+  and the app connects again whenever the connection ends.
 - **An action on a Mac application is done in the window that was read.** `surface_act` could press a control in
   another open window of the same application, a panel for example, when both had something at the same place. It now
   acts in the window that was read, and refuses when what is there is not what was read. An action takes about 60 ms

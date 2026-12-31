@@ -695,9 +695,9 @@ const FOLLOW_AGAIN_MAX_MS = 10_000;
  * Follow the service's events for as long as the app does, opening the stream
  * again whenever it ends or drops, as the window does with its own (W3B-80).
  * Read once, a dropped stream left the main process deaf until Yam was opened
- * again: no sign for a live clip, so no clip; no notification of a request; and
- * a tray that said what it last heard. `onAgain` is called when it is open
- * again, since what was said in between was not heard.
+ * again: no sign for a live clip, so no clip; no notification of a request; no
+ * mark on the screen; and a tray that said what it last heard. `onAgain` is
+ * called when it is open again, since what was said in between was not heard.
  */
 export async function keepFollowing(
   door: () => ServiceDoor | undefined,

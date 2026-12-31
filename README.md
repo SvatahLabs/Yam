@@ -427,8 +427,9 @@ curl -fsSL https://github.com/SvatahLabs/Yam/releases/latest/download/install-ya
 ```
 
 Yam has no Apple Developer ID, so the script checks the app against the
-release's `SHA256SUMS` and signs it with a certificate it makes once in your
-login keychain (macOS asks for your password to trust it). Running it again
+release's `SHA256SUMS` and signs it with a certificate it makes once. The
+certificate's key is kept in a keychain of its own that stays locked: you choose
+its passphrase, and the script asks for it at each update. Running it again
 updates Yam and keeps the permissions macOS gave it. On Ubuntu, install the
 `.deb` for your machine (amd64 or arm64) after
 `sha256sum --check --ignore-missing SHA256SUMS`. Windows comes

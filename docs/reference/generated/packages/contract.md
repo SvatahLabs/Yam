@@ -6,7 +6,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 
 - Source: [`packages/contract`](../../../../packages/contract) · README: [`packages/contract/README.md`](../../../../packages/contract/README.md)
 - Install: `npm install @svatah/yam-contract`
-- Version 0.2.15 · Apache-2.0
+- Version 0.2.16 · Apache-2.0
 
 ## Exports
 
