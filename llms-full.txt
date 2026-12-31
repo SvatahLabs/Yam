@@ -859,23 +859,55 @@ Yam has no Apple Developer ID, so the script signs Yam on your Mac instead:
 
 1. It downloads the app for your Mac and checks it against the release's
    `SHA256SUMS`. A download that does not match stops it, and nothing changes.
-2. The first time, it makes **Yam Local Signing**, a code-signing certificate
-   kept in your login keychain. Its private key cannot be exported, and it is
-   trusted for code signing by you only. **macOS asks for your password** to
-   trust it, and may ask once more when the key is first used: choose
-   **Always Allow**.
-3. It signs Yam with that certificate, checks the signature, removes the
-   download's quarantine mark from Yam (and nothing else), and moves Yam to
-   /Applications. A Yam already there goes to the Trash as `Yam <version>.app`.
+2. The first time, it makes **Yam Local Signing**, a code-signing certificate,
+   and keeps its key in a keychain of its own,
+   `~/Library/Keychains/yam-signing.keychain-db`. **You choose a passphrase**
+   for that keychain, in Terminal, and type it three times in all: twice to
+   set it, and once more so that signing asks nothing. Then **macOS asks for
+   your login password**, in a window, to trust the certificate for code
+   signing. The private key cannot be exported, and the certificate is trusted
+   by you only.
+3. It signs Yam with that certificate, checks the signature, locks the
+   keychain again, removes the download's quarantine mark from Yam (and nothing
+   else), and moves Yam to /Applications. A Yam already there goes to the Trash
+   as `Yam <version>.app`.
 
-To update, run the same command again. It signs the new Yam with the same
-certificate, so macOS keeps the Accessibility and Screen Recording permissions
-you gave Yam. It ends by running `yam setup refresh`, which moves your `yam`
+To update, run the same command again. **It asks for the signing keychain's
+passphrase**, in Terminal, then signs the new Yam with the same certificate, so
+macOS keeps the Accessibility and Screen Recording permissions you gave Yam. It
+ends by running `yam setup refresh`, which moves your `yam`
 command and Claude Code's entry onto the Node.js Yam keeps outside the app (see
 [the `yam` command](#the-yam-command-on-a-mac)). When the updated Yam first opens, macOS asks once to let it use
 "Yam Safe Storage" in your keychain: type your login password and choose
-Always Allow. If you delete Yam Local Signing from your keychain, the next
-install makes a new one, and macOS asks for both permissions again.
+Always Allow.
+
+### The signing keychain and its passphrase
+
+macOS records Yam's permissions against the certificate Yam is signed with, so
+whoever can sign with **Yam Local Signing** can make a program that macOS takes
+for Yam. That is why its key is in a keychain that stays locked:
+
+- The keychain is unlocked only while an install signs Yam. The script locks it
+  again as soon as Yam is signed and checked, and it locks itself when the Mac
+  sleeps and after five minutes.
+- The passphrase is asked for **only in Terminal, while you are running the
+  install script**, by macOS's own `security` tool. The script never sees it.
+  If a window asks for that keychain's passphrase at any other time, something
+  else is trying to sign as Yam: choose Cancel.
+- While an install is signing, which takes about a minute, a program already
+  running on your Mac could use the unlocked keychain too. Nothing in the
+  script can prevent that.
+- If you lose the passphrase, move
+  `~/Library/Keychains/yam-signing.keychain-db` to the Trash and run the script
+  again. It makes a new certificate, and macOS asks for Accessibility and
+  Screen Recording once more.
+
+Before 0.2.16 the key was in your login keychain, where any program you run
+could sign with it without a question. The first install of 0.2.16 or later
+moves away from that: it makes a new key in the locked keychain, deletes the
+old one, and resets the permissions macOS recorded for Yam. The old key cannot
+be moved, so this once **macOS asks for Accessibility and Screen Recording
+again**.
 
 You can download the script and the zip first, with your browser, and run
 `bash ~/Downloads/install-yam-macos.sh ~/Downloads/Yam-darwin-arm64-<version>.zip`
@@ -1054,8 +1086,10 @@ them for you.
 
 **On a Mac:**
 
-1. **Installing**: macOS asks for your password to trust **Yam Local Signing**,
-   and may ask once more when the key is first used: choose **Always Allow**.
+1. **Installing**: the install script asks you, in Terminal, to choose a
+   passphrase for Yam's signing keychain (three times in all), and macOS asks
+   for your login password to trust **Yam Local Signing**. **At every update**
+   the script asks for that passphrase once. It is asked for nowhere else.
    [Install the Yam app](https://raw.githubusercontent.com/SvatahLabs/Yam/main/docs/computer-use/install.md)
 2. **Set up → Try it**: macOS's two first-use questions, for **Accessibility**
    and **Screen Recording**, one at a time. Choose **Allow** for each.

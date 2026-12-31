@@ -223,7 +223,7 @@ names the certificate: `certificate root = H"<SHA-1>"`.
 Without a Developer ID, a release ships the macOS app zip as the build left it
 (signed ad hoc) and `scripts/install-yam-macos.sh`, which does this route on the
 person's own Mac: it checks the zip against the release's `SHA256SUMS`, makes
-"Yam Local Signing" in their login keychain if it is not there (`/usr/bin/openssl`,
+"Yam Local Signing" in a keychain of its own if it is not there (`/usr/bin/openssl`,
 `security import -x -T /usr/bin/codesign`, then `security add-trusted-cert -p
 codeSign`, where macOS asks for their password), signs inside out with the
 local entitlements as Forge does (the plugin helper keeps @electron/osx-sign's
@@ -234,6 +234,66 @@ named in the designated requirement as `certificate leaf = H"<SHA-1>"` rather
 than the `certificate root` above; both pin the same certificate. `tools/repo-checks/test/install-script.test.ts` holds
 the script's entitlements to the files here, and
 `docs/spec/computer-control/release-0.2.9.md` says what it does step by step.
+
+#### The signing keychain (0.2.16)
+
+macOS records Yam's permissions against `com.svatah.yam` and that certificate.
+Up to 0.2.15 the script imported the key into the login keychain with a standing
+permission for `codesign`, so any program running as the person could sign a
+bundle of its own as `com.svatah.yam` and get a screen picture as Yam (measured
+2026-12-23 on macOS 27.2.1). From 0.2.16 the key is in
+`~/Library/Keychains/yam-signing.keychain-db`:
+
+- `security create-keychain`, `unlock-keychain` and `set-key-partition-list` ask
+  for the passphrase themselves, on `/dev/tty`. The script never reads it and no
+  command line carries it.
+- The keychain is on the user's search list and unlocked only from
+  `ensure_identity` to the end of `verify_app`; `close_signing_keychain` locks
+  it and restores the list, and `main`'s `EXIT` trap runs it again. Its settings
+  lock it on sleep and after 300 seconds.
+- The script never asks a locked keychain anything: on macOS 27.2.1 even
+  `security show-keychain-info` on a locked keychain opens macOS's unlock
+  prompt.
+- The first run that finds no signing keychain makes a new identity, because
+  the old key was imported with `-x` and cannot be moved. After the new app is
+  installed it deletes the old identity from the login keychain
+  (`security delete-identity -Z`, which asks nothing) and runs
+  `tccutil reset All com.svatah.yam`.
+
+Measured on macOS 27.2.1 (2026-12-27), first with a test identity, then with
+the script's own functions run in a Terminal window with their input on a pipe,
+as under `curl … | bash`, and a made-up passphrase fed to the terminal:
+
+- `security create-keychain` asks "password for new keychain:" and "retype
+  password for new keychain:" on the terminal; `set-key-partition-list` asks
+  "(deprecated) password to unlock <keychain>:"; at an update
+  `unlock-keychain` asks "password to unlock <keychain>:". Three questions the
+  first time, one at each update.
+- Unlocked in that login session, `codesign --keychain` signs and asks nothing.
+  Locked, it is held by macOS's unlock prompt and signs nothing. An ssh shell
+  cannot use the key either way (`errSecInternalComponent`).
+- After `close_signing_keychain` the search list is as it was, and a `codesign`
+  that names the keychain is held again.
+- The keychain locked itself after its timer.
+- `security delete-identity` removed the old identity from the login keychain
+  and asked nothing.
+
+Not measured: trusting the new certificate (that asks for the login password in
+a window) and the install from end to end with it; what macOS shows for Yam's
+permissions after the change of certificate; macOS 15 and 26. `codesign
+--keychain` also found the identity with the keychain off the search list on
+27.2.1; the script lists it all the same while it signs, which is the known way
+on every macOS.
+
+What this does not cover: the unlocked state belongs to the whole login session,
+so for the minute an install signs, a program already running there can sign
+with the key too. A person who types the passphrase into a prompt they did not
+start gives the key away. And the keychain file is protected by the passphrase
+alone, so a weak one can be guessed from a copy of the file.
+
+A developer's own build under a local identity (`APPLE_SIGNING_IDENTITY`) still
+takes the identity from wherever the developer keeps it; `APPLE_KEYCHAIN` names
+a keychain other than the login one.
 
 ### The app's own Node starts only for Yam (0.2.15)
 

@@ -10,14 +10,21 @@
 # refuse to open it once downloaded, and would ask for Accessibility and Screen
 # Recording again after every update. This script checks the release's zip
 # against the release's SHA256SUMS, signs the app with "Yam Local Signing", a
-# code-signing identity it makes once in your login keychain, removes the
-# download's quarantine mark from that app, and moves it to /Applications.
-# Every later install is signed by the same identity, so macOS keeps the grants.
+# code-signing identity it makes once, removes the download's quarantine mark
+# from that app, and moves it to /Applications. Every later install is signed
+# by the same identity, so macOS keeps the grants.
+#
+# The identity's key is in a keychain of its own, yam-signing.keychain-db, which
+# is locked except while an install signs: each install asks for its passphrase,
+# here in Terminal (BN-2). Before 0.2.16 the key was in the login keychain, where
+# any program you run could sign as Yam with it; the first install from 0.2.16
+# on replaces it, and macOS asks for Yam's permissions once more.
 #
 # Settings, all optional:
 #   YAM_VERSION=0.2.9      a release other than the latest
 #   YAM_RELEASE_URL=<url>  a folder holding the release's files, instead of GitHub
 #   YAM_INSTALL_DIR=<dir>  instead of /Applications
+#   YAM_SIGNING_KEYCHAIN=<file>  instead of ~/Library/Keychains/yam-signing.keychain-db
 #
 # Runs on macOS's own bash (3.2) and tools. Every command is in a function and
 # the last line runs `main`, so `curl … | bash` runs nothing until the whole
@@ -314,18 +321,31 @@ unpack() {
 login_keychain() {
   local kc
   kc="$(security login-keychain 2>/dev/null </dev/null | sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//')"
-  [ -n "$kc" ] && [ -f "$kc" ] || fail "macOS could not find your login keychain, where Yam's signing identity is kept."
+  [ -n "$kc" ] && [ -f "$kc" ] || fail "macOS could not find your login keychain."
   printf '%s\n' "$kc"
 }
 
+# Where Yam's signing identity is kept: a keychain of its own, which is locked
+# except while an install signs (BN-2). In the login keychain any program you
+# run could sign as Yam with it, at any time and without a question.
+signing_keychain() {
+  printf '%s\n' "${YAM_SIGNING_KEYCHAIN:-$HOME/Library/Keychains/yam-signing.keychain-db}"
+}
+
+# Runs a command that asks its own question on the terminal. The passphrase is
+# asked for by macOS's security tool, there: this script never reads or holds it,
+# and no command line carries it.
+on_tty() { "$@" </dev/tty; }
+
+# The valid "Yam Local Signing" identities of one keychain ($1, or the signing keychain).
 valid_identities() {
-  local listing
-  listing="$(security find-identity -v -p codesigning "$KEYCHAIN" 2>&1 </dev/null)" ||
-    fail "could not read your login keychain ($KEYCHAIN): $listing"
+  local listing kc="${1:-$KEYCHAIN}"
+  listing="$(security find-identity -v -p codesigning "$kc" 2>&1 </dev/null)" ||
+    fail "could not read the keychain $kc: $listing"
   printf '%s\n' "$listing" | identities_named "$YAM_IDENTITY_NAME"
 }
 
-# A certificate called exactly "Yam Local Signing" in the login keychain, valid or not.
+# A certificate called exactly "Yam Local Signing" in the signing keychain, valid or not.
 certificate_exists() {
   security find-certificate -a -c "$YAM_IDENTITY_NAME" "$KEYCHAIN" 2>/dev/null </dev/null |
     grep -qF "\"labl\"<blob>=\"$YAM_IDENTITY_NAME\""
@@ -337,15 +357,76 @@ trust_certificate() {
     fail "macOS did not trust \"$YAM_IDENTITY_NAME\" for code signing (the password was not given, or it was refused). Run this again to retry."
 }
 
+# The user's keychain search list becomes the lines of $1, then any further
+# names. Never an empty list: that would take the login keychain off it.
+set_search_list() {
+  local list="$1" path
+  local -a all=()
+  shift
+  while IFS= read -r path; do
+    if [ -n "$path" ]; then all+=("$path"); fi
+  done <<LIST
+$list
+LIST
+  [ "${#all[@]}" -gt 0 ] || return 0
+  security list-keychains -d user -s "${all[@]}" "$@" >/dev/null </dev/null
+}
+
+# codesign finds an identity only in a keychain on the search list, so the
+# signing keychain is put there for the time of the signing and taken off again:
+# a locked keychain left on the list makes other programs ask for its passphrase.
+open_signing_keychain() {
+  SEARCH_LIST="$(security list-keychains -d user 2>/dev/null </dev/null |
+    sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//' | grep -vxF "$KEYCHAIN" || true)"
+  [ -n "$SEARCH_LIST" ] || SEARCH_LIST="$LOGIN_KEYCHAIN"
+  SIGNING_KEYCHAIN_OPEN=1
+  set_search_list "$SEARCH_LIST" "$KEYCHAIN" ||
+    fail "could not put Yam's signing keychain on your keychain search list."
+}
+
+# Locks the signing keychain and takes it off the search list. Run as soon as
+# the app is signed and checked, and again by main's trap however it ends.
+close_signing_keychain() {
+  [ "${SIGNING_KEYCHAIN_OPEN:-}" = 1 ] || return 0
+  SIGNING_KEYCHAIN_OPEN=""
+  security lock-keychain "$KEYCHAIN" >/dev/null 2>&1 </dev/null || true
+  set_search_list "$SEARCH_LIST" || true
+}
+
+unlock_signing_keychain() {
+  local try
+  say "Yam's signing key is in a keychain of its own, which is locked: $KEYCHAIN"
+  say "Type its passphrase to sign this Yam. Nothing shows as you type."
+  for try in 1 2 3; do
+    on_tty security unlock-keychain "$KEYCHAIN" && return 0
+    say "That did not unlock it."
+  done
+  close_signing_keychain
+  fail "the signing keychain stayed locked. If the passphrase is lost, move $KEYCHAIN to the Trash and run this again: Yam is then signed with a new key, and macOS will ask for Yam's permissions once more."
+}
+
+make_signing_keychain() {
+  say "Yam is signed on this Mac, by a certificate made for that: \"$YAM_IDENTITY_NAME\"."
+  say "Its key is kept in a keychain of its own, $KEYCHAIN,"
+  say "which is locked except while an install signs. With it locked, no other program can sign as Yam."
+  say ""
+  say "Now choose a passphrase for that keychain, and type it twice. Nothing shows as you type."
+  say "You will type it again at every update of Yam. It is asked for here in Terminal, by macOS's"
+  say "own security tool; a window that asks for it at any other time is not Yam's install."
+  on_tty security create-keychain "$KEYCHAIN" ||
+    fail "the signing keychain was not made (the two passphrases did not match, or it was stopped). Run this again."
+  security set-keychain-settings -l -u -t 300 "$KEYCHAIN" </dev/null ||
+    fail "could not set the signing keychain to lock itself."
+}
+
 make_identity() {
   local dir="$YAM_WORK/identity" pass
-  say "Yam is signed on this Mac, by a certificate made for that and kept in your login keychain:"
-  say "\"$YAM_IDENTITY_NAME\". It is made once. Its private key cannot be exported, and it is trusted"
-  say "for code signing by you only. Later installs use it again, so macOS keeps Yam's permissions."
   say ""
-  say "macOS will now ask for your password, to trust the certificate for code signing."
-  say "It may ask once more when the key is first used: choose Always Allow."
-  press_return
+  say "Making \"$YAM_IDENTITY_NAME\". It is made once; its private key cannot be exported, and it is trusted"
+  say "for code signing by you only. Later installs use it again, so macOS keeps Yam's permissions."
+  say "Two more questions follow. First the keychain's passphrase once more, here, so that signing asks"
+  say "nothing: macOS words that one \"(deprecated) password to unlock\", and it is the right question."
+  say "Then macOS asks for your login password in a window, to trust the certificate for code signing."
   (
     umask 077
     mkdir -p "$dir"
@@ -370,41 +451,84 @@ CNF
       security import "$dir/identity.p12" -k "$KEYCHAIN" -f pkcs12 -P "$pass" -x -T /usr/bin/codesign >/dev/null </dev/null
   ) || {
     rm -rf "$dir"
-    fail "could not make \"$YAM_IDENTITY_NAME\" in your login keychain."
+    fail "could not make \"$YAM_IDENTITY_NAME\" in the signing keychain."
   }
   rm -f "$dir/key.pem" "$dir/identity.p12"
+  on_tty security set-key-partition-list -S apple-tool:,apple:,codesign: -s "$KEYCHAIN" >/dev/null ||
+    fail "the key of \"$YAM_IDENTITY_NAME\" was not opened to codesign (the passphrase was not given, or it was wrong). Move $KEYCHAIN to the Trash and run this again."
   trust_certificate "$dir/certificate.pem"
   rm -rf "$dir"
 }
 
-# Sets IDENTITY to the SHA-1 of the one valid "Yam Local Signing".
+# Sets IDENTITY to the SHA-1 of the one valid "Yam Local Signing" in the signing
+# keychain, which it leaves unlocked and on the search list: close_signing_keychain
+# undoes both. OLD_IDENTITY is what the login keychain still holds from before
+# 0.2.16, and IDENTITY_IS_NEW says this run made the identity.
 ensure_identity() {
-  step "Finding \"$YAM_IDENTITY_NAME\" in your login keychain"
+  step "Finding \"$YAM_IDENTITY_NAME\""
   local found count
-  KEYCHAIN="$(login_keychain)" || exit 1
-  found="$(valid_identities)"
-  if [ -z "$found" ]; then
-    if certificate_exists; then
-      say "\"$YAM_IDENTITY_NAME\" is in your keychain, but not trusted for code signing."
+  KEYCHAIN="$(signing_keychain)"
+  LOGIN_KEYCHAIN="$(login_keychain)" || exit 1
+  has_tty || fail "this needs a Terminal window on this Mac: the passphrase of Yam's signing keychain is asked for there. Over ssh or from a job with no terminal, nothing can ask."
+  if [ -f "$KEYCHAIN" ]; then
+    open_signing_keychain
+    unlock_signing_keychain
+    found="$(valid_identities "$KEYCHAIN")"
+    if [ -z "$found" ] && certificate_exists; then
+      say "\"$YAM_IDENTITY_NAME\" is in the signing keychain, but not trusted for code signing."
       say "Trusting it again keeps the permissions macOS gave the Yam it signed. macOS will ask for your password."
       press_return
       local pem="$YAM_WORK/existing.pem"
       security find-certificate -c "$YAM_IDENTITY_NAME" -p "$KEYCHAIN" >"$pem" </dev/null ||
-        fail "could not read \"$YAM_IDENTITY_NAME\" from your keychain."
+        fail "could not read \"$YAM_IDENTITY_NAME\" from the signing keychain."
       trust_certificate "$pem"
+      found="$(valid_identities "$KEYCHAIN")"
+    fi
+    [ -n "$found" ] || fail "$KEYCHAIN holds no \"$YAM_IDENTITY_NAME\" that can sign code. Move it to the Trash and run this again: Yam is then signed with a new key, and macOS will ask for Yam's permissions once more."
+    OLD_IDENTITY="$(valid_identities "$LOGIN_KEYCHAIN")"
+  else
+    OLD_IDENTITY="$(valid_identities "$LOGIN_KEYCHAIN")"
+    if [ -n "$OLD_IDENTITY" ]; then
+      say "Until now Yam's signing key was in your login keychain, where any program you run could sign"
+      say "as Yam with it, without a question. This install makes a new key in a locked keychain of its"
+      say "own and deletes the old one. The old key cannot be moved, so Yam's signature changes once:"
+      say "macOS will ask for Yam's permissions once more (Accessibility and Screen Recording)."
+      say ""
     else
       say "There is none yet: making it."
-      make_identity
     fi
-    found="$(valid_identities)"
-    [ -n "$found" ] || fail "\"$YAM_IDENTITY_NAME\" still cannot sign code. If its private key is missing, delete the certificate in Keychain Access and run this again (macOS will then ask for Yam's permissions again)."
+    press_return
+    make_signing_keychain
+    open_signing_keychain
+    make_identity
+    IDENTITY_IS_NEW=1
+    found="$(valid_identities "$KEYCHAIN")"
+    [ -n "$found" ] || fail "\"$YAM_IDENTITY_NAME\" still cannot sign code. Move $KEYCHAIN to the Trash and run this again."
   fi
   count="$(printf '%s\n' "$found" | wc -l | tr -d ' ')"
   if [ "$count" != "1" ]; then
-    fail "there are $count identities called \"$YAM_IDENTITY_NAME\" ($(printf '%s' "$found" | tr '\n' ' ')). Keep the one Yam was signed with and delete the others in Keychain Access, then run this again."
+    fail "there are $count identities called \"$YAM_IDENTITY_NAME\" in $KEYCHAIN ($(printf '%s' "$found" | tr '\n' ' ')). Move it to the Trash and run this again: Yam is then signed with a new key, and macOS will ask for Yam's permissions once more."
   fi
   IDENTITY="$found"
   say "Signing with \"$YAM_IDENTITY_NAME\" ($IDENTITY)."
+}
+
+# After the new app is installed: the key the login keychain held before 0.2.16
+# is deleted, and when this run made a new identity, what macOS recorded for Yam
+# under the old signature is reset, so that nothing signed with an old key keeps
+# Yam's permissions and Yam asks for them afresh.
+retire_old_identity() {
+  local old
+  if [ -n "${OLD_IDENTITY:-}" ]; then
+    step "Removing the old signing key from your login keychain"
+    for old in $OLD_IDENTITY; do
+      security delete-identity -Z "$old" "$LOGIN_KEYCHAIN" >/dev/null 2>&1 </dev/null ||
+        say "It could not be removed. Delete \"$YAM_IDENTITY_NAME\" from the login keychain yourself, in Keychain Access."
+    done
+  fi
+  if [ "${IDENTITY_IS_NEW:-}" = 1 ]; then
+    tccutil reset All "$YAM_BUNDLE_ID" >/dev/null 2>&1 </dev/null || true
+  fi
 }
 
 # Every Mach-O file under $1, as `file` names them: "<path>\t<what it is>".
@@ -450,7 +574,7 @@ constrains_node() {
 sign_one() {
   local identity="$1" entitlements="$2" path="$3"
   shift 3
-  codesign --force --sign "$identity" --options runtime --timestamp=none "$@" \
+  codesign --force --sign "$identity" --options runtime --timestamp=none ${KEYCHAIN:+--keychain "$KEYCHAIN"} "$@" \
     --entitlements "$entitlements" "$path" </dev/null
 }
 
@@ -478,12 +602,12 @@ sign_app() {
       sign_one "$identity" "$YAM_WORK/entitlements.$kind.plist" "$path"
     fi 2>"$YAM_WORK/codesign.err" || {
       cat "$YAM_WORK/codesign.err" >&2
-      # macOS lets codesign use the key only where it can ask: from a Terminal window on the Mac, with the login
-      # keychain unlocked. Over ssh, or from a job with no window, it refuses with this and asks nothing (uat-031).
+      # macOS lets codesign use the key only in the login session that unlocked its keychain: a Terminal window on
+      # the Mac. Over ssh, or from a job with no window, it refuses with this and asks nothing (uat-031, BN-2).
       if grep -q errSecInternalComponent "$YAM_WORK/codesign.err"; then
-        fail "codesign could not use the key of \"$YAM_IDENTITY_NAME\" (errSecInternalComponent). macOS lets it use the key only from a Terminal window on this Mac, with your login keychain unlocked. If you ran this over ssh or from a job with no window, run it in Terminal on the Mac itself."
+        fail "codesign could not use the key of \"$YAM_IDENTITY_NAME\" (errSecInternalComponent). macOS lets it use the key only from a Terminal window on this Mac, with the signing keychain unlocked there. If you ran this over ssh or from a job with no window, run it in Terminal on the Mac itself."
       fi
-      fail "codesign could not sign $path. If macOS asked to use the key and it was denied, run this again and choose Always Allow."
+      fail "codesign could not sign $path. If macOS asked for a password and it was not given, run this again."
     }
   done <"$YAM_WORK/signing-order"
 }
@@ -653,11 +777,12 @@ main() {
   esac
   local given="${1:-}" arch
   ZIP="" ZIP_NAME="" VERSION="" APP="" IDENTITY="" KEYCHAIN="" INSTALLED="" ASIDE=""
+  LOGIN_KEYCHAIN="" OLD_IDENTITY="" IDENTITY_IS_NEW="" SEARCH_LIST="" SIGNING_KEYCHAIN_OPEN=""
 
   check_mac
   arch="$(this_arch)"
   YAM_WORK="$(mktemp -d "${TMPDIR:-/tmp}/yam-install.XXXXXX")"
-  trap 'rm -rf "$YAM_WORK"' EXIT
+  trap 'close_signing_keychain; rm -rf "$YAM_WORK"' EXIT
 
   say "Installing Yam on this Mac ($arch)."
   get_checked_zip "$given" "$arch"
@@ -665,14 +790,24 @@ main() {
   ensure_identity
   sign_app "$APP" "$IDENTITY"
   verify_app "$APP" "$IDENTITY"
+  close_signing_keychain
   clear_quarantine "$APP"
   install_app "$APP"
+  retire_old_identity
   refresh_setup "$INSTALLED"
 
   step "Done"
   say "Yam $VERSION is in $INSTALLED, signed by \"$YAM_IDENTITY_NAME\" on this Mac."
-  if [ -n "$ASIDE" ]; then
-    say "The Yam that was there is in the Trash, as $(basename "$ASIDE")."
+  say "Its signing keychain is locked again. The next update asks for its passphrase, here in Terminal."
+  if [ -n "$ASIDE" ]; then say "The Yam that was there is in the Trash, as $(basename "$ASIDE")."; fi
+  if [ "$IDENTITY_IS_NEW" = 1 ]; then
+    say "Open Yam from Applications. Its signing key is new, so macOS asks once more: when Yam asks, turn on"
+    say "Accessibility and Screen Recording for Yam. Later updates keep them."
+    if [ -n "$ASIDE" ]; then
+      say "macOS may also ask once to let Yam use \"Yam Safe Storage\" in your keychain: type your login password"
+      say "and choose Always Allow."
+    fi
+  elif [ -n "$ASIDE" ]; then
     say "Open Yam. macOS keeps the Accessibility and Screen Recording permissions you gave it."
     say "macOS may ask once to let Yam use \"Yam Safe Storage\" in your keychain: type your login password"
     say "and choose Always Allow. It asks after each update, because the keychain knows each build apart."

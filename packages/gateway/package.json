@@ -1,6 +1,6 @@
 {
   "name": "@svatah/yam-gateway",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "description": "Model gateway: local and frontier backends, caching, redaction, provenance",
   "license": "Apache-2.0",
   "homepage": "https://yam.svatah.com",
