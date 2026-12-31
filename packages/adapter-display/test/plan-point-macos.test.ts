@@ -89,3 +89,51 @@ describe("a first point into a frame on macOS (W5-570)", () => {
     expect(driver.screen.log.filter((one) => one.window === banner && one.kind === "button-press")).toEqual([]);
   });
 });
+
+/** As the helper answers a capture: the shape of each window it was asked for and of a large overlay, and the whole box of any other. */
+class ReadsNamedShapes extends MacLikeDriver {
+  override async capture(monitor?: string, options: { readonly revealed?: readonly string[] } = {}): ReturnType<FakeDriver["capture"]> {
+    const got = await super.capture(monitor);
+    return { ...got, windows: got.windows.map((row) => (row.overrideRedirect || options.revealed?.includes(row.id) === true ? row : (({ shape: _shape, ...rest }) => rest)(row))) };
+  }
+}
+
+/*
+ * A zoom reads no shape of a window outside it (2026-12-29). A point of the
+ * display outside the zoom is still looked up in the newest frame's table,
+ * where such a window is its whole box: one in the clear corner of it must be
+ * planned at the program that is really there, so the person is asked about
+ * that one.
+ */
+describe("a point outside a zoom, in the clear part of a window whose shape the zoom did not read", () => {
+  const TERMINAL = { pid: 40, start: "t40", executable: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", name: "Terminal" };
+  const zoomed = async () => {
+    const driver = new ReadsNamedShapes(new FakeScreen());
+    driver.screen.open({ owner: TERMINAL, bounds: { x: 0, y: 0, width: 1280, height: 800 }, colour: [0, 0, 0], title: "Terminal" });
+    driver.screen.focus = driver.screen.open({ owner: ORACLE, bounds: { x: 600, y: 400, width: 200, height: 200 }, shape: [{ x: 620, y: 400, width: 180, height: 200 }], colour: [10, 200, 10], title: "G1Oracle" });
+    const surface = createDisplaySurface({ platform: "darwin", env: {}, driver: () => driver });
+    const state = mkdtempSync(join(tmpdir(), "yam-display-plan-zoom-"));
+    dirs.push(state);
+    await surface.openDisplay({ id: "primary", stateDir: state });
+    await surface.screenshotFrame(join(state, "zoom.png"), { region: [0, 0, 200, 200] }, { guard: onlyOracle });
+    return { driver, surface };
+  };
+  const at = (x: number, y: number) => ({ x, y, space: "display" as const, display: "primary" });
+
+  it("is planned at the program under it, and one in its painted part at its own", async () => {
+    const { surface } = await zoomed();
+    const clear = await surface.resolveInput({ events: [{ type: "click", at: at(605, 500) }] });
+    expect(clear.applications[clear.events[0]?.pointer ?? -1]?.pid).toBe(40);
+    const painted = await surface.resolveInput({ events: [{ type: "click", at: at(700, 500) }] });
+    expect(painted.applications[painted.events[0]?.pointer ?? -1]?.pid).toBe(10);
+    await surface.close();
+  });
+
+  it("is, too, for an event that names no point, where the pointer is now", async () => {
+    const { driver, surface } = await zoomed();
+    driver.pointer = async () => ({ x: 605, y: 500 });
+    const plan = await surface.resolveInput({ events: [{ type: "click" }] });
+    expect(plan.applications[plan.events[0]?.pointer ?? -1]?.pid).toBe(40);
+    await surface.close();
+  });
+});

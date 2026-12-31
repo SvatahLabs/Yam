@@ -273,10 +273,11 @@ describe("the pictures of one frame are taken a few at a time", () => {
   });
 
   it("takes the windows named and an overlay over the display, and no other", () => {
+    // Here the window server gives the helper no picture itself, so each window named is asked of the tool, after the rest.
     const rows = [row("1"), row("2"), row("dock", { bounds: DISPLAY, layer: 20 }), row("small", { layer: 25 }), { ...row("nobody", { bounds: DISPLAY, layer: 30 }), owner: undefined } as unknown as Row];
     const { helper, log } = helperWithTools(rows, {});
     expect(Object.keys(helper.capture({ monitor: "primary", revealed: ["2", "nobody"] })["overlays"] as object).sort()).toEqual(["2", "dock"]);
-    expect(log.filter((one) => one.what === "start").map((one) => one.name)).toEqual(["display", "window-2", "window-dock"]);
+    expect(log.filter((one) => one.what === "start").map((one) => one.name)).toEqual(["display", "window-dock", "window-2"]);
   });
 
   it("leaves out the window whose tool hangs, keeps the others, and says it is alive throughout", () => {

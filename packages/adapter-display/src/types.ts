@@ -106,6 +106,14 @@ export interface WindowInfo {
    */
   readonly shape?: readonly Box[];
   /**
+   * In a frame's kept table, for a source that reads shapes from the capture
+   * (macOS): this window may be shown, but lies outside the frame's region, so
+   * its shape was not read. No pixel of the frame depends on it. A point of
+   * the display outside that region may be in a clear part of its box, so what
+   * is there is asked of the platform's hit test.
+   */
+  readonly shapeUnread?: true;
+  /**
    * Where the window takes pointer input, when that is not the whole window
    * (X11's SHAPE input region), in display units: a point elsewhere in its box
    * passes through to what is below it, as the window system's own hit-test

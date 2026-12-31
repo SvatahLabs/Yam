@@ -531,7 +531,10 @@ export async function planBatch(events: readonly InputEvent[], ctx: PlanContext)
   const windowUnder = async (point: DisplayPoint | undefined): Promise<WindowInfo | undefined> => {
     const there = await whereIs(point);
     if (there === undefined) return undefined;
-    return ctx.frame === undefined ? await ctx.under?.(there) : frameWindowAt(ctx, there);
+    if (ctx.frame === undefined) return await ctx.under?.(there);
+    const framed = frameWindowAt(ctx, there);
+    // Outside the frame's region a shown window's shape was not read, and its box may be clear there: what is there now.
+    return framed?.shapeUnread === true ? ((await ctx.under?.(there)) ?? framed) : framed;
   };
   /*
    * The window a button went down on, where, and whether the pointer moved

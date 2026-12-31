@@ -41,9 +41,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   3775. The pictures of one frame are taken up to four at a time, and decoding and compressing them takes less time.
   What is masked is unchanged. Not measured on a real display. A screenshot's PNG file is compressed less, so it can
   be larger.
+- **A zoomed screenshot on macOS takes no picture of a window outside the zoom**, nor a screenshot of one display of a
+  window on another. The windows it shows are masked as before. With everything allowed and
+  about 20 windows open, a zoom took 545 ms instead of 800 in a macOS 27 guest; a whole screenshot of one display takes
+  as long as before.
+- **On macOS, Yam's helper reads for itself where each window it may show paints**, instead of starting `screencapture`
+  for each. Only the window's transparency leaves the helper, and no file is written for it. What it cannot be sure of,
+  such as the menu bar, which macOS answers empty this way, is still taken by `screencapture`, and so is a large overlay
+  that must stay hidden. With everything allowed and about 24 windows open, a whole screenshot took 496 ms instead of 892
+  in a macOS 27 guest, and a zoom 352 instead of 881, the change above included. With one application allowed there was
+  little to save.
 
 ### Fixed
 
+- **Yam's app hears its service after a quiet spell.** After five minutes in which nothing happened, the app lost the
+  connection that tells it what agents do, and did not connect again until Yam was opened again: no notification of a
+  request, no mark on the screen while an agent uses it, and a tray icon that said what it last heard. The service now
+  sends a sign of life every twenty seconds, and the app connects again whenever the connection ends.
 - **An action on a Mac application is done in the window that was read.** `surface_act` could press a control in
   another open window of the same application, a panel for example, when both had something at the same place. It now
   acts in the window that was read, and refuses when what is there is not what was read. An action takes about 60 ms
