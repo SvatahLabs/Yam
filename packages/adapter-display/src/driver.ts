@@ -323,7 +323,8 @@ export interface DisplayDriver extends FrameSource {
    * One look at a monitor, for whether the screen has stopped changing
    * (design §12.5): compared with the look before it, and never shown, kept
    * or resolved against. A driver whose `capture` does more than a look needs
-   * — macOS's also takes a picture of each overlay alone — has one of its own;
+   * — macOS's also takes a picture of each overlay alone, X11's sends every
+   * pixel as JSON — has one of its own;
    * without it, a look is a whole `capture`.
    */
   look?(monitor: string): Promise<Look>;

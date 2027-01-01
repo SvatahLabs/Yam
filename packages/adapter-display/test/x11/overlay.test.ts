@@ -188,6 +188,11 @@ describe.skipIf(!ready)(`Yam's mark is absent from screenshots on X11 (CA-D05)${
       }
       expect(back, "the mark is on the screen again after the screenshot").toBe(MARK);
 
+      // A look at whether the screen is still (design §12.5) shows no one its pixels, so it leaves the mark up: no blink.
+      const looked = await bench.x11.look("primary");
+      expect(await mark.seen(), "the mark is on the screen right after a look").toBe(MARK);
+      expect((await bench.x11.look("primary")).sameAs(looked)).toBe(true);
+
       // The same window from a plain python3: listed, and masked as another program's.
       const lookAlike = await standIn(findPython()!, { x: 620, y: 200, width: 200, height: 200 });
       marks.push(lookAlike);

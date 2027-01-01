@@ -3850,18 +3850,73 @@ def mark_how():
     return {"ok": True, "shown": True} if compositing() else {"ok": True, "shown": False, "why": NO_COMPOSITOR}
 # ── end of Yam's mark
 
-def capture(request):
-    # One monitor's rectangle, its top-left at the monitor's origin (CA-D07); the whole screen where it names none.
-    wanted = request.get("monitor")
+def rectangle_of(wanted):
+    """One monitor's rectangle, its top-left at the monitor's origin (CA-D07); the whole screen where there is only one.
+    None when no monitor is called that."""
     listed = monitors_now()
     monitor = monitor_called(listed, wanted) if isinstance(wanted, str) else listed[0]
     if monitor is None:
-        return {"ok": False, "error": "no-monitor", "message": "There is no display called %s here." % wanted}
+        return None
     if monitor is listed[0] and len(listed) == 1:
-        sx, sy, (w, h) = 0, 0, screen_size()
+        return (0, 0) + tuple(screen_size())
+    b = monitor["bounds"]
+    return b["x"], b["y"], b["width"], b["height"]
+
+def no_monitor(wanted):
+    return {"ok": False, "error": "no-monitor", "message": "There is no display called %s here." % wanted}
+
+def unreadable(im):
+    """The answer for an image whose pixels Yam cannot read, or None for one it can."""
+    rgb = (im.red_mask, im.green_mask, im.blue_mask)
+    if im.bits_per_pixel != 32 or im.depth not in (24, 32) or rgb != (0xFF0000, 0xFF00, 0xFF):
+        return {"ok": False, "error": "depth", "message": "This display's colour depth (%d-bit) is not one Yam can read, so it took no screenshot." % im.depth}
+    return None
+
+# ── One look (design §12.5)
+# Whether the screen has stopped changing: a checksum of one monitor, and no pixels. It is of the bytes ImageLook
+# (driver.ts) would sum in the same capture, every 97th of R, G, B, A, so what counts as the same screen is what it was
+# when a look was a whole capture. Nothing of a look is shown, masked or resolved against, so it lists no window and
+# holds no grab, and it leaves Yam's mark on the screen: the mark is a still picture, and hiding it would make it blink.
+LOOK_STEP = 97
+
+def seen_in(im, w, h):
+    order = (2, 1, 0) if im.byte_order == 0 else (1, 2, 3)  # where R, G and B are: B, G, R, X or X, R, G, B
+    if im.bytes_per_line == w * 4:
+        raw = (ctypes.c_char * (w * 4 * h)).from_address(im.data)
     else:
-        b = monitor["bounds"]
-        sx, sy, w, h = b["x"], b["y"], b["width"], b["height"]
+        raw = b"".join(ctypes.string_at(im.data + r * im.bytes_per_line, w * 4) for r in range(h))
+    sums = hashlib.sha256()
+    for channel in range(3):  # the fourth is A, always 255 in a capture
+        sums.update(raw[LOOK_STEP * channel // 4 * 4 + order[channel]::LOOK_STEP * 4])
+    return "%dx%d:%s" % (w, h, sums.hexdigest())
+
+def look(request):
+    rectangle = rectangle_of(request.get("monitor"))
+    if rectangle is None:
+        return no_monitor(request.get("monitor"))
+    sx, sy, w, h = rectangle
+    began = time.monotonic()
+    image = x11.XGetImage(dpy, root, sx, sy, w, h, 0xFFFFFFFF, 2)
+    got = time.monotonic()
+    if not image:
+        return {"ok": False, "error": "capture", "message": "The X server did not give an image of the screen."}
+    im = image.contents
+    try:
+        refused = unreadable(im)
+        if refused is not None:
+            return refused
+        seen = seen_in(im, w, h)
+        return {"ok": True, "seen": seen, "clocks": {"getimage": round((got - began) * 1000, 2), "sum": round((time.monotonic() - got) * 1000, 2)}}
+    finally:
+        x11.XFree(ctypes.c_void_p(im.data))
+        x11.XFree(image)
+# ── end of the look
+
+def capture(request):
+    rectangle = rectangle_of(request.get("monitor"))
+    if rectangle is None:
+        return no_monitor(request.get("monitor"))
+    sx, sy, w, h = rectangle
     # Yam's marks, where a compositor runs, hidden for the length of the capture and put back on every path (CA-D05).
     marks = []
     if compositing():
@@ -3899,9 +3954,9 @@ def grab_frame(sx, sy, w, h, marks, samples):
         if not clean:
             return {"ok": False, "error": "mark", "message": MARK_SHOWN}
         im = image.contents
-        rgb = (im.red_mask, im.green_mask, im.blue_mask)
-        if im.bits_per_pixel != 32 or im.depth not in (24, 32) or rgb != (0xFF0000, 0xFF00, 0xFF):
-            return {"ok": False, "error": "depth", "message": "This display's colour depth (%d-bit) is not one Yam can read, so it took no screenshot." % im.depth}
+        refused = unreadable(im)
+        if refused is not None:
+            return refused
         converting = time.monotonic()
         raw = ctypes.string_at(im.data, im.bytes_per_line * im.height)
         rgba = bytearray(w * h * 4)
@@ -3991,6 +4046,8 @@ def answer(request):
             result = {"ok": True, "windows": table(bool(request.get("titles")), bool(request.get("oneByOne")))}
         elif op == "monitors":
             result = {"ok": True, "monitors": monitors_now()}
+        elif op == "look":
+            result = look(request)
         elif op == "capture":
             result = capture(request)
         elif op == "markHow":
