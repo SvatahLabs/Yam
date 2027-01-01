@@ -7,6 +7,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Changed
+
+- **A click with its screenshot takes about a quarter less time on Linux (X11).** After a click, a key or a drag, Yam
+  looks at the screen twice, a tenth of a second apart, to see whether it has stopped changing. Each look sent every
+  pixel of the screen from the helper; now the helper compares the same sample of the screen itself and sends a short
+  sum. On a virtual 1920×1080 display a click with its screenshot took 241 ms instead of 337 (three runs each, 12 clicks
+  a run, medians). What counts as a still screen is unchanged, and the screenshot itself is taken, checked and masked as
+  before. On a desktop with a compositor, Yam's mark now stays on the screen during a look; each one used to hide it for
+  a moment.
+
 ## [0.2.17] — 2027-01-01
 
 ### Added

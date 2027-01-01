@@ -653,7 +653,7 @@ A menu, a tooltip, a drop-down or a system panel is a window of its own — on X
 
 ### 12.5 Settling and looking again
 
-`computer_*` input tools, and `input` with `screenshot: true`, wait for the screen to settle — no change between two cheap captures 100 ms apart, bounded by 1 s — and return a fresh frame with the result. That is how an agent stays in the frame it is pointing into without a separate call, and why most staleness refusals never happen.
+`computer_*` input tools, and `input` with `screenshot: true`, wait for the screen to settle — no change between two cheap captures 100 ms apart, bounded by 1 s — and return a fresh frame with the result. A look is only compared, never shown, kept or resolved against, so a driver may answer it without a capture: macOS's compares pictures of the display alone, and X11's helper sums the same sample of the screen a whole capture's look would and sends no pixels. That is how an agent stays in the frame it is pointing into without a separate call, and why most staleness refusals never happen.
 
 ### 12.6 Inside a page (CC-12, CA-K09)
 

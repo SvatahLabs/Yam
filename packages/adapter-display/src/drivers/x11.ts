@@ -31,7 +31,7 @@ import { join } from "node:path";
 import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
 import type { HitElement } from "@svatah/yam-surface";
 import { linuxApplication } from "@svatah/yam-contract";
-import { OUTCOME_CODES, type ClipboardOp, type ClipboardState, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PhysicalInput, type PhysicalWatch, type PointerButtonName, type Released, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "../driver.js";
+import { OUTCOME_CODES, type ClipboardOp, type ClipboardState, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type Look, type PhysicalInput, type PhysicalWatch, type PointerButtonName, type Released, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "../driver.js";
 import type { GuardSet } from "../scope.js";
 import type { DisplayPoint, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
 import { clocked, clockedAsync, helperClocks } from "../clocks.js";
@@ -138,6 +138,15 @@ function helperEnvironment(display: string | undefined, testPhysical = false): N
     PATH: "/usr/bin:/bin",
     ...(testPhysical ? { YAM_TEST_PHYSICAL: "1" } : {}),
   };
+}
+
+/** A look the helper summed: alike where its size and sum are. */
+class HelperLook implements Look {
+  constructor(private readonly seen: string) {}
+
+  sameAs(other: Look): boolean {
+    return other instanceof HelperLook && other.seen === this.seen;
+  }
 }
 
 export class X11Driver implements DisplayDriver {
@@ -347,6 +356,17 @@ export class X11Driver implements DisplayDriver {
   /** Window titles too: for a snapshot a person reads, never for a decision. */
   async windowsWithTitles(): Promise<WindowInfo[]> {
     return desktopOverRoot((await this.ask({ op: "windows", titles: true }))["windows"] as WindowInfo[]);
+  }
+
+  /**
+   * One look at a monitor (design §12.5): the helper sums the bytes a whole
+   * capture's look would, and answers the sum alone. A capture's pixels, about
+   * 11 MB of JSON for a 1920×1080 screen, were most of a look's time.
+   */
+  async look(monitor: string): Promise<Look> {
+    const answer = await clockedAsync("look.ask", () => this.ask({ op: "look", monitor }));
+    helperClocks("helper.look", answer["clocks"]);
+    return new HelperLook(String(answer["seen"]));
   }
 
   /** One monitor's image, its top-left at the monitor's origin (CA-D07). */
