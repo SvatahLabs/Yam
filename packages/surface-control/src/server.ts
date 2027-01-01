@@ -224,6 +224,9 @@ export interface OsPermissionRow {
   readonly check: string;
 }
 
+/** The one permission whose setting does not list a program that has never asked for it. */
+const ASK_BEFORE_OPENING = "ax/screen-recording";
+
 /** A permission named as a person names it: "Screen Recording", "screen-recording" or "ax/screen-recording". */
 function matchesPermission(row: OsPermissionRow, asked: string): boolean {
   const plain = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -2556,6 +2559,18 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (input["open"] === true) {
         if (row.settings === undefined) {
           return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${row.permission} has no setting to open here. ${row.fix ?? ""}`.trim())];
+        }
+        /*
+         * macOS lists a program under Screen Recording only once it has asked
+         * for it; a check adds nothing (the owner's Mac, 2027-01-01: the
+         * setting opened without Yam in it, to be added by hand with "+"). So
+         * Yam asks first, on the same rule as an ask below: only when Yam is
+         * the program that holds it. The setting opens whatever the ask says.
+         */
+        if (row.check === ASK_BEFORE_OPENING && row.state !== "granted" && row.holder?.isYam === true && options.requestOsPermission !== undefined) {
+          const granted = await options.requestOsPermission(row.check).catch(() => undefined);
+          osMeasured = undefined;
+          record("access", { event: "os.requested", permission: row.permission, granted: granted === true }, connection);
         }
         record("access", { event: "os.setting-opened", permission: row.permission }, connection);
         return [200, { ok: true, permission: row.permission, settings: row.settings }];

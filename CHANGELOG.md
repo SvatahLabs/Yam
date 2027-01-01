@@ -17,6 +17,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   before. On a desktop with a compositor, Yam's mark now stays on the screen during a look; each one used to hide it for
   a moment.
 
+### Fixed
+
+- **Yam is in macOS's Screen Recording list when Set up opens it.** macOS lists an application there only once it has
+  asked for the permission, and "Open the setting" opened the list without asking, so Yam had to be added by hand with
+  the + button. It now asks first.
+
 ## [0.2.17] — 2027-01-01
 
 ### Added
