@@ -7,6 +7,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.2.17] — 2027-01-01
+
 ### Added
 
 - **Live view: an agent can watch an application for a few seconds, on macOS.** `surface_live_clip` gives a model that
