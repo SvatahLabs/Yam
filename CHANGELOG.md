@@ -33,6 +33,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A web screenshot taken just after a page opens no longer fails with "Unable to capture screenshot".** Chromium
+  answers that when the page has drawn no frame yet. The Playwright adapter already asked again, twice at most and
+  250 ms apart, for a screenshot of the viewport with its frame; it now does so for a plain `screenshot` too, with the
+  masked elements still painted over. Any other error is reported at once, as before.
 - **`yam eval self` keeps its result when it cannot tidy up.** It deleted the temporary profile of the app it had
   tested while the app's broker was still closing, and an error there ended the command before it wrote its report. It
   now waits for them to end and tries the delete again; a folder it still cannot delete is named on stderr, and the

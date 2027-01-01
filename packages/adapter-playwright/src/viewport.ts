@@ -197,17 +197,17 @@ interface ViewportFrame {
   readonly takenAtMs: number;
 }
 
-/** The width and height a PNG says it has (its IHDR chunk). */
 /**
  * Chromium answers "Unable to capture screenshot" when the page has drawn no
  * frame yet, as just after it opens: it failed a page's first screenshot on
- * macOS runners (CI runs 48486988076 and 48511961394). Nothing was captured
+ * macOS runners (CI runs 48486988076, 48511961394 and 53033776955). Nothing was captured
  * and nothing was sent, so the capture is asked again, twice at most, after
- * a pause for a frame. Any other error is the caller's.
+ * a pause for a frame. Any other error is the caller's. Every capture whose
+ * failure reaches a caller goes through here, `PlaywrightSurface.screenshot` too.
  */
 const NO_FRAME_TRIES = 3;
 const NO_FRAME_PAUSE_MS = 250;
-async function capturing<T>(capture: () => Promise<T>): Promise<T> {
+export async function capturing<T>(capture: () => Promise<T>): Promise<T> {
   for (let tried = 1; ; tried += 1) {
     try {
       return await capture();
@@ -218,6 +218,7 @@ async function capturing<T>(capture: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The width and height a PNG says it has (its IHDR chunk). */
 function pngSize(png: Buffer): { width: number; height: number } {
   if (png.length < 24 || png.toString("latin1", 12, 16) !== "IHDR") throw new Error("The browser's screenshot is not a PNG.");
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
