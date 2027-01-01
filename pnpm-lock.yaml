@@ -608,6 +608,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.62.1
       '@svatah/yam-adapter-appium':
         specifier: workspace:*
         version: link:../adapter-appium
@@ -723,9 +726,6 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
         version: 1.30.0(zod@3.25.76)
-      '@playwright/test':
-        specifier: 'catalog:'
-        version: 1.62.1
       sample-web:
         specifier: workspace:*
         version: link:../../apps/sample-web

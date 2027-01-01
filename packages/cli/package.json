@@ -73,7 +73,6 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "catalog:",
-    "@playwright/test": "catalog:",
     "sample-web": "workspace:*",
     "tsup": "catalog:",
     "typescript": "catalog:",

@@ -22,6 +22,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **Yam is in macOS's Screen Recording list when Set up opens it.** macOS lists an application there only once it has
   asked for the permission, and "Open the setting" opened the list without asking, so Yam had to be added by hand with
   the + button. It now asks first.
+- **The app carries the versions of other people's packages that Yam was tested with.** Building the app took the newest
+  version npm had of each package, not the one in the lockfile: 93 of the 312 in the app's command line and 74 of the
+  196 in its MCP server differed, Playwright among them (1.66.1 for 1.62.1). One build failed on a version published 90
+  seconds earlier. The app is now built from the lockfile, and a build stops when a package in it is not the lockfile's.
+  The app's Playwright changes with this, so the app may ask you once to install its browser again.
 
 ## [0.2.17] — 2027-01-01
 
