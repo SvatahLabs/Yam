@@ -19,7 +19,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   are asked again. The part that takes the pictures, `yam-capture`, starts only for Yam.app. When Yam is closed and
   opened again while an agent has a session, the agent is told to close it and connect again, and Yam then takes over
   the background service that its closed copy left. Clips of two agents at the same moment are taken one after the
-  other. Tried in a macOS 27 guest; not yet on macOS 15 or 26, nor on a real display.
+  other. Tried in macOS 15, 26 and 27 guests; not yet on a real display.
 
 ### Fixed
 
