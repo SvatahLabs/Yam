@@ -58,6 +58,14 @@ describe("Hand over on the Session card (YB-53)", () => {
     expect(shell.container.querySelector("#status-context")?.textContent ?? "").not.toContain("Choose a request to allow first");
   });
 
+  it("is not offered for live view, which a handover never gives", async () => {
+    const shell = await mountShell(access({ requests: [{ ...pending("ar_live"), asks: [{ permission: "screen.live", scope: ["Safari"] }], preview: ["see Safari live"] }] }));
+    const more = await found(shell, "#request-panel-more");
+    act(() => fireEvent.click(more));
+    await found(shell, "#request-panel-allow-hour");
+    expect(shell.container.querySelector("#request-panel-hand-over")).toBeNull();
+  });
+
   it("keeps the request and the handover through a prompt an action opens, and runs with them and the answer", async () => {
     const approve = actionById("access.approve")!;
     const needs = approve.needs;

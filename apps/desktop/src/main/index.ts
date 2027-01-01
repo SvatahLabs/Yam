@@ -52,7 +52,7 @@ import { stopOnDisk, stopSaid, type RunYam, type StopFrom } from "./stop-direct.
 import { oneOpenPerDirectory } from "./one-open.js";
 import { trayMenuFor, type ShownTrayMenu } from "./tray.js";
 import { freeFromMainWindow, freeStopKeys } from "./free-stop-keys.js";
-import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, overlayWords, chipOnScreen, markTracker, type MarkBounds, type MarkWaits, type OverlayHow } from "./overlay.js";
+import { compositorRuns, keepClickThrough, markBounds, markDisplayFor, markShower, monitorInDips, OVERLAY_SHOWN_MS, OVERLAY_TITLE, placeNewMark, overlayHow, overlayMonitor, overlayMonitors, overlayPoint, chipOnScreen, liveTracker, markLines, markTracker, markWindowId, type MarkBounds, type MarkWaits, type OverlayHow } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -67,6 +67,7 @@ import {
   readGnomeShortcuts,
   chordReport,
   reportChord,
+  reportLiveMark,
   watchGnomeShortcuts,
   type GnomeShortcut,
   type GsettingsMonitor,
@@ -78,7 +79,9 @@ import {
   seeUse,
   unnamedHandovers,
   NO_USE_SEEN,
+  type LiveMarkReport,
   type ServiceDoor,
+  type StreamEvent,
   type TrayLine,
   type TrayUse,
   type UseSeen,
@@ -598,7 +601,7 @@ function openSmallWindow(): void {
  */
 let overlay: BrowserWindow | undefined;
 let overlayTimer: ReturnType<typeof setTimeout> | undefined;
-let overlayShow: ((words: string, shown: () => void) => void) | undefined;
+let overlayShow: ReturnType<typeof markShower> | undefined;
 /*
  * Whether the mark can be shown here, as last asked (W4-53): said to the
  * window beside its preferences, as the notification state is, so Access
@@ -611,6 +614,12 @@ const markHere = async (): Promise<OverlayHow> => {
 };
 // What the mark says as the broker's events come: an act that waits for the person's hands says so (W5-1046).
 const markSays = markTracker();
+// And of the clips an agent takes (live view): while one runs, its words lead and the mark stays on its display.
+const liveSays = liveTracker();
+/** The clips the broker still waits for the sign of. */
+const signAwaited = new Set<string>();
+/** The last input the mark names, for as long as it names it. */
+let inputMarked: { readonly agent: string; readonly waits?: MarkWaits; readonly until: number } | undefined;
 function markScreen(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined, waits?: MarkWaits): void {
   const up = overlay !== undefined && !overlay.isDestroyed() && overlay.isVisible();
   const how = up ? Promise.resolve<OverlayHow>({ shown: true }) : markHere();
@@ -653,9 +662,31 @@ function markDisplay(point: { x: number; y: number } | undefined, monitor: MarkB
   return markDisplayFor(dip, displays, markOn, on) ?? primary;
 }
 function drawMark(agent: string, point: { x: number; y: number } | undefined, monitor: MarkBounds | undefined, monitors: readonly MarkBounds[] | undefined, waits?: MarkWaits): void {
-  const words = overlayWords(agent, waits, keysYams, chipOnScreen([window_, small]));
-  markOn = markDisplay(point, monitor);
-  if (point !== undefined) markAround = (monitors ?? []).map(inDips);
+  inputMarked = { agent, ...(waits === undefined ? {} : { waits }), until: Date.now() + OVERLAY_SHOWN_MS };
+  // Not while a clip runs: moved to another display, the sign would leave the one being watched, and end the clip.
+  if (liveSays.says()?.display === undefined) {
+    markOn = markDisplay(point, monitor);
+    if (point !== undefined) markAround = (monitors ?? []).map(inDips);
+  }
+  putMark();
+}
+
+/** The mark as it should be now: its words and its place, or gone when there is nothing to say. */
+function putMark(): void {
+  if (overlayTimer !== undefined) clearTimeout(overlayTimer);
+  overlayTimer = undefined;
+  const live = liveSays.says();
+  if (inputMarked !== undefined && inputMarked.until <= Date.now()) inputMarked = undefined;
+  const words = markLines(live, inputMarked, keysYams, chipOnScreen([window_, small])).join("\n");
+  if (words === "") {
+    overlay?.hide();
+    return;
+  }
+  if (live?.display !== undefined) {
+    const watched = screen.getAllDisplays().find((one) => one.id === live.display);
+    if (watched !== undefined) markOn = watched.bounds;
+  }
+  markOn ??= screen.getPrimaryDisplay().bounds;
   const placed = markBounds(markOn, process.platform, screen.getAllDisplays().map((one) => one.bounds), markAround);
   const before = markPlaced;
   markPlaced = placed;
@@ -693,9 +724,41 @@ function drawMark(agent: string, point: { x: number; y: number } | undefined, mo
     });
   }
   overlayShow ??= markShower(overlay);
-  overlayShow(words, () => debug("overlay.shown", { agent }));
-  if (overlayTimer !== undefined) clearTimeout(overlayTimer);
-  overlayTimer = setTimeout(() => overlay?.hide(), OVERLAY_SHOWN_MS);
+  overlayShow(words, () => debug("overlay.shown", { words }), sayMarkUp);
+  const next = Math.min(live?.recheckAt ?? Infinity, inputMarked?.until ?? Infinity);
+  overlayTimer = setTimeout(putMark, Math.max(0, next - Date.now()) + 10);
+}
+
+/** Tells the broker the sign is up for each clip that waits for it: in this window, which the capture helper then looks for itself. */
+function sayMarkUp(): void {
+  const window = overlay === undefined || overlay.isDestroyed() ? undefined : markWindowId(overlay.getMediaSourceId());
+  const on = liveSays.says()?.display;
+  const known = on !== undefined && screen.getAllDisplays().some((one) => one.id === on);
+  for (const { clip, display } of liveSays.running()) {
+    if (!signAwaited.delete(clip)) continue;
+    // One sign, on one display: a clip of another display has none.
+    const up = window !== undefined && known && display === on;
+    sayMark(up ? { clip, up, window: { id: window, pid: process.pid } } : { clip, up: false, reason: known ? "another display" : "no such display" });
+  }
+}
+
+function sayMark(report: LiveMarkReport): void {
+  debug("live.mark", { up: report.up });
+  const reached = door();
+  if (reached !== undefined) void reportLiveMark(reached, report).catch(() => undefined);
+}
+
+/** A clip about to be taken, or one that is over: the sign first, and only where one can be shown. */
+function markLive(event: StreamEvent): void {
+  if (!liveSays.see(event)) return;
+  if (event.kind !== "live.starting") return putMark();
+  const clip = String(event["clip"]);
+  signAwaited.add(clip);
+  void markHere().then((how) => {
+    if (how.shown) return putMark();
+    signAwaited.delete(clip);
+    sayMark({ clip, up: false, reason: how.why });
+  });
 }
 
 /** Whether the stop keys are Yam's: registered, and no GNOME shortcut on them (W5-1061), for the mark's promise (W5-1071). */
@@ -774,12 +837,18 @@ function startAccess(): void {
       const seen = seeUse(traySeen, event, Date.now());
       const changed = seen !== traySeen;
       traySeen = seen;
-      if (event.kind.startsWith("access.") || event.kind.startsWith("agent.")) void refreshTray();
+      if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "live.ended") void refreshTray();
       else if (changed) drawTray();
       const marked = markSays.see(event);
-      if (marked === "hide") overlay?.hide();
-      else if (marked !== undefined) markScreen(marked.agent, overlayPoint(event), overlayMonitor(event), overlayMonitors(event), marked.waits);
-      if (event.kind === "access.stopped") overlay?.hide();
+      markLive(event);
+      if (marked === "hide") {
+        inputMarked = undefined;
+        putMark();
+      } else if (marked !== undefined) markScreen(marked.agent, overlayPoint(event), overlayMonitor(event), overlayMonitors(event), marked.waits);
+      if (event.kind === "access.stopped") {
+        inputMarked = undefined;
+        putMark();
+      }
       // Answered in Yam after its notification brought it forward: the app the person was in comes back to the front (YB-13).
       if (stepBackAfter(event, raisedFor)) {
         raisedFor = undefined;

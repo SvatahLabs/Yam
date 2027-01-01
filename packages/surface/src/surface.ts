@@ -23,7 +23,7 @@ import type {
   SurfaceKind,
   WindowRequest,
 } from "@svatah/yam-schema";
-import type { ClipboardAnswer, DisplayGuardSet, DisplayNamed, DisplayOpen, DisplayPresence, InputPlan, InputRun, PointAnswer, WindowAnswer, WindowPlan } from "./display.js";
+import type { ClipboardAnswer, DisplayGuardSet, DisplayNamed, DisplayOpen, DisplayPresence, InputPlan, InputRun, LiveWindows, PointAnswer, WindowAnswer, WindowPlan } from "./display.js";
 
 /**
  * The agent surface (LLD §2.1, REQ-SURF-1).
@@ -229,6 +229,12 @@ export interface AgentSurface {
    * the guard set's `view` does not cover listed only as not shared.
    */
   displaySnapshot?(guard: DisplayGuardSet): Promise<Snapshot>;
+  /**
+   * Optional: the windows a live clip may show, as the guard set's `view`
+   * covers them now, and only those whose owner is known by its executable.
+   * Nothing where this display cannot be seen live (every platform but macOS).
+   */
+  liveWindows?(guard: DisplayGuardSet): Promise<LiveWindows | undefined>;
 }
 
 /** One thing a person did in the driven session (Draft 2.23, REQ-REC-13). */

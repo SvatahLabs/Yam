@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { stopKeysShown, wordsFindings } from "@svatah/yam-screens";
-import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, placeNewMark, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPage, overlayPoint, overlayWords, chipOnScreen, markTracker, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
+import { CLICK_THROUGH_AGAIN_MS, compositorRuns, keepClickThrough, markBounds, markChord, markDisplayFor, markShower, monitorInDips, OVERLAY_TITLE, placeNewMark, overlayAgent, overlayHow, overlayMonitor, overlayMonitors, overlayPage, overlayPoint, overlayWords, chipOnScreen, LIVE_OVERDUE_MS, LIVE_SAID_AFTER_MS, liveTracker, markLines, markTracker, markWindowId, type CompositorAsk, type MarkWindow, type MarkWindowEvents } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const shower = readFileSync(join(import.meta.dirname, "..", "src", "main", "overlay.ts"), "utf8");
@@ -346,6 +346,33 @@ describe("the mark on the screen (CA-D05)", () => {
     expect(calls).toEqual(["load", "loaded", "click-through true"]);
   });
 
+  it("says that words are up each time, and never for words that others replaced before they had loaded (LV-05)", async () => {
+    let visible = false;
+    const pending: Array<() => void> = [];
+    const window: MarkWindow = {
+      isDestroyed: () => false,
+      isVisible: () => visible,
+      loadURL: async () => await new Promise<void>((done) => pending.push(done)),
+      showInactive: () => void (visible = true),
+      setIgnoreMouseEvents: () => undefined,
+    };
+    const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+    const show = markShower(window);
+    const up: string[] = [];
+    show("one", () => undefined, () => up.push("one"));
+    show("two", () => undefined, () => up.push("two"));
+    pending.shift()!();
+    await tick();
+    expect(up, "the first words, already replaced").toEqual([]);
+    pending.shift()!();
+    await tick();
+    expect(up).toEqual(["two"]);
+    // Already on the screen: a second clip with the same words is told too.
+    show("two", () => undefined, () => up.push("again"));
+    await tick();
+    expect(up).toEqual(["two", "again"]);
+  });
+
   /*
    * Moved while shown, the mark took every click on the monitor it moved to
    * (W5-66; p1's mark rig: the packaged app on Xvfb with xcompmgr and two
@@ -660,6 +687,70 @@ describe("the mark promises the chip's Stop only while a chip is on the screen (
     expect(overlayWords("Claude", undefined, true, false)).toBe(`Claude is using this screen. ${markChord(process.platform)} stops it.`);
   });
   it("is asked of Yam's window and the small one each time the mark is drawn", () => {
-    expect(main).toMatch(/overlayWords\(agent, waits, keysYams, chipOnScreen\(\[window_, small\]\)\)/);
+    expect(main).toMatch(/markLines\(live, inputMarked, keysYams, chipOnScreen\(\[window_, small\]\)\)/);
+  });
+});
+
+describe("the sign while an agent watches (live view, LV-05)", () => {
+  const starting = (clip: string, extra: Record<string, unknown> = {}) => ({ kind: "live.starting", clip, display: 1, seconds: 3, by: "Claude Code (MCP) · ~/proj", agent: "a_1", paired: true, applications: ["TextEdit"], ...extra });
+  const ended = (clip: string, extra: Record<string, unknown> = {}) => ({ ...starting(clip, extra), kind: "live.ended", watched: true, ...extra });
+  const T0 = Date.parse("2026-12-29T12:00:00Z");
+  const chord = markChord(process.platform);
+
+  it("says who is watching what and how to stop it, and for five seconds after, in the past, with nothing to stop", () => {
+    let now = T0;
+    const live = liveTracker(() => now);
+    expect(live.see(starting("c1"))).toBe(true);
+    expect(markLines(live.says(), undefined)).toEqual([`Claude Code is watching TextEdit. ${chord} stops it.`]);
+    expect(live.says()?.display).toBe(1);
+    expect(live.see(ended("c1"))).toBe(true);
+    expect(markLines(live.says(), undefined)).toEqual(["Claude Code watched TextEdit."]);
+    expect(live.says()?.display).toBeUndefined();
+    now += LIVE_SAID_AFTER_MS - 1;
+    expect(live.says()?.recheckAt).toBe(T0 + LIVE_SAID_AFTER_MS);
+    now += 1;
+    expect(live.says()).toBeUndefined();
+    expect(markLines(live.says(), undefined)).toEqual([]);
+  });
+  it("never repeats what an unpaired agent calls itself", () => {
+    const live = liveTracker(() => T0);
+    live.see(starting("c1", { paired: false, by: "Yam (MCP) · ~/proj" }));
+    expect(markLines(live.says(), undefined)[0]).toMatch(/^An agent \(not paired\) is watching TextEdit\. /);
+  });
+  it("has a line for each of three clips and counts the rest, and the input's own line beside them", () => {
+    const live = liveTracker(() => T0);
+    for (const clip of ["c1", "c2", "c3", "c4", "c5"]) live.see(starting(clip));
+    const lines = markLines(live.says(), { agent: "Claude Code" });
+    expect(lines).toHaveLength(6);
+    expect(lines.slice(3)).toEqual(["And 2 more.", "Claude Code is using this screen.", `${chord} stops it.`]);
+  });
+  it("names several applications, and cuts a name that would fill the screen", () => {
+    const live = liveTracker(() => T0);
+    live.see(starting("c1", { applications: ["TextEdit", "Notes", "x".repeat(200)] }));
+    const [line] = live.says()!.lines;
+    expect(line).toMatch(/^Claude Code is watching TextEdit, Notes and x{39}…\.$/);
+    for (const said of [line!, ...markLines(live.says(), undefined)]) expect(findings(said.replace(/x+…/, "Maps"))).toEqual([]);
+  });
+  it("says nothing of a clip that captured nothing, and stops saying one is running at a stop, or when its broker went silent", () => {
+    let now = T0;
+    const live = liveTracker(() => now);
+    live.see(starting("c1"));
+    live.see(ended("c1", { watched: false }));
+    expect(live.says()).toBeUndefined();
+    live.see(starting("c2"));
+    expect(live.see({ kind: "access.stopped" })).toBe(true);
+    expect(live.running()).toEqual([]);
+    live.see(starting("c3"));
+    now += 3_000 + LIVE_OVERDUE_MS;
+    expect(live.running()).toEqual([]);
+    expect(live.see({ kind: "input.starting", by: "Claude" })).toBe(false);
+  });
+  it("draws each line on its own, as text", () => {
+    const page = overlayPage("a <b> is watching.\nStop it.");
+    expect(page).toContain("a &#60;b&#62; is watching.<br>Stop it.");
+  });
+  it("gives the window's number as the system has it, and nothing for what is no window", () => {
+    expect(markWindowId("window:4711:0")).toBe(4711);
+    for (const other of ["screen:1:0", "window:0:0", "window:x:0", ""]) expect(markWindowId(other), other).toBeUndefined();
   });
 });

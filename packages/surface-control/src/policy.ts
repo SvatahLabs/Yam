@@ -16,7 +16,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { DENY_DEFAULT_IDS, capabilitySchema, grantSchema, knownProgramSchema, type DenyDefaultId, switchStateSchema, type Capability, type Grant, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
+import { DENY_DEFAULT_IDS, LIVE_VIEW_SWITCH, type LiveViewSwitch, capabilitySchema, grantSchema, knownProgramSchema, type DenyDefaultId, switchStateSchema, type Capability, type Grant, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
 import { z } from "zod";
 
 export const POLICY_SCHEMA_VERSION = 1;
@@ -99,11 +99,20 @@ const policySchema = z.object({
   agents: z.array(pairedAgentSchema).optional(),
   switches: switchesSchema.optional(),
   known: z.array(knownProgramSchema).optional(),
+  /*
+   * Live view's switch. Read as whatever is there, and never a reason to
+   * refuse the file: a value this build does not know turns live view off and
+   * leaves the person's denials standing.
+   */
+  liveView: z.unknown().optional(),
 });
 
+/** Live view's switch as written: on for the exact value `ask`, and off for anything else. */
+const liveViewOf = (written: unknown): { readonly liveView?: LiveViewSwitch } => (written === LIVE_VIEW_SWITCH ? { liveView: LIVE_VIEW_SWITCH } : {});
+
 export type PolicyRead =
-  | { readonly ok: true; readonly grants: readonly Grant[]; readonly settings: PolicySettings; readonly agents: readonly PairedAgent[]; readonly switches: Switches; readonly known: readonly KnownProgram[] }
-  | { readonly ok: false; readonly grants: readonly []; readonly settings: PolicySettings; readonly agents: readonly []; readonly switches: Switches; readonly known: readonly []; readonly reason: string };
+  | { readonly ok: true; readonly grants: readonly Grant[]; readonly settings: PolicySettings; readonly agents: readonly PairedAgent[]; readonly switches: Switches; readonly known: readonly KnownProgram[]; readonly liveView?: LiveViewSwitch }
+  | { readonly ok: false; readonly grants: readonly []; readonly settings: PolicySettings; readonly agents: readonly []; readonly switches: Switches; readonly known: readonly []; readonly liveView?: undefined; readonly reason: string };
 
 export function policyPath(stateDir: string): string {
   return join(stateDir, "access", "policy.json");
@@ -146,6 +155,7 @@ export function readPolicy(stateDir: string): PolicyRead {
       agents: parsed.data.agents ?? [],
       switches: (parsed.data.switches ?? {}) as Switches,
       known: parsed.data.known ?? [],
+      ...liveViewOf(parsed.data.liveView),
     };
   } catch (error) {
     return { ok: false, grants: [], settings: {}, agents: [], switches: {}, known: [], reason: `Policy unreadable: ${error instanceof Error ? error.message : String(error)}` };
@@ -174,18 +184,19 @@ export function writePolicy(
   grants: readonly Grant[],
   settings?: PolicySettings,
   agents?: readonly PairedAgent[],
-  controls?: { readonly switches: Switches; readonly known: readonly KnownProgram[] },
+  controls?: { readonly switches: Switches; readonly known: readonly KnownProgram[]; readonly liveView?: LiveViewSwitch | "off" },
 ): void {
   const path = policyPath(stateDir);
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (process.platform !== "win32") chmodSync(dir, 0o700);
   const temporary = `${path}.${String(process.pid)}.${String(Date.now())}.tmp`;
-  const before = settings === undefined || agents === undefined || controls === undefined ? readPolicy(stateDir) : undefined;
-  const kept = settings ?? before!.settings;
-  const paired = agents ?? before!.agents;
-  const switches = controls?.switches ?? before!.switches;
-  const known = controls?.known ?? before!.known;
+  // Always read: live view's switch is kept through every other change, and nothing but `ask` is written.
+  const before = readPolicy(stateDir);
+  const kept = settings ?? before.settings;
+  const paired = agents ?? before.agents;
+  const switches = controls?.switches ?? before.switches;
+  const known = controls?.known ?? before.known;
   const body = {
     schemaVersion: POLICY_SCHEMA_VERSION,
     grants: grants.map((one) => grantSchema.parse(one)),
@@ -193,6 +204,7 @@ export function writePolicy(
     ...(paired.length === 0 ? {} : { agents: paired.map((one) => pairedAgentSchema.parse(one)) }),
     ...(Object.keys(switches).length === 0 ? {} : { switches: switchesSchema.parse(switches) }),
     ...(known.length === 0 ? {} : { known: known.map((one) => knownProgramSchema.parse(one)) }),
+    ...liveViewOf(controls?.liveView ?? before.liveView),
   };
   const text = `${JSON.stringify(body, null, 2)}\n`;
   writeFileSync(temporary, text, { encoding: "utf8", mode: 0o600 });
@@ -282,6 +294,13 @@ export function setSwitch(stateDir: string, capability: Capability, state: Switc
   // *Ask* is what a switch not written is: kept out, so an empty policy stays empty.
   if (state === "ask") delete switches[capability];
   writePolicy(stateDir, policy.grants, policy.settings, policy.agents, { switches, known: policy.known });
+}
+
+/** Turn live view on (`ask`) or off: what the policy keeps, and nothing else changed. Off is what a policy without the key says. */
+export function setLiveView(stateDir: string, state: LiveViewSwitch | "off"): void {
+  const policy = readPolicy(stateDir);
+  if (!policy.ok) throw new Error(policy.reason);
+  writePolicy(stateDir, policy.grants, policy.settings, policy.agents, { switches: policy.switches, known: policy.known, liveView: state });
 }
 
 /** Add or change one known program (D12), by its identity: one line per identity. */

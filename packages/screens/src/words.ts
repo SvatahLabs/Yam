@@ -52,6 +52,7 @@ export const PERMISSION_IDS = [
   "project.run",
   "project.edit",
   "screen.view",
+  "screen.live",
   "input.pointer",
   "input.keyboard",
   "input.system",

@@ -42,6 +42,7 @@ import {
   heldName,
   heldWords,
   letGoWords,
+  clipsGiven,
   lifetimeWords,
   originWords,
   presenceWords,
@@ -139,6 +140,8 @@ export interface AccessRequestRow {
   readonly askedIn?: string;
   /** It asks for a handover (D2): answered by handing over, or no. */
   readonly handover?: true;
+  /** It asks for live view, which a handover never gives: no view offers one as an answer to it. */
+  readonly live?: true;
   /**
    * While the agent that asks is stopped — every agent, or this one — what an
    * answer does then, in words, said above the answers (design §8; W2U-12).
@@ -335,6 +338,8 @@ export interface AccessState extends ScreenStateBase {
    * display session holds nothing, so a hold could not say it.
    */
   readonly input?: { readonly by: string; readonly agent?: string; readonly applications: readonly string[]; readonly at: string };
+  /** Who is watching the screen live now, and when each clip of the last hour was taken (live view). */
+  readonly watching?: { readonly now: readonly WatchingRow[]; readonly taken: readonly string[] };
   /**
    * What an agent's screen helper may have left down because nothing could let
    * go of it (design §8; CA-K05), in words with what to do: said on Access
@@ -451,6 +456,15 @@ export interface AccessSwitch {
   readonly label: string;
   /** What that state means. */
   readonly sentence: string;
+  /** What a person should know before turning it on, for the switch that has more to say: live view. */
+  readonly note?: string;
+  /** The states it has, when it has not all three: live view is Off or Ask. */
+  readonly states?: readonly SwitchState[];
+}
+
+/** The states a switch may be changed to, for the views' buttons. */
+export function switchChoices(row: Pick<AccessSwitch, "state" | "states">, states: AccessState["switchStates"]): AccessState["switchStates"] {
+  return states.filter((one) => one.state !== row.state && (row.states === undefined || row.states.includes(one.state)));
 }
 
 /** One line of the known programs (D12). */
@@ -511,7 +525,16 @@ function controlsOf(
   const asEffect = (value: unknown): KnownEffect => (value === "allow" || value === "deny" ? value : "ask");
   const switches = list(controls["switches"]).map((one) => {
     const state = asState(one["state"]);
-    return { capability: text(one["capability"]), name: text(one["name"]), covers: text(one["covers"]), state, ...stateWords(state) };
+    const states = strings(one["states"]).filter((each): each is SwitchState => each === "off" || each === "ask" || each === "allowed");
+    return {
+      capability: text(one["capability"]),
+      name: text(one["name"]),
+      covers: text(one["covers"]),
+      state,
+      ...stateWords(state),
+      ...(text(one["note"]) === "" ? {} : { note: text(one["note"]) }),
+      ...(states.length === 0 ? {} : { states }),
+    };
   });
   const nameNotAllowed = text(controls["nameNotAllowed"]);
   const rows: KnownRow[] = list(controls["known"]).map((one) => {
@@ -680,7 +703,7 @@ function stoppedIn(stop: AccessState["stop"], agents: AccessState["agents"]): St
 }
 
 /** The permissions whose why a request says, the riskiest first. */
-const RISKIEST_FIRST = ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "input.keyboard", "input.pointer", "screen.view"] as const;
+const RISKIEST_FIRST = ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "input.keyboard", "input.pointer", "screen.live", "screen.view"] as const;
 
 /**
  * What a take-back took, in the fewest words (W5-1002): an app's seeing,
@@ -897,6 +920,7 @@ function requestRow(
     // Asked in the harness's prompt (D1), and for a handover (D2), as the broker keeps it.
     ...(typeof (raw["askedIn"] as { harness?: unknown } | undefined)?.harness === "string" ? { askedIn: (raw["askedIn"] as { harness: string }).harness } : {}),
     ...(raw["handover"] === true ? { handover: true as const } : {}),
+    ...(permissions.includes("screen.live") ? { live: true as const } : {}),
     ...(whileStop === undefined ? {} : { stopped: whileStop }),
     ...(saidAsks.some((one) => hasHidden(one.scope)) || would.some(hasHidden) || yamDoes.some(hasHidden) || risks.some(hasHidden) ? { hidden: HIDDEN_CHARACTERS } : {}),
   };
@@ -1581,7 +1605,7 @@ const accessScreen: Screen<AccessState> = {
       ...(((one["lifetime"] ?? {}) as Raw)["kind"] === "until" && typeof ((one["lifetime"] ?? {}) as Raw)["until"] === "string"
         ? { untilAt: text(((one["lifetime"] ?? {}) as Raw)["until"]) }
         : {}),
-      from: heldGrant(one) ? "its configuration allows it once you confirm it" : originWords(text(one["origin"])),
+      from: [heldGrant(one) ? "its configuration allows it once you confirm it" : originWords(text(one["origin"])), clipsGiven(one["clips"])].filter((each) => each !== undefined).join(" · "),
       ...(held(one) === undefined ? {} : { confirm: held(one)! }),
       ...(one["origin"] === "launch" ? { takeBack: `Change it where ${agentName(label(text(one["principal"])), allLabels).name} is configured` } : {}),
       effect: text(one["effect"]),
@@ -1777,6 +1801,7 @@ const accessScreen: Screen<AccessState> = {
       ),
       yamDrivers,
       ...(inputOf(status["input"]) === undefined ? {} : { input: inputOf(status["input"])! }),
+      ...(watchingOf(status["watching"]) === undefined ? {} : { watching: watchingOf(status["watching"])! }),
       ...(list(status["stillHeld"]).length === 0 ? {} : { stillHeld: list(status["stillHeld"]).map(stillHeldRow) }),
       ...(list(status["presence"]).length === 0 ? {} : { presence: list(status["presence"]).map(presenceRow) }),
       ...(unreached === undefined ? {} : { unreached }),
@@ -1788,6 +1813,34 @@ const accessScreen: Screen<AccessState> = {
     };
   },
 };
+
+/** One live clip while it runs. `until` is when it counts as over with nothing said, as when its broker is gone. */
+export interface WatchingRow {
+  readonly clip: string;
+  readonly by: string;
+  readonly agent?: string;
+  readonly applications: readonly string[];
+  readonly until: number;
+}
+
+function watchingRow(raw: Raw): WatchingRow | undefined {
+  const at = Date.parse(text(raw["at"]));
+  if (typeof raw["clip"] !== "string" || Number.isNaN(at)) return undefined;
+  const seconds = typeof raw["seconds"] === "number" ? raw["seconds"] : 0;
+  return { clip: raw["clip"], by: text(raw["by"]), ...(typeof raw["agent"] === "string" && raw["agent"] !== "" ? { agent: raw["agent"] } : {}), applications: strings(raw["applications"]), until: at + seconds * 1_000 + 20_000 };
+}
+
+function watchingOf(raw: unknown): AccessState["watching"] {
+  if (raw === null || typeof raw !== "object") return undefined;
+  const one = raw as Raw;
+  return { now: list(one["now"]).flatMap((row) => watchingRow(row) ?? []), taken: strings(one["taken"]) };
+}
+
+/** The last hour's live clips, in words; undefined where there were none. */
+export function clipsWords(state: AccessState, now: number): string | undefined {
+  const count = (state.watching?.taken ?? []).filter((one) => now - Date.parse(one) < 3_600_000).length;
+  return count === 0 ? undefined : `${count === 1 ? "1 live clip" : `${String(count)} live clips`} in the last hour`;
+}
 
 /** A batch of input as the broker says it, or nothing when it says none. */
 function inputOf(raw: unknown): AccessState["input"] {
@@ -2426,6 +2479,21 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       const input = inputOf(event);
       return input === undefined ? state : { ...state, input };
     }
+    // A live clip, from its sign going up until it is over (live view): this copy's alone, as its input is.
+    case "live.starting": {
+      const row = fromAnotherCopy(event) ? undefined : watchingRow(event as Raw);
+      if (row === undefined) return state;
+      const was = state.watching ?? { now: [], taken: [] };
+      return { ...state, watching: { ...was, now: [...was.now.filter((one) => one.clip !== row.clip), row] } };
+    }
+    case "live.ended": {
+      if (fromAnotherCopy(event) || state.watching === undefined) return state;
+      const at = text(event["at"]);
+      return {
+        ...state,
+        watching: { now: state.watching.now.filter((one) => one.clip !== event["clip"]), taken: event["watched"] === true && at !== "" ? [...state.watching.taken, at] : state.watching.taken },
+      };
+    }
     case "display.held": {
       if (fromAnotherCopy(event)) return state;
       const row = stillHeldRow(event as Raw);
@@ -2611,6 +2679,18 @@ export function chipOf(
     return askerFirst(state, { id: "" }, { kind: "paused", words: program ? PROGRAM_PAUSED : PERSON_PAUSED, count: connected.length, until: paused, shorter: program ? PROGRAM_PAUSED_SHORTER : PERSON_PAUSED_SHORTER });
   }
   /*
+   * An agent watching the screen live, before one that sends input: what is
+   * seen leaves this computer, and the sign on the screen says the same.
+   */
+  const watcher = (state.watching?.now ?? []).find((one) => one.until > now);
+  if (watcher !== undefined) {
+    const who = state.agents.find((one) => one.id === watcher.agent || one.connections?.some((each) => each.id === watcher.agent) === true);
+    const agent = who?.name ?? (agentName(watcher.by).name || "an agent");
+    const named = who?.paired === true ? agent : unpairedName(agent);
+    const target = watcher.applications.length === 0 ? "your screen" : watcher.applications.join(", ");
+    return askerFirst(state, who, { kind: "controlling", words: `${named} is watching ${target}`, count: connected.length, agent: named, target, until: watcher.until, shorter: [`${named} is watching`, "Watching your screen"] });
+  }
+  /*
    * Input sent to the screen in the last ten seconds (design §16.2; CA-K05):
    * a display session holds nothing, so an agent clicking and typing on the
    * whole screen left the chip at "1 agent". `until` is when it stops saying
@@ -2674,6 +2754,8 @@ export function chipOf(
   if (state.agentsNote !== undefined && connected.length === 0) return { kind: "unchecked", words: "Agents not checked", count: 0, shorter: ["Not checked"] };
   if (connected.length > 0) {
     const agents = connected.length === 1 ? "1 agent" : `${connected.length} agents`;
+    const clips = clipsWords(state, now);
+    if (clips !== undefined) return { kind: "agents", words: `${agents} connected · ${clips}`, count: connected.length, shorter: [`${agents} · ${clips}`, agents] };
     return { kind: "agents", words: `${agents} connected`, count: connected.length, shorter: [agents] };
   }
   return { kind: "none", words: "No agents", count: 0 };

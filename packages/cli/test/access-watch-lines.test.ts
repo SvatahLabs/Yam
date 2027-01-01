@@ -15,7 +15,7 @@
  * sat unlabelled under a risk drawn as the first thing it would do (W5-157).
  */
 import { describe, expect, it } from "vitest";
-import { answerKeys, answeredLine, approveLine, fitKeys, watchLines } from "../src/commands/access.js";
+import { answerKeys, answeredLine, approveLine, fitKeys, watchingLine, watchLines } from "../src/commands/access.js";
 
 const LABEL = "p2-agent-screens (MCP) · ~";
 const REQUEST = {
@@ -41,6 +41,23 @@ const sentence = (lines: readonly string[]): string =>
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
+
+describe("live view in the watch", () => {
+  it("says what allowing it gives under the request, in the broker's sentences and no other line of the preview", () => {
+    const terms = "Yam asks you again after 30 clips, however long you allow it.";
+    const request = { ...REQUEST, batch: undefined, asks: [{ permission: "screen.live", scope: ["TextEdit"] }], preview: ["see TextEdit live", terms] };
+    const drawn = watchLines(request as never, ASKER, { columns: 120 }).join(" ").replace(/\s+/g, " ");
+    expect(drawn).toContain(terms);
+    expect(drawn).not.toContain("see TextEdit live");
+    // A request for anything else carries no such line, whatever its preview holds.
+    const other = { ...request, asks: [{ permission: "screen.view", scope: ["TextEdit"] }] };
+    expect(watchLines(other as never, ASKER, { columns: 120 }).join(" ").replace(/\s+/g, " ")).not.toContain(terms);
+  });
+  it("says who is watching what, and how to stop it", () => {
+    expect(watchingLine("Claude Code", "", ["TextEdit", "Notes"])).toBe("Claude Code is watching TextEdit, Notes. ^x stops every agent.");
+    expect(watchingLine("Yam", " (not paired)", [])).toBe("Yam (not paired) is watching your screen. ^x stops every agent.");
+  });
+});
 
 describe("the watch's request line (W5-154..157)", () => {
   it("wraps between words at the terminal's width, never inside one (W5-154)", () => {

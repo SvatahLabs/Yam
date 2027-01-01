@@ -1970,8 +1970,8 @@ function access(heard: AccessState, params: ScreenParams): PaneModel {
                 key: `switch:${one.capability}`,
                 cells: [
                   named(one.name, controlled),
-                  pill({ tone: one.state === "off" ? "fail" : one.state === "allowed" ? "pass" : "neutral", label: one.label }, 9),
-                  dim(one.covers, { grow: true }),
+                  pill({ tone: one.state === "off" && one.capability !== "live-view" ? "fail" : one.state === "allowed" ? "pass" : "neutral", label: one.label }, 9),
+                  dim(one.note === undefined ? one.covers : `${one.covers} ${one.note}`, { grow: true }),
                 ],
                 // What it covers whole, wrapped under itself: cut, "Read what you cop…" said nothing (EX-03).
                 wrap: true,

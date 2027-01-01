@@ -247,8 +247,10 @@ describe("the app's own Node starts only for Yam.app (BN-1)", () => {
   it("applies to Resources/yam/node and no other path", () => {
     expect(forge).toContain("const APPS_OWN_NODE = /\\/Contents\\/Resources\\/yam\\/node$/;");
     // One place builds the argument, and the two signing paths are the only ones that use it.
-    expect(forge.match(/"--launch-constraint-responsible"/g)).toHaveLength(2);
-    expect(forge).toContain("...nodeConstraint(filePath)");
+    expect(forge.match(/"--launch-constraint-responsible"/g)).toHaveLength(3);
+    expect(forge.match(/\.\.\.launchConstraint\(filePath\)/g)).toHaveLength(2);
+    // And the capture helper, which takes pictures under Yam's Screen Recording (LV-16).
+    expect(forge).toContain("const CAPTURE_HELPER_IN_APP = /\\/Contents\\/Helpers\\/yam-capture$/;");
   });
 
   it("is never on the test build, whose suites start its Node from test processes", () => {

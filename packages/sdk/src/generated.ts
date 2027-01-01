@@ -65,6 +65,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "postAccessControlsNever", verb: "post", path: "/access/controls/never", summary: "Add to or take off the never-allowed list, or switch one of its defaults off or on (person)" },
   { id: "postAccessControlsSwitches", verb: "post", path: "/access/controls/switches", summary: "Turn one capability Off, to Ask, or Allowed (person)" },
   { id: "postAccessGrants", verb: "post", path: "/access/grants", summary: "Grant a permission to an agent (person)" },
+  { id: "postAccessLivemark", verb: "post", path: "/access/live-mark", summary: "Say whether the app's sign for a live clip is on the screen (person, the app)" },
   { id: "postAccessOsByPermission", verb: "post", path: "/access/os/{permission}", summary: "Ask the operating system for a permission (person)" },
   { id: "postAccessRequests", verb: "post", path: "/access/requests", summary: "Ask the person, once, for what a task needs, with a reason (an agent, about itself)" },
   { id: "postAccessRequestsByIdApprove", verb: "post", path: "/access/requests/{id}/approve", summary: "Approve a request: once, until the agent disconnects, or for a time (person)" },
@@ -108,7 +109,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
 ];
 
 /** Every event kind the stream carries (LLD §13.5). */
-export const EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "access.view-refused", "access.web-reached", "access.app-used", "access.program-started", "agent.connected", "agent.left", "control.changed", "input.starting", "input.dispatched", "screenshot.taken", "display.held", "display.person"] as const;
+export const EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "access.view-refused", "access.web-reached", "access.app-used", "access.program-started", "agent.connected", "agent.left", "control.changed", "input.starting", "input.dispatched", "screenshot.taken", "live.starting", "live.ended", "display.held", "display.person"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export interface ServiceConnection {
@@ -382,6 +383,11 @@ export class GeneratedClient {
   /** `POST /access/grants` — Grant a permission to an agent (person) */
   async postAccessGrants(body?: unknown): Promise<unknown> {
     return await this.call("post", `/access/grants`, { body, });
+  }
+
+  /** `POST /access/live-mark` — Say whether the app's sign for a live clip is on the screen (person, the app) */
+  async postAccessLivemark(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/live-mark`, { body, });
   }
 
   /** `POST /access/os/{permission}` — Ask the operating system for a permission (person) */

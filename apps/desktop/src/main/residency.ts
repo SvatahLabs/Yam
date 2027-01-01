@@ -32,6 +32,7 @@ export const STOP_CHORD_SHOWN = stopChordShown(process.platform);
 /** The permissions that touch the screen (design §4): what "computer control" means for residency. */
 export const COMPUTER_CONTROL = new Set([
   "screen.view",
+  "screen.live",
   "input.pointer",
   "input.keyboard",
   "input.system",
@@ -362,6 +363,15 @@ export async function reportChord(
   await callService(door, "POST", "/access/chord", chordReport(registered, platform, gnome), fetchImpl);
 }
 
+/** What the app says of its sign for a live clip: up, and in which window; or not, and why. */
+export type LiveMarkReport =
+  | { readonly clip: string; readonly up: true; readonly window: { readonly id: number; readonly pid: number } }
+  | { readonly clip: string; readonly up: false; readonly reason: string };
+
+export async function reportLiveMark(door: ServiceDoor, report: LiveMarkReport, fetchImpl: Fetch = fetch): Promise<void> {
+  await callService(door, "POST", "/access/live-mark", report, fetchImpl);
+}
+
 interface GrantLike {
   readonly permission?: string;
   readonly effect?: string;
@@ -435,15 +445,24 @@ export interface TrayLine {
   readonly accelerator?: string;
 }
 
+/** How many live clips were taken in the last hour, by the times the service's status gives. */
+export function clipsThisHour(status: unknown, now: number): number {
+  const taken = ((status ?? {}) as { watching?: { taken?: unknown } }).watching?.taken;
+  return Array.isArray(taken) ? taken.filter((one) => typeof one === "string" && now - Date.parse(one) < 3_600_000).length : 0;
+}
+
 /**
  * The tray's menu, from the status (the `Access-Tray` artboard), and what the
  * tray's last resume was answered when agents stayed stopped (W5-392): said on
  * the first line while they still are.
  */
-export function trayMenu(status: unknown, said?: string, use?: TrayUse): TrayLine[] {
+export function trayMenu(status: unknown, said?: string, use?: TrayUse, now: number = Date.now()): TrayLine[] {
   const raw = (status ?? {}) as { stop?: { global?: boolean }; requests?: unknown[]; you?: { kind?: string }; service?: string };
   const waiting = (raw.requests ?? []).filter((one) => (one as { status?: string }).status === "pending").length;
   const stopped = raw.stop?.global === true;
+  // The last hour's live clips, where there were any: a clip is over before anyone looks up.
+  const clips = clipsThisHour(status, now);
+  const watched: TrayLine[] = clips === 0 ? [] : [{ id: "watched", label: `${clips === 1 ? "1 live clip" : `${String(clips)} live clips`} in the last hour`, enabled: false }];
   // The person, as the service said; or, with the service gone (W5-1073), whoever presses Yam's own tray: agents are stopped.
   const person = raw.you?.kind === "person" || raw.service === "gone";
   /*
@@ -457,12 +476,14 @@ export function trayMenu(status: unknown, said?: string, use?: TrayUse): TrayLin
     return [
       { id: "stop", label: use.stopLabel, enabled: true },
       { id: "state", label: use.sentence, enabled: false },
+      ...watched,
       { id: "open", label: "Open Access", enabled: true },
       { id: "resume", label: "Let agents act again", enabled: false },
       { id: "quit", label: "Quit Yam", enabled: true },
     ];
   return [
     { id: "state", label: stopped ? (said ?? "Agents are stopped") : waiting > 0 ? `${waiting === 1 ? "1 request" : `${waiting} requests`} waiting` : "No request waiting", enabled: false },
+    ...watched,
     { id: "open", label: "Open Access", enabled: true },
     { id: "stop", label: "Stop every agent", enabled: !stopped, accelerator: STOP_CHORD },
     { id: "resume", label: "Let agents act again", enabled: stopped && person },
@@ -524,6 +545,8 @@ export function seeUse(seen: UseSeen, event: StreamEvent, now: number): UseSeen 
     acted.delete(name);
     return { names: seen.names, acted };
   }
+  // Watching is using it too (live view): from the sign going up until a little after the clip.
+  if (event.kind === "live.starting" || (event.kind === "live.ended" && event["watched"] === true)) return { names: seen.names, acted: new Map(seen.acted).set(useName(event["by"]), now) };
   if (event.kind === "input.starting" || event.kind === "input.dispatched") {
     // The person's own input, which Yam sends for them as "You (…)" with no agent, is not an agent using the computer.
     if (event["agent"] === undefined && typeof event["by"] === "string" && /^You \(/.test(event["by"])) return seen;
@@ -672,9 +695,9 @@ const FOLLOW_AGAIN_MAX_MS = 10_000;
  * Follow the service's events for as long as the app does, opening the stream
  * again whenever it ends or drops, as the window does with its own (W3B-80).
  * Read once, a dropped stream left the main process deaf until Yam was opened
- * again: no notification of a request, no mark on the screen, and a tray that
- * said what it last heard. `onAgain` is called when it is open
- * again, since what was said in between was not heard.
+ * again: no sign for a live clip, so no clip; no notification of a request; no
+ * mark on the screen; and a tray that said what it last heard. `onAgain` is
+ * called when it is open again, since what was said in between was not heard.
  */
 export async function keepFollowing(
   door: () => ServiceDoor | undefined,

@@ -47,7 +47,7 @@ export const APP_SECRET = randomBytes(32).toString("base64url");
 const SECRET_FD = 3;
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { bundlePathOf, discoverBroker, writeAppOwner, type AppOwner, type BrokerDescriptor } from "@svatah/yam-surface-control";
+import { bundlePathOf, discoverBroker, isProcessAlive, writeAppOwner, type AppOwner, type BrokerDescriptor } from "@svatah/yam-surface-control";
 
 export interface ServiceConnection {
   readonly url: string;
@@ -375,13 +375,15 @@ export function recordAppOwner(options: {
 export interface BrokerUnder {
   /** `yam`: this app's service started it; `other`: a terminal or an agent did; `none`: none is running. */
   readonly under: "yam" | "other" | "none";
+  /** For `other`: a copy of Yam that has closed left it, and this app takes it over once no agent has a session open. */
+  readonly left?: boolean;
   /** For `other`: who started it, and from where. */
   readonly where?: string;
 }
 
-export function brokerUnder(appPid: number = process.pid, read: () => BrokerDescriptor | undefined = () => discoverBroker()): BrokerUnder {
+export function brokerUnder(appPid: number = process.pid, read: () => BrokerDescriptor | undefined = () => discoverBroker(), alive: (pid: number) => boolean = isProcessAlive): BrokerUnder {
   const found = read();
   if (found === undefined) return { under: "none" };
   if (found.appPid === appPid) return { under: "yam" };
-  return { under: "other", where: `${found.startedBy ?? "another program"}${found.bin === undefined ? "" : ` (${found.bin})`}` };
+  return { under: "other", ...(found.appPid !== undefined && !alive(found.appPid) ? { left: true } : {}), where: `${found.startedBy ?? "another program"}${found.bin === undefined ? "" : ` (${found.bin})`}` };
 }

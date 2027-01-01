@@ -3,7 +3,7 @@
  *
  * Node's `fetch` drops a body that is silent for 300 seconds. Yam's app reads
  * its events that way, and nothing was written while nothing happened: after
- * five quiet minutes the app heard no request and no stop.
+ * five quiet minutes the app heard no request, no stop and no live clip.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

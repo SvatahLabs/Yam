@@ -320,8 +320,9 @@ describe("the calls go to the service as the app (design §3.3)", () => {
 
   /*
    * Read once, a stream that dropped left the main process deaf until Yam was
-   * opened again: no notification of a request and no mark on the screen (found
-   * in a macOS guest, 2026-12-30).
+   * opened again: no sign for a live clip, so every clip was refused, no
+   * notification of a request and no mark on the screen (found in a macOS guest,
+   * 2026-12-30).
    */
   describe("and keeps following it", () => {
     const says = (kind: string, then: "end" | "drop" | "stay", signal?: AbortSignal): Response =>

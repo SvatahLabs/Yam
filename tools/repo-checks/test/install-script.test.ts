@@ -237,6 +237,22 @@ describe("signing, as Forge signs a build with a local identity", () => {
     expect(kinds).toEqual(["plugin", "plugin", "helper", "helper", "app", "app", "node", "app", "app"]);
   });
 
+  it("gives the capture helper a set of its own, and only the file at the helper's own place", () => {
+    const kinds = out(
+      ["/Contents/Helpers/yam-capture", "/Contents/Resources/yam/yam-capture", "/Contents/Helpers/yam-capture-other", "/Contents/Helpers/other"]
+        .map((path) => `entitlements_kind "${path}"`)
+        .join("; "),
+    ).split("\n");
+    expect(kinds).toEqual(["capture", "app", "app", "app"]);
+  });
+
+  it("gives the capture helper no entitlement at all, as the repository's own file does", () => {
+    const repository = readFileSync(fromRoot("apps/desktop/build/entitlements.mac.capture.plist"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
+    expect(keys(repository)).toEqual([]);
+    expect(keys(out("plist_for capture"))).toEqual([]);
+    expect(out("plist_for capture")).toContain("<dict/>");
+  });
+
   it("signs deeper paths first, so nested code is signed before what holds it", () => {
     const sorted = out(
       `printf '%s\\n' "/A/Contents/MacOS/Yam" "/A/Contents/Frameworks/E.framework" "/A/Contents/Frameworks/E.framework/Versions/A/Libraries/x.dylib" "/A/Contents/Frameworks/H.app" "/A/Contents/Frameworks/H.app/Contents/MacOS/H" | by_depth`,
@@ -248,6 +264,20 @@ describe("signing, as Forge signs a build with a local identity", () => {
       "/A/Contents/Frameworks/H.app",
       "/A/Contents/MacOS/Yam",
     ]);
+  });
+
+  it.runIf(process.platform === "darwin")("signs a file built for two architectures once, not once more for each architecture `file` lists", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-install-universal-"));
+    try {
+      const app = join(dir, "Yam.app");
+      // /usr/bin/true is a universal file on every Mac, which is what the capture helper is.
+      const order = out(
+        `mkdir -p "${app}/Contents/Helpers" "${app}/Contents/MacOS" && cp /usr/bin/true "${app}/Contents/Helpers/yam-capture" && cp /usr/bin/true "${app}/Contents/MacOS/Yam" && signing_order "${app}"`,
+      ).split("\n");
+      expect(order).toEqual([`${app}/Contents/Helpers/yam-capture`, `${app}/Contents/MacOS/Yam`, app]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   /** The keys of a plist, in order. */
@@ -532,6 +562,20 @@ describe("signing the app's own Node with a launch constraint (BN-1)", () => {
     expect(node.slice(0, 6)).toEqual(["--force", "--sign", "7923EF6F18FC92420AC74814675D4678853FD4C0", "--options", "runtime", "--timestamp=none"]);
   });
 
+  it("signs the capture helper with its own set, the hardened runtime and the Node's constraint (LV-16)", () => {
+    const helper = "/Contents/Helpers/yam-capture";
+    const { status, calls } = signed([helper, ...PATHS], "27");
+    expect(status).toBe(0);
+    const call = calls.find((one) => one.at(-1) === `/nowhere/Yam.app${helper}`)!;
+    expect(call[call.indexOf("--entitlements") + 1]).toMatch(/\/entitlements\.capture\.plist$/);
+    expect(call.slice(0, 6)).toEqual(["--force", "--sign", "7923EF6F18FC92420AC74814675D4678853FD4C0", "--options", "runtime", "--timestamp=none"]);
+    expect(call[call.indexOf("--launch-constraint-responsible") + 1]).toMatch(/\/launch-constraint\.plist$/);
+    // Whether or not the release carries a second Node, which is the Node's own condition; and never where macOS has none.
+    const locked = (major: string, second: boolean): boolean => signed([helper, ...PATHS], major, second).calls.find((one) => one.at(-1) === `/nowhere/Yam.app${helper}`)!.includes("--launch-constraint-responsible");
+    expect([locked("27", false), locked("14", false), locked("13", true)]).toEqual([true, true, false]);
+    expect(calls.filter((one) => one.some((word) => word.endsWith("/entitlements.capture.plist")))).toHaveLength(1);
+  });
+
   it("writes the constraint's file before it signs with it", () => {
     const work = mkdtempSync(join(tmpdir(), "yam-constraint-file-"));
     try {
@@ -579,6 +623,29 @@ describe("signing the app's own Node with a launch constraint (BN-1)", () => {
     expect(verify("Identifier=node", "13").status).toBe(0);
     // Nor in a release that was signed without it because it carries no second Node.
     expect(verify("Identifier=node", "27", false).status).toBe(0);
+  });
+
+  it("checks afterwards that the capture helper carries it too, in a release that has one", () => {
+    const verify = (helper: string, major = "27", present = true) => {
+      const work = mkdtempSync(join(tmpdir(), "yam-helper-verify-"));
+      try {
+        mkdirSync(join(work, "Yam.app", "Contents", "Helpers"), { recursive: true });
+        if (present) writeFileSync(join(work, "Yam.app", "Contents", "Helpers", "yam-capture"), "");
+        return bash(
+          `YAM_WORK="${work}"; macos_major() { echo ${major}; }; has_outside_node() { return 0; }; ` +
+            `codesign() { case "$1" in --verify) return 0;; -d) if [ "$2" = "-r-" ]; then echo 'designated => identifier "com.svatah.yam" and certificate leaf = H"ab"'; else case "$3" in */yam-capture) echo '${helper}' >&2;; *) echo 'Has Responsible Launch Constraints' >&2;; esac; fi;; esac; }; ` +
+            `verify_app "${work}/Yam.app" AB`,
+        );
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    };
+    expect(verify("Has Responsible Launch Constraints").status).toBe(0);
+    const bare = verify("Identifier=com.svatah.yam.capture");
+    expect(bare.status).not.toBe(0);
+    expect(bare.stderr).toContain("the capture helper inside Yam is not restricted to Yam");
+    expect(verify("", "13").status).toBe(0);
+    expect(verify("", "27", false).status).toBe(0);
   });
 
   it("leaves the Node of a release with no second Node (0.2.14 and earlier) as it was: nothing else could run its yam command", () => {

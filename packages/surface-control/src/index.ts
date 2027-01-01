@@ -392,6 +392,7 @@ export {
   pairedByCredential,
   renamePaired,
   forgetPaired,
+  setLiveView,
   setSwitch,
   setKnown,
   forgetKnown,
@@ -404,3 +405,7 @@ export {
 } from "./policy.js";
 export { remoteLoginCheck, remoteLoginOf, isRemoteLoginReason, REMOTE_LOGIN_INSTEAD, UNREAD_OPENER } from "./remote-login.js";
 export { notATerminalInstead } from "./windows-console.js";
+export { captureHelperPath, checkedClip, helperSource, type Capture, type CaptureEnded, type CaptureFrame, type CaptureOutcome, type CaptureRequest, type CaptureSource } from "./capture-source.js";
+export { LiveClips, clipShape } from "./live-view.js";
+export { LiveGrants, liveCountsPath, type ClipOfGrant, type CountedGrant } from "./live-grants.js";
+export { LiveMarks, MARK_LEAD_MS, MARK_WAIT_MS, type MarkReport, type MarkWindow } from "./live-mark.js";

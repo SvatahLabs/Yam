@@ -48,6 +48,8 @@ export const PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> =
   "project.run": { verb: "run the flows of", why: "Running, recording and healing a project's flows runs its code.", whole: "run this project's flows", any: anyOf("project", "run the flows of ") },
   "project.edit": { verb: "change the flows and data of", why: "It changes this project's flows and data.", whole: "change this project's flows and data", any: anyOf("project", "change the flows and data of ") },
   "screen.view": { verb: "see the windows of", why: "It sees these windows on your screen.", any: anyOf("app", "see the windows of ") },
+  // Never of every app: Yam refuses that (live view).
+  "screen.live": { verb: "see live clips of", why: "It sees everything in these apps' windows as it happens, covered or not, and its own app may keep the pictures. Yam asks you again after 30 clips.", any: anyOf("app", "see live clips of ") },
   "input.pointer": { verb: "move and click your pointer in", why: "It moves and clicks your pointer in these apps.", any: anyOf("app", "move and click your pointer in ") },
   "input.keyboard": { verb: "type and press keys in", why: "It types and presses keys in these apps.", any: anyOf("app", "type and press keys in ") },
   "input.system": { verb: "press shortcuts your computer keeps for itself", why: "It presses shortcuts your computer keeps for itself, such as opening a launcher.", whole: "press shortcuts your computer keeps for itself" },
@@ -665,6 +667,12 @@ export function neverDefaultWords(name: string, on: boolean): string {
   return on ? `put ${what} back on the never-allowed list` : `took ${what} off the never-allowed list`;
 }
 
+/** How many of its live clips a permission has given (Q35); undefined for one that gives none. */
+export function clipsGiven(clips: unknown): string | undefined {
+  const { used, of } = (clips ?? {}) as { used?: unknown; of?: unknown };
+  if (typeof used !== "number" || typeof of !== "number") return undefined;
+  return used >= of ? `all ${String(of)} clips used, so Yam asks you again` : `${String(used)} of ${String(of)} clips used`;
+}
 
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
 export function lifetimeWords(kind: string): string {

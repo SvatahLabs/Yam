@@ -325,8 +325,8 @@ export interface BrokerOwnerSeams {
   readonly open?: (argv: readonly string[]) => void;
   /** Starts the broker process; a test records it instead. */
   readonly spawnBroker?: (command: string, args: readonly string[], env: Record<string, string | undefined>) => { readonly exitCode: number | null; unref(): void };
-  /** Hands a broker the app does not hold over (`POST /access/broker/adopt` as the app); true when it went. */
-  readonly adopt?: (broker: BrokerDescriptor) => Promise<boolean>;
+  /** Hands a broker the app does not hold over (`POST /access/broker/adopt` as the app); true when it went. With `quiet`, only when nothing is in progress on it. */
+  readonly adopt?: (broker: BrokerDescriptor, quiet?: boolean) => Promise<boolean>;
   /** The sessions open on a broker, from its health. */
   readonly sessionsOn?: (broker: BrokerDescriptor) => Promise<number | undefined>;
   readonly platform?: NodeJS.Platform;
@@ -419,9 +419,9 @@ async function sessionsFromHealth(broker: BrokerDescriptor): Promise<number | un
   }
 }
 
-async function adoptAsTheApp(broker: BrokerDescriptor): Promise<boolean> {
+async function adoptAsTheApp(broker: BrokerDescriptor, quiet = false): Promise<boolean> {
   try {
-    const answer = await accessBroker({ url: broker.url, token: broker.token, hello: { kind: "person", channel: "app", transport: "service" } }, "POST", "/access/broker/adopt", { startup: true });
+    const answer = await accessBroker({ url: broker.url, token: broker.token, hello: { kind: "person", channel: "app", transport: "service" } }, "POST", "/access/broker/adopt", { startup: true, ...(quiet ? { quiet: true } : {}) });
     return answer.status === 200;
   } catch {
     return false;
@@ -438,6 +438,48 @@ function whereItRuns(broker: BrokerDescriptor): string {
 /** The app that holds a broker, when that app is running now (D3): such a broker is never stopped by a client. */
 function heldByRunningApp(broker: BrokerDescriptor, self: number | undefined): boolean {
   return broker.appPid !== undefined && broker.appPid !== self && isProcessAlive(broker.appPid);
+}
+
+/** How often the app's service looks whether it can take over the broker a closed copy of Yam left. */
+const LEFT_LOOK_MS = 1_000;
+
+/**
+ * The app's service, once: the broker a closed copy of Yam left, taken over
+ * when no session is open on it and nothing is in progress.
+ *
+ * A broker outlives its app, so an agent keeps its session while Yam is closed
+ * and opened again. macOS then no longer counts that broker as Yam's, and
+ * refuses it the program that takes a live clip. The look at start
+ * (`connectToBroker`) leaves it alone while a session is open; without a later
+ * one it was kept until everything was restarted (guest, 2026-12-29). Only a
+ * broker that was the app's: one a terminal started is still taken over at
+ * start and not under a person's hands. True when it was taken over.
+ */
+export async function takeOverLeftBroker(io: CommandIo, seams: BrokerOwnerSeams = {}, self: number | undefined = appPidOfThisService()): Promise<boolean> {
+  if (self === undefined) return false;
+  const found = discoverBroker();
+  if (found?.appPid === undefined || found.appPid === self || heldByRunningApp(found, self)) return false;
+  if ((await brokerState(found)).state !== "serving" || (await (seams.sessionsOn ?? sessionsFromHealth)(found)) !== 0) return false;
+  if (!(await (seams.adopt ?? adoptAsTheApp)(found, true))) return false;
+  for (let waited = 0; waited < 5_000 && discoverBroker()?.pid === found.pid; waited += 100) await new Promise((done) => setTimeout(done, 100));
+  // The next one at once, so the agent that closed its session finds it.
+  await connectToBroker(io, { owner: seams });
+  return true;
+}
+
+/** Looks for as long as the app's service runs. Returns what ends it. */
+export function watchForLeftBroker(io: CommandIo): () => void {
+  if (appPidOfThisService() === undefined) return () => undefined;
+  let looking = false;
+  const timer = setInterval(() => {
+    if (looking) return;
+    looking = true;
+    void takeOverLeftBroker(io)
+      .catch(() => false)
+      .finally(() => (looking = false));
+  }, LEFT_LOOK_MS);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 /**
@@ -900,6 +942,8 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
     ...brokerOsHooks(),
     // The app's own broker, whose macOS permissions the app's Set up grants: a handover waits for it (N2).
     underApp: startedFor.appPid !== undefined,
+    // The broker outlives that app; a live clip does not, since macOS starts the capture helper only for a running Yam.
+    ...(startedFor.appPid === undefined ? {} : { appGone: () => !isProcessAlive(startedFor.appPid!) }),
     // "start …" is asked only when a connect will start the program (YB-52): AT-SPI attaches to one that has a window.
     willLaunch: async (adapter, app) => (adapter === "atspi" ? await atspiWillLaunch(app) : true),
     /*

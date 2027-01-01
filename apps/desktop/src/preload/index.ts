@@ -81,7 +81,7 @@ export interface AppBridge {
   /** "Install the yam command" (N7): the bundled CLI on the PATH a new terminal has, or why not. */
   installYamCommand(): Promise<{ installed: boolean; said: string; copy?: string }>;
   /** Whether Yam's broker runs under this app (D3). */
-  setupStatus(): Promise<{ under: "yam" | "other" | "none"; where?: string; platform: string }>;
+  setupStatus(): Promise<{ under: "yam" | "other" | "none"; where?: string; left?: boolean; platform: string }>;
   /** Whether this Yam is not the installed copy (YB-07), once a run: what the window says, naming both paths. */
   copyWarning(): Promise<{ said: string; here: string; others: readonly string[] } | null>;
   /** The window came back to the front (D3): the setup panel checks again. */
@@ -119,7 +119,7 @@ const bridge: AppBridge = {
   freeStopKeys: () => ipcRenderer.invoke("access:free-stop-keys") as Promise<{ ok: boolean; freed: readonly string[]; undo: readonly string[]; registered: boolean; said?: string }>,
   connectClaudeCode: () => ipcRenderer.invoke("app:connectClaudeCode") as Promise<{ connected: boolean; said: string; copy?: string }>,
   installYamCommand: () => ipcRenderer.invoke("app:installYamCommand") as Promise<{ installed: boolean; said: string; copy?: string }>,
-  setupStatus: () => ipcRenderer.invoke("app:setupStatus") as Promise<{ under: "yam" | "other" | "none"; where?: string; platform: string }>,
+  setupStatus: () => ipcRenderer.invoke("app:setupStatus") as Promise<{ under: "yam" | "other" | "none"; where?: string; left?: boolean; platform: string }>,
   copyWarning: () => ipcRenderer.invoke("app:copyWarning") as Promise<{ said: string; here: string; others: readonly string[] } | null>,
   onFront: (listener) => {
     const on = (): void => listener();

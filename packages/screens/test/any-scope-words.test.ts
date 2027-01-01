@@ -26,6 +26,7 @@ const TABLE: Readonly<Record<string, readonly [string, string | undefined]>> = {
   "project.run": ["run the flows of any project", "run the flows of x, and any other project"],
   "project.edit": ["change the flows and data of any project", "change the flows and data of x, and any other project"],
   "screen.view": ["see the windows of any app", "see the windows of x, and any other app"],
+  "screen.live": ["see live clips of any app", "see live clips of x, and any other app"],
   "input.pointer": ["move and click your pointer in any app", "move and click your pointer in x, and any other app"],
   "input.keyboard": ["type and press keys in any app", "type and press keys in x, and any other app"],
   "input.system": ["press shortcuts your computer keeps for itself", undefined],

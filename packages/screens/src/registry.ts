@@ -2339,13 +2339,14 @@ const ACCESS_ACTIONS: readonly Action[] = [
       cli: "yam access switch <capability> <off|ask|allowed>",
       needs: [
         // The switch chosen on Access answers it: the cockpit's `w` asks only what to change it to.
-        { name: "capability", label: "Which: screen, pointer, keyboard, clipboard, windows, programs or apps", placeholder: "screen", satisfiedBy: ["selected"] },
+        { name: "capability", label: "Which: screen, pointer, keyboard, clipboard, windows, programs, apps or live-view", placeholder: "screen", satisfiedBy: ["selected"] },
         { name: "state", label: "Off, ask or allowed", placeholder: "ask" },
       ],
       async run(service, args) {
         const capability = argText(args, "capability", "selected");
         const state = argText(args, "state")?.toLowerCase();
         if (capability === undefined || state === undefined) return refused("Choose what to change, and whether it is off, ask or allowed.");
+        if (capability === "live-view" && state === "allowed") return refused("Live view is Off or Ask: an agent always asks before it watches.");
         const words = state === "off" ? "Turned off. No agent may use it, whatever it was allowed." : state === "allowed" ? "Allowed for the programs you allow; every other agent asks." : "Agents ask you first.";
         return await accessCall(() => service.postAccessControlsSwitches({ capability, state }), words);
       },

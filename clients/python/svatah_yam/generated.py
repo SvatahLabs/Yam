@@ -66,6 +66,7 @@ ENDPOINTS = [
     {"id": "postAccessControlsNever", "verb": "post", "path": "/access/controls/never"},
     {"id": "postAccessControlsSwitches", "verb": "post", "path": "/access/controls/switches"},
     {"id": "postAccessGrants", "verb": "post", "path": "/access/grants"},
+    {"id": "postAccessLivemark", "verb": "post", "path": "/access/live-mark"},
     {"id": "postAccessOsByPermission", "verb": "post", "path": "/access/os/{permission}"},
     {"id": "postAccessRequests", "verb": "post", "path": "/access/requests"},
     {"id": "postAccessRequestsByIdApprove", "verb": "post", "path": "/access/requests/{id}/approve"},
@@ -108,7 +109,7 @@ ENDPOINTS = [
     {"id": "putFlowsByFile", "verb": "put", "path": "/flows/{file}"},
 ]
 
-EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "access.view-refused", "access.web-reached", "access.app-used", "access.program-started", "agent.connected", "agent.left", "control.changed", "input.starting", "input.dispatched", "screenshot.taken", "display.held", "display.person"]
+EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "access.view-refused", "access.web-reached", "access.app-used", "access.program-started", "agent.connected", "agent.left", "control.changed", "input.starting", "input.dispatched", "screenshot.taken", "live.starting", "live.ended", "display.held", "display.person"]
 
 
 class ServiceError(RuntimeError):
@@ -346,6 +347,10 @@ class GeneratedClient:
     def post_access_grants(self, body: Any = None) -> Any:
         """`POST /access/grants` — Grant a permission to an agent (person)"""
         return self._call("post", f"/access/grants", body=body)
+
+    def post_access_livemark(self, body: Any = None) -> Any:
+        """`POST /access/live-mark` — Say whether the app's sign for a live clip is on the screen (person, the app)"""
+        return self._call("post", f"/access/live-mark", body=body)
 
     def post_access_os_by_permission(self, permission, body: Any = None) -> Any:
         """`POST /access/os/{permission}` — Ask the operating system for a permission (person)"""

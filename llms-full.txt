@@ -72,6 +72,7 @@ latest screenshot.
 | `surface_clipboard` | Read or replace the clipboard. |
 | `surface_window` | Focus, move, resize, minimise, maximise, restore or close a window. |
 | `surface_point` | What is at a point: the window, the application, the element. |
+| `surface_live_clip` | See one to five applications live for up to ten seconds, as pictures in order. macOS only; see [Live view](#live-view). |
 | `computer_screenshot` | A screenshot of the whole screen. Windows you may not see are painted over. |
 | `computer_zoom` | A closer look at a region of the screen. |
 | `computer_left_click` | Click at a point. |
@@ -123,7 +124,7 @@ A server started on a project directory adds the project's tools.
   `web.attach`, `web.script`, `program.start`, `app.drive`, `file.upload`,
   `http.request`, `session.observe`, `project.run`, `project.edit`,
   `screen.view`, `input.pointer`, `input.keyboard`, `input.system`,
-  `clipboard.read`, `clipboard.write` and `window.manage`.
+  `clipboard.read`, `clipboard.write`, `window.manage` and `screen.live`.
 - `reason` is shown to the person labelled as your words. Say what the task is
   and why it needs the computer. Do not claim to be anyone else.
 - You cannot choose how long: the person does, when they answer. An `until`
@@ -143,6 +144,27 @@ not bring it back: ask again only if the person asks you to go on.
 `{handover: {via, since, lifetime, permissions, scope: "*"}}`. It also lists
 the requests you are waiting on, whether agents are stopped, and whether a
 person is watching who could answer now.
+
+## Live view
+
+`surface_live_clip` shows you applications as they change: up to ten seconds
+and twelve pictures at most, for an animation, a progress bar or a video. When
+nothing moves, take a screenshot instead.
+
+- It works on a display session on macOS, while Yam's app is open, and only
+  after the person has turned live view on in Access.
+- **A handover never gives it.** The person is asked for `screen.live` on its
+  own, for the applications you name. Never name `*` or a display.
+- The person sees a sign on the screen for as long as you watch. If the sign
+  goes or is covered, the clip ends and you get no pictures. The first time,
+  macOS may cover it with its own message about recording the screen: ask the
+  person to answer that message, then ask for the clip again.
+- One clip at a time, six a minute. While another agent's clip runs, yours
+  waits its turn, for up to twenty seconds. A lasting permission gives thirty
+  clips, then the person is asked again.
+- If Yam was closed and opened again while you had a session, a clip is
+  refused and says so. Close the session, wait five seconds, connect again, then
+  ask again.
 
 ## Using yam from your shell
 
@@ -289,7 +311,7 @@ What Yam's MCP server offers an agent, read from the server's own `tools/list`. 
 | Profile | Started with | Tools |
 |---|---|---|
 | `surface` | `yam mcp` or `npx -y @svatah/yam-mcp` | 16 |
-| `computer` | `yam mcp --profile computer` | 16 + 21 |
+| `computer` | `yam mcp --profile computer` | 16 + 22 |
 | `automation` | `yam mcp <project>` | 16 + 8 |
 
 ## What the server tells every agent
@@ -505,6 +527,19 @@ No inputs.
 | `action` | `read` \\| `write` | yes | read the clipboard's text, or write text to it |
 | `text` | string |  | A write: the text the clipboard is to hold |
 | `secrets` | string[] |  | Values that must never be echoed or recorded, such as a password |
+| `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
+
+### `surface_live_clip`
+
+**See applications live for a few seconds.** See applications live: a clip of a few seconds, as pictures in order. Name one to five applications; never * or a display. It works on a display session on macOS, and only when the person has turned live view on and allows each application. One clip at a time, six a minute. Windows that open during a clip are not in it.
+
+| Input | Type | Required | What it is |
+|---|---|---|---|
+| `session` | string | yes | A display session from surface_connect |
+| `applications` | string[] | yes | The applications to see, by name, such as "TextEdit": one to five |
+| `seconds` | number |  | How long: 3 seconds by default, 10 at most |
+| `fps` | number |  | Pictures a second, 5 at most; a clip holds 12 pictures at most |
+| `maxLongEdge` | integer |  | The longest edge of each picture in pixels: 1280 by default, which is also the most |
 | `intent` | string |  | What you are trying to do, in the words you would use to describe the step to a person: "sign in as the enterprise user", not "click r14". Optional; when provided the call is recorded to the trajectory and the sentence compiles into a flow step. |
 
 ### `surface_window`

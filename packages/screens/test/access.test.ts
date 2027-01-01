@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionsForScreen, allowedActs, allowedSentence, allowedWaitsNotice, applyAccessEvent, chipOf, everythingSentence, fakeService, pausedSentence, pausedUntil, screenById, stillHeldSentence, viewRefusedSentence, wordsFindings, yamApart, type AccessState, type FakeResponses } from "../src/index.js";
+import { actionsForScreen, allowedActs, clipsGiven, switchChoices, allowedSentence, allowedWaitsNotice, applyAccessEvent, chipOf, everythingSentence, fakeService, pausedSentence, pausedUntil, screenById, stillHeldSentence, viewRefusedSentence, wordsFindings, yamApart, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8"),
@@ -1440,6 +1440,16 @@ describe("what Yam may control, and with whom (D12)", () => {
     os: FIXTURE.os,
   });
 
+  it("draws live view's switch with what it sees, and offers it Off and Ask alone", async () => {
+    const value = controls({});
+    const row = { capability: "live-view", state: "ask", name: "Live view", covers: "Watch the applications you allow.", note: "Yam keeps no picture.", states: ["off", "ask"], permissions: [] };
+    const state = await load(withControls({ ...value, switches: [...(value["switches"] as unknown[]), row] }));
+    const drawn = state.switches.find((one) => one.capability === "live-view")!;
+    expect(drawn).toMatchObject({ label: "Ask", note: "Yam keeps no picture." });
+    expect(switchChoices(drawn, state.switchStates).map((one) => one.state)).toEqual(["off"]);
+    expect(switchChoices(state.switches[0]!, state.switchStates).map((one) => one.state)).toEqual(["off", "allowed"]);
+  });
+
   it("draws each switch in the broker's words, and every agent once with what it may do", async () => {
     const state = await load(
       withControls(
@@ -2171,5 +2181,35 @@ describe("a web host an agent reached, in Recent (YB-60)", () => {
     expect(state.recent.at(-1)).toMatchObject({ agent: "Claude Code", summary: "reached other.example on the web", outcome: "allowed, under your handover" });
     // An event that names no host adds nothing.
     expect(applyAccessEvent(state, { kind: "access.web-reached", at: AT, agent: "p_claude" }).recent).toHaveLength(state.recent.length);
+  });
+});
+
+describe("an agent watching the screen live (LV-05, LV-06)", () => {
+  const now = Date.now();
+  const running = (extra: Record<string, unknown> = {}) => ({ kind: "live.starting", clip: "c1", by: "Claude Code (MCP)", agent: "nobody", applications: ["TextEdit"], display: 1, seconds: 3, at: new Date(now).toISOString(), ...extra });
+  const quiet = async (watching?: unknown): Promise<AccessState> => await load({ status: { ...FIXTURE.status, holds: [], requests: [], input: undefined, ...(watching === undefined ? {} : { watching }) }, agents: FIXTURE.agents, os: FIXTURE.os });
+
+  it("is said on the chip from the clip's start until its end, and the hour's clips are counted after", async () => {
+    const before = await quiet();
+    const during = applyAccessEvent(before, running() as never);
+    expect(chipOf(during, now).words).toMatch(/ is watching TextEdit$/);
+    expect(wordsFindings(chipOf(during, now).words)).toEqual([]);
+    const after = applyAccessEvent(during, { ...running(), kind: "live.ended", watched: true } as never);
+    expect(after.watching?.now).toEqual([]);
+    expect(after.watching?.taken).toHaveLength(1);
+    expect(chipOf(after, now).words).not.toMatch(/watching/);
+    // One that captured nothing is not counted.
+    const none = applyAccessEvent(during, { ...running(), kind: "live.ended", watched: false } as never);
+    expect(none.watching?.taken).toEqual([]);
+  });
+  it("is read from the status too, and is over when nothing said so for long", async () => {
+    const state = await quiet({ now: [running()], taken: [] });
+    expect(chipOf(state, now).words).toMatch(/ is watching TextEdit$/);
+    expect(chipOf(state, now + 60_000).words).not.toMatch(/watching/);
+  });
+  it("a permission says how many of its clips are used", () => {
+    expect(clipsGiven({ used: 4, of: 30 })).toBe("4 of 30 clips used");
+    expect(clipsGiven({ used: 30, of: 30 })).toBe("all 30 clips used, so Yam asks you again");
+    for (const none of [undefined, null, {}, { used: "4", of: 30 }]) expect(clipsGiven(none)).toBeUndefined();
   });
 });

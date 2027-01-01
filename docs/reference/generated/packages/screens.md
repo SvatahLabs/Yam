@@ -77,6 +77,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped" \| "unchecked" \| "held" \| "paused";` |  |
 | `chipOf` | function | `export function chipOf(` | Which state the chip is in. |
 | `ChordReport` | interface | `export interface ChordReport` | The app's chord report, as Access's state carries it. |
+| `clipsGiven` | function | `export function clipsGiven(clips: unknown): string \| undefined` | How many of its live clips a permission has given (Q35); undefined for one that gives none. |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |
 | `CONFIRM_SETTLE_MS` | variable | `CONFIRM_SETTLE_MS = 500` | How long after the answer key a Return must come to confirm it: sooner, it came with typing. |
 | `ConfirmedAnswer` | typealias | `export type ConfirmedAnswer = "once" \| "disconnect" \| "always" \| "handover" \| "never";` | What a confirmed answer does. |
@@ -290,6 +291,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SurfaceTargetRow` | interface | `export interface SurfaceTargetRow` | One target the service discovered — an adapter, or a URL through one. |
 | `SurfaceTreeLine` | interface | `export interface SurfaceTreeLine` | One line of the semantic tree, as the inspector draws it. |
 | `SurfaceView` | interface | `export interface SurfaceView` | What the **do** mode of Session is about. |
+| `switchChoices` | function | `export function switchChoices(row: Pick<AccessSwitch, "state" \| "states">, states: AccessState["switchStates"]): AccessState["switchStates"]` | The states a switch may be changed to, for the views' buttons. |
 | `SwitchState` | typealias | `export type SwitchState = "off" \| "ask" \| "allowed";` | A switch's state. |
 | `TAKEN_BACK_SAID` | variable | `TAKEN_BACK_SAID = "Taken back: it will not run."` | What every view says of an act taken back while it waited, as the watch says it, where the act cannot be named. |
 | `targetName` | function | `export function targetName(key: string): string` | A target's name for a sentence, from its key alone: what `heldName` says when nothing else is known. |

@@ -376,6 +376,50 @@ What this was measured on, and what it leaves open:
   Signing" can sign the Node again without the constraint, or sign something
   else as Yam. The constraint does not close that; it is a separate, open item.
 
+### The capture helper
+
+`Yam.app/Contents/Helpers/yam-capture` is the app's one compiled program. It
+records a few seconds of listed windows for live view, which is not offered yet
+(source in `apps/desktop/native/yam-capture`, built for arm64 and x86_64 by
+`scripts/build-capture-helper.mjs`, which `pnpm --filter @svatah/yam-desktop
+package` and `make` run before Forge). Both signers sign it before the app, with
+the hardened runtime and a set of entitlements of its own,
+`build/entitlements.mac.capture.plist`, under every identity. That set is empty,
+and the file says why each of the app's keys is left out. It keeps library
+validation on under a local identity too, because it loads only Apple's
+libraries.
+
+- Its identifier is `com.svatah.yam.capture`, from the Info.plist linked into the
+  file, so neither signer has to name it. It is not the app's identifier on
+  purpose.
+- Forge copies it in with `afterCopyExtraResources`, after the packager has
+  renamed the app and before it signs. `optionsForFile` matches
+  `…/Contents/Helpers/yam-capture` first.
+- `scripts/install-yam-macos.sh` answers `capture` for that path
+  (`entitlements_kind`) and signs it with `plist_for capture`. The file is
+  universal: `file` lists such a file once and then once for each architecture,
+  and `signing_order` skips those extra lines, which are not paths.
+- It carries the same launch constraint as the app's own Node
+  (`build/launch-constraint.node.plist`), so on macOS 14 and newer it is meant
+  to start only for a process signed as Yam. Without it another program could
+  start it, and one that gives up responsibility for its child was answered by
+  macOS as Yam (measured on macOS 27.2.1). It needs no second copy outside the
+  bundle. Both signers check it after signing. That macOS refuses the helper to
+  another program has still to be measured in a guest; it has been for the Node.
+- An ad-hoc build constrains it with the Node, on
+  `YAM_ADHOC_NODE_CONSTRAINT=1`: after `--deep`, which signs what is in
+  `Helpers` again without it, and then the app is sealed once more.
+
+Check it on an installed copy:
+
+```bash
+codesign -dv --verbose=2 /Applications/Yam.app/Contents/Helpers/yam-capture
+codesign -d --entitlements - /Applications/Yam.app/Contents/Helpers/yam-capture
+```
+
+`Identifier=com.svatah.yam.capture`, `flags=…(runtime)`, the same `Authority=`
+as the app, and an empty entitlement dictionary.
+
 ## Checking a signed build
 
 ### macOS

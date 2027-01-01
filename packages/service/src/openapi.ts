@@ -1014,6 +1014,14 @@ export function openApiDocument(version: string): Record<string, unknown> {
           responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
         },
       },
+      "/access/live-mark": {
+        post: {
+          summary: "Say whether the app's sign for a live clip is on the screen (person, the app)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
       "/access/confirmations": {
         post: {
           summary: "Confirm an agent configuration's launch grants, once (person)",

@@ -20,8 +20,8 @@
 import { readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
-import type { Capability, ErrorNext, Grant, KnownEffect, Permission, Principal, SwitchState } from "@svatah/yam-contract";
-import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, DENY_DEFAULTS, LINUX_APPLICATIONS, askedByName, askedCategory, type DenyDefaultId, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, WINDOW_YOU_MAY_NOT_USE, applicationSentence, capabilityOf, macApplication, permissionByName, runsAnyCode, sameExecutable } from "@svatah/yam-contract";
+import type { Capability, ErrorNext, Grant, KnownEffect, LiveViewSwitch, Permission, Principal, SwitchState } from "@svatah/yam-contract";
+import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LIVE_VIEW_SWITCH, DENY_DEFAULTS, LINUX_APPLICATIONS, askedByName, askedCategory, type DenyDefaultId, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, WINDOW_YOU_MAY_NOT_USE, applicationSentence, capabilityOf, macApplication, permissionByName, runsAnyCode, sameExecutable } from "@svatah/yam-contract";
 import { refusedDestination } from "@svatah/yam-surface";
 import {
   APP_REFUSAL,
@@ -113,6 +113,12 @@ export interface DecisionContext {
   readonly known?: { readonly id: string; readonly effect: KnownEffect; readonly label: string };
   /** The deny list's defaults the person switched off on Access (Yam 0.2.13): each one listed no longer refuses. */
   readonly denyDefaultsOff?: readonly DenyDefaultId[];
+  /**
+   * Live view's switch: `ask` only when the person's policy says exactly that.
+   * Not given is *Off*, the reverse of `switches`, so a caller that forgets it
+   * refuses.
+   */
+  readonly liveView?: LiveViewSwitch;
 }
 
 export type Decision =
@@ -136,6 +142,7 @@ export type Decision =
 
 const COMPUTER_CONTROL = new Set<Permission>([
   "screen.view",
+  "screen.live",
   "input.pointer",
   "input.keyboard",
   "input.system",
@@ -159,7 +166,7 @@ const COMPUTER_CONTROL = new Set<Permission>([
 const TOUCHES_THE_DISPLAY = new Set<Permission>(["app.drive", "web.attach"]);
 
 /** What is scoped to an application, which the sensitive set is a list of (design §10.2). */
-const APPLICATION_SCOPED = new Set<Permission>(["app.drive", "screen.view", "input.pointer", "input.keyboard", "window.manage"]);
+const APPLICATION_SCOPED = new Set<Permission>(["app.drive", "screen.view", "screen.live", "input.pointer", "input.keyboard", "window.manage"]);
 
 /** What an agent can be told to pass on when nobody can be asked (§7.3). */
 const NOBODY_TO_ASK: ErrorNext = {
@@ -247,6 +254,8 @@ export function realPath(path: string): string {
 export function scopeCovers(permission: Permission, entry: string, check: Check, refusing = false): boolean {
   const scope = normalizeScope(permission, entry);
   if (scope === undefined) return false;
+  // Live view is allowed one application at a time: `*` and a whole display refuse it, and never allow it.
+  if (permission === "screen.live" && !refusing && wildcardEntry(scope)) return false;
   if (scope === "*") return true;
   switch (permission) {
     case "web.open": {
@@ -269,6 +278,7 @@ export function scopeCovers(permission: Permission, entry: string, check: Check,
     case "app.drive":
       return scope.toLowerCase() === check.target.trim().toLowerCase();
     case "screen.view":
+    case "screen.live":
     case "input.pointer":
     case "input.keyboard":
     case "window.manage":
@@ -382,7 +392,7 @@ export const wildcardEntry = (entry: string): boolean => isWildcard(entry) || en
  * pointer, keyboard, windows), which the driver checks every event and every
  * screenshot against.
  */
-const GUARDED = new Set<Permission>(["screen.view", "input.pointer", "input.keyboard", "window.manage"]);
+const GUARDED = new Set<Permission>(["screen.view", "screen.live", "input.pointer", "input.keyboard", "window.manage"]);
 
 /**
  * The permissions whose scope names applications one at a time: the guarded
@@ -442,6 +452,10 @@ export function scopeNeverHolds(permission: Permission, entry: string): string |
   if (WHOLE_COMPUTER.has(permission) && one !== "*" && !one.startsWith("display:")) {
     const what = permission === "input.system" ? "The shortcuts your operating system keeps for itself are" : "The clipboard is";
     return `${what} the computer's, not one application's: ${permission} is for every application (*) or for a display (display:<id>), never for "${one}" alone.`;
+  }
+  // Live view names its applications: everything at once, or a whole display, is never given.
+  if (permission === "screen.live" && (one === "*" || one.startsWith("display:"))) {
+    return `Live view is for applications named one by one, never for ${one === "*" ? "every application (*)" : `a whole display (${one})`}. Name each application.`;
   }
   // A window's program is named by its full path (W5-121): an `exe:` that is none, `exe:notepad.exe`, could never match.
   if (GUARDED.has(permission) && one.startsWith("exe:") && !FULL_PATH.test(one.slice(4).trim())) {
@@ -897,6 +911,8 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   if (stopped && (actsAnywhere || agentActs) && !(principal.kind === "person" && principal.channel === "app")) {
     return denied(check, "stopped", "Agents were stopped by a person. Nothing was done.", { kind: "do-not-retry" });
   }
+  const live = check.permission === "screen.live" ? liveViewRefusal(principal, check, context.liveView) : undefined;
+  if (live !== undefined) return live;
   if (principal.kind === "person") return { effect: "allow", because: "a person" };
 
   /*
@@ -907,7 +923,8 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * switch covers. Both only lower access, so they are read before anything
    * that could raise it; a person is never held to them.
    */
-  const capability = capabilityOf(check.permission);
+  // Live view has a switch of its own, and is held to what holds the screen too: seeing it *Off*, and a program set to *Deny*.
+  const capability = capabilityOf(check.permission === "screen.live" ? "screen.view" : check.permission);
   if (capability !== undefined && context.switches?.[capability] === "off") {
     return denied(check, "off", switchedOff(capability), { kind: "do-not-retry" });
   }
@@ -951,7 +968,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    */
   // And the person's own browser, joined by `web.attach` (0.2.13): only a grant that names its endpoint covers it.
   const sensitive = sensitiveCheck(check) || (check.permission === "web.attach" && check.startedByCaller !== true && agentDefault(check) === "ask");
-  const live = (grant: Grant): boolean =>
+  const inForce = (grant: Grant): boolean =>
     grantLive(grant, {
       ...(check.batch === undefined ? {} : { batch: check.batch }),
       ...(check.display === undefined ? {} : { display: check.display }),
@@ -961,7 +978,9 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   const candidates = context.grants.filter(
     (grant) =>
       grant.permission === check.permission &&
-      live(grant) &&
+      inForce(grant) &&
+      // Live view is in no handover, and a known program's *Allow* gives none, whatever the policy file says.
+      !(check.permission === "screen.live" && grant.effect === "allow" && (grant.handover !== undefined || grant.reason === KNOWN_ALLOWED)) &&
       namesPrincipal(grant, principal, context.actingFor, context.configuration ?? principal.configuration) &&
       (grant.scope.some((entry) => scopeCovers(check.permission, entry, check, grant.effect !== "allow")) || deniedByPattern(grant, check)) &&
       /*
@@ -1159,6 +1178,33 @@ export function terminalName(target: string): boolean {
   if (category === "terminals" || category === "runs code") return true;
   const wanted = target.trim().toLowerCase().replace(/^exe:/, "");
   return runsAnyCode((wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, ""));
+}
+
+/** What live view says while its switch is off. */
+export const LIVE_VIEW_OFF = "Live view is turned off in Yam, so no agent may use it. Nothing was done.";
+
+/** What live view says of an application it never shows, without naming it. */
+export const LIVE_VIEW_CLOSED = "Live view never shows this application. Nothing was done.";
+
+/**
+ * What live view refuses before any grant is read, so nothing in a policy
+ * file can lift it: everything, while its switch is not `ask`; anyone but an
+ * agent; `*` or a whole display in place of an application; and a closed
+ * application — one in the ask set (system settings, password managers), one
+ * no agent may reach, and those the caller names as closed (`excluded`: Yam,
+ * the programs agents run in, and the ones they started).
+ */
+function liveViewRefusal(principal: Principal, check: Check, liveView: LiveViewSwitch | undefined): Decision | undefined {
+  const never: ErrorNext = { kind: "do-not-retry" };
+  if (liveView !== LIVE_VIEW_SWITCH) return denied(check, "off", LIVE_VIEW_OFF, never);
+  if (principal.kind !== "agent") return denied(check, "grant", "Only a connected agent may use live view. Nothing was done.", never);
+  if (check.target.trim() === "" || isWildcard(check.target) || check.target.trim().startsWith("display:")) {
+    return denied(check, "grant", "Live view is for applications named one by one, never for everything or a whole display. Nothing was done.", never);
+  }
+  if (check.excluded !== undefined || check.hard === true || sensitiveCheck(check) || askedName(check.target)) {
+    return denied(check, "excluded", LIVE_VIEW_CLOSED, never);
+  }
+  return undefined;
 }
 
 /** What a switch that is *Off* says: which one, and that no grant changes it. */

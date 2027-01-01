@@ -48,7 +48,7 @@ export interface AppBridge {
   /** "Install the yam command" (N7, Yam 0.2.5). Optional: a window without it does not offer it. */
   installYamCommand?(): Promise<{ readonly installed: boolean; readonly said: string; readonly copy?: string }>;
   /** Whether Yam's broker runs under this app (D3). */
-  setupStatus?(): Promise<{ readonly under: "yam" | "other" | "none"; readonly where?: string; readonly platform: string }>;
+  setupStatus?(): Promise<{ readonly under: "yam" | "other" | "none"; readonly where?: string; readonly left?: boolean; readonly platform: string }>;
   /** Whether this Yam is not the installed copy (YB-07), once a run. Optional: a window without it says nothing. */
   copyWarning?(): Promise<{ readonly said: string; readonly here: string; readonly others: readonly string[] } | null>;
   /** The window came back to the front (D3). */

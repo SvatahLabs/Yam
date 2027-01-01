@@ -454,9 +454,9 @@ Exit codes: 0 ok · 10 refused
 ### `yam access switch`
 
 ```text
-yam access switch <screen|pointer|keyboard|clipboard|windows|programs|apps> <off|ask|allowed> [--json]
+yam access switch <screen|pointer|keyboard|clipboard|windows|programs|apps|live-view> <off|ask|allowed> [--json]
 
-Turn one capability Off (no agent may, whatever it was allowed), to Ask (agents ask you first), or Allowed (programs you set to Allow may, without asking). Allowed never covers Yam, System Settings, password managers, or anything while agents are stopped; and an agent may use it only while Yam or yam access watch is open.
+Turn one capability Off (no agent may, whatever it was allowed), to Ask (agents ask you first), or Allowed (programs you set to Allow may, without asking). live-view, watching an application for a few seconds as a run of pictures, starts Off and is Off or Ask. Allowed never covers Yam, System Settings, password managers, or anything while agents are stopped; and an agent may use it only while Yam or yam access watch is open.
 
   --json  one JSON document on stdout, nothing else
 

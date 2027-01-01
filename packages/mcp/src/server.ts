@@ -58,7 +58,7 @@ import {
 } from "@svatah/yam-bindings-cli";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
 import type { LaunchPolicy } from "@svatah/yam-surface-control";
-import { HANDOVER_KEEPS, HANDOVER_WORDS, PERMISSION_NAMES, TERMINAL_NOTE, permissionByName, yourTerminal, type Permission } from "@svatah/yam-contract";
+import { LIVE_CLIP_LIMITS, LIVE_CLIP_OPERATION, liveClipResultSchema, type LiveClip, HANDOVER_KEEPS, HANDOVER_WORDS, PERMISSION_NAMES, TERMINAL_NOTE, permissionByName, yourTerminal, type Permission } from "@svatah/yam-contract";
 import {
   DECIDED_ELSEWHERE,
   accessBroker,
@@ -293,8 +293,11 @@ export function canAskHarness(capabilities: { readonly elicitation?: object } | 
  * the terminal's name: Claude Code shows an answer's title whole, where the
  * message below its first three lines is folded away, and the owner chose it
  * not knowing it let the agent see, click and type in their own terminal.
+ *
+ * Live view offers no handover: a handover never covers it, and the owner,
+ * asked only for a clip, gave the whole computer with the first answer.
  */
-function harnessAnswers(kind: HarnessFormKind, agent: string, terminal = false, terminalName?: string): Array<{ readonly const: HarnessAnswer; readonly title: string }> {
+function harnessAnswers(kind: HarnessFormKind, agent: string, terminal = false, terminalName?: string, live = false): Array<{ readonly const: HarnessAnswer; readonly title: string }> {
   const who = agent === "" ? "the agent" : agent;
   const where = terminalName === undefined || terminalName === "" ? "your terminal" : yourTerminal(terminalName);
   const all: Array<{ readonly const: HarnessAnswer; readonly title: string }> = [
@@ -304,7 +307,7 @@ function harnessAnswers(kind: HarnessFormKind, agent: string, terminal = false, 
     { const: "deny", title: "Deny" },
   ];
   // Once only for a held call (HX-01); a request for a handover is answered by one, or no.
-  const offered = all.filter((one) => (kind === "call" || one.const !== "once") && (kind !== "handover" || one.const === "handover" || one.const === "deny"));
+  const offered = all.filter((one) => !(live && kind !== "handover" && one.const === "handover") && (kind === "call" || one.const !== "once") && (kind !== "handover" || one.const === "handover" || one.const === "deny"));
   // In a terminal (YB-25): no handover, which does not cover it, and Deny first, as the default.
   return terminal && kind !== "handover" ? [...offered.filter((one) => one.const === "deny"), ...offered.filter((one) => one.const !== "deny" && one.const !== "handover")] : offered;
 }
@@ -321,7 +324,7 @@ export type HarnessFormKind = "call" | "request" | "handover";
  * title, and an optional reason. The SDK checks an accepted form against it
  * before this server reads it.
  */
-export function harnessForm(kind: HarnessFormKind = "call", agent = "", options: { readonly terminal?: boolean; readonly terminalName?: string } = {}) {
+export function harnessForm(kind: HarnessFormKind = "call", agent = "", options: { readonly terminal?: boolean; readonly terminalName?: string; readonly live?: boolean } = {}) {
   const terminal = options.terminal === true && kind !== "handover";
   return {
     type: "object" as const,
@@ -330,7 +333,7 @@ export function harnessForm(kind: HarnessFormKind = "call", agent = "", options:
         type: "string" as const,
         title: "Your answer",
         description: "Whether the agent may do this.",
-        oneOf: harnessAnswers(kind, agent, terminal, options.terminalName).map((one) => ({ const: one.const, title: one.title })),
+        oneOf: harnessAnswers(kind, agent, terminal, options.terminalName, options.live).map((one) => ({ const: one.const, title: one.title })),
         ...(terminal ? { default: "deny" } : {}),
       },
       reason: {
@@ -363,6 +366,7 @@ const RISK_BECAUSE: Readonly<Record<Permission, string>> = {
   "project.run": "running a project starts its programs, which can do anything your account can",
   "project.edit": "it can change a project's files",
   "screen.view": "it can see everything shown there, private things included",
+  "screen.live": "it can see what happens there as it happens, private things included",
   "input.pointer": "it can click anything there as if it were you",
   "input.keyboard": "it can type anything there as if it were you",
   "input.system": "system keys can reach any application, not only the one asked for",
@@ -370,6 +374,34 @@ const RISK_BECAUSE: Readonly<Record<Permission, string>> = {
   "clipboard.write": "what you paste next would be its text, not yours",
   "window.manage": "it can move, resize or close your windows",
 };
+
+const plural = (count: number, one: string): string => `${String(count)} ${one}${count === 1 ? "" : "s"}`;
+const LOWERED_WORDS = { seconds: "seconds", fps: "pictures a second", maxLongEdge: "pixels on the longest edge" } as const;
+
+/**
+ * A live clip as an agent reads it: one line on the whole clip, then each
+ * picture after a line that says which it is and when, and nothing after the
+ * last. In the answer alone, and in no file.
+ */
+export function clipContent(clip: LiveClip): Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> {
+  const count = clip.frames.length;
+  const first = [
+    `${plural(count, "picture")} of ${clip.applications.join(", ")} over ${(clip.ranMs / 1_000).toFixed(1)} seconds.`,
+    clip.reason === "full" ? "The clip ended because it was full." : "The clip ended because its time was up.",
+    ...(clip.changed ? [] : ["Nothing in it changed."]),
+    ...(clip.lowered.length === 0 ? [] : [`You asked for more than Yam gives, so it gave ${clip.lowered.map((one) => `${String(clip.given[one])} ${LOWERED_WORDS[one]}`).join(", ")}.`]),
+    ...(clip.notShown.length === 0 ? [] : [`Not shown, with no window you may see: ${clip.notShown.join(", ")}.`]),
+    "A window that opened during the clip is not in it.",
+    "Take a new screenshot before you click: these pictures are not for choosing a point.",
+  ].join(" ");
+  return [
+    { type: "text", text: first },
+    ...clip.frames.flatMap((frame, index) => [
+      { type: "text" as const, text: `Picture ${String(index + 1)} of ${String(count)}, at ${(frame.t / 1_000).toFixed(2)} seconds.` },
+      { type: "image" as const, data: frame.jpeg, mimeType: "image/jpeg" },
+    ]),
+  ];
+}
 
 /** The risk line (HX-04): the level, and why, from the ask that carries it. */
 function riskLine(ask: AskerView): string {
@@ -495,6 +527,11 @@ export function asksInTerminal(ask: AskerView | undefined): boolean {
   return Array.isArray(sensitive) && sensitive.includes("terminals");
 }
 
+/** Whether an ask is for live view, alone or with more: it is answered for itself, never by a handover. */
+export function asksForLiveView(ask: AskerView | undefined): boolean {
+  return ask !== undefined && ask.handover !== true && ask.asks.some((one) => one.permission === "screen.live");
+}
+
 /**
  * The terminal an ask would act in, by the name the broker gave it ("your
  * terminal (iTerm2)"), for the form's answers (YB-30); none from a broker
@@ -519,7 +556,7 @@ export function terminalNamed(ask: AskerView | undefined): string | undefined {
 export function harnessPrompt(ask: AskerView | undefined, agent: string, options: { readonly once: boolean }) {
   return {
     message: harnessQuestion(ask, agent, options),
-    requestedSchema: harnessForm(ask?.handover === true ? "handover" : options.once ? "call" : "request", agent, { terminal: asksInTerminal(ask), terminalName: terminalNamed(ask) }),
+    requestedSchema: harnessForm(ask?.handover === true ? "handover" : options.once ? "call" : "request", agent, { terminal: asksInTerminal(ask), terminalName: terminalNamed(ask), live: asksForLiveView(ask) }),
   };
 }
 
@@ -545,15 +582,20 @@ export function harnessQuestion(ask: AskerView | undefined, agent: string, optio
   const short = agent === "" ? "the agent" : agent;
   const handover = ask?.handover === true;
   const terminal = !handover && asksInTerminal(ask);
+  const live = asksForLiveView(ask);
   const choices = handover
     ? "Hand it over until the agent disconnects, or deny it."
     : terminal
       ? options.once === false
         ? "Deny it (the default), or allow it until the agent disconnects."
         : "Deny it (the default), allow it once, or allow it until the agent disconnects."
-      : options.once === false
-        ? "Hand it over, allow it until the agent disconnects, or deny it."
-        : "Hand it over, allow it once, allow it until the agent disconnects, or deny it.";
+      : live
+        ? options.once === false
+          ? "Allow it until the agent disconnects, or deny it."
+          : "Allow it once, allow it until the agent disconnects, or deny it."
+        : options.once === false
+          ? "Hand it over, allow it until the agent disconnects, or deny it."
+          : "Hand it over, allow it once, allow it until the agent disconnects, or deny it.";
   if (ask === undefined) return `${who} asks for your permission to use this computer through Yam, and Yam did not say for what.\n${stopLine()}\n\n${handoverParagraph(short)}\n\n${choices}`;
   const reason = (ask.reason as { readonly text?: unknown } | undefined)?.text;
   const said = typeof reason === "string" && reason.trim() !== "" ? [`The agent's reason, in its own words: “${reason}”`] : [];
@@ -612,7 +654,7 @@ export function harnessQuestion(ask: AskerView | undefined, agent: string, optio
     riskLine(ask),
     ...said,
   ];
-  lines.push("", handoverParagraph(short), "", choices);
+  lines.push(...(live ? [] : ["", handoverParagraph(short)]), "", choices);
   return lines.join("\n");
 }
 
@@ -2559,6 +2601,45 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           }),
         ),
     );
+    /*
+     * Live view (the first clip), over this server's own standard input and
+     * output alone: an HTTP server keeps its answers to send them again, and
+     * a clip is kept nowhere. The broker refuses one asked for over HTTP too.
+     */
+    if ((options.transport ?? "stdio") === "stdio") {
+      const live = LIVE_CLIP_OPERATION;
+      const shape = live.inputSchema.shape;
+      server.registerTool(
+        live.mcp.toolName,
+        {
+          title: live.mcp.annotations.title,
+          description: live.description,
+          annotations: live.mcp.annotations,
+          inputSchema: {
+            session: shape.session.describe("A display session from surface_connect"),
+            applications: shape.applications.describe('The applications to see, by name, such as "TextEdit": one to five'),
+            seconds: shape.seconds.describe(`How long: ${String(LIVE_CLIP_LIMITS.defaultSeconds)} seconds by default, ${String(LIVE_CLIP_LIMITS.seconds)} at most`),
+            fps: shape.fps.describe(`Pictures a second, ${String(LIVE_CLIP_LIMITS.fps)} at most; a clip holds ${String(LIVE_CLIP_LIMITS.frames)} pictures at most`),
+            maxLongEdge: shape.maxLongEdge.describe(`The longest edge of each picture in pixels: ${String(LIVE_CLIP_LIMITS.maxLongEdge)} by default, which is also the most`),
+            intent: OPTIONAL_INTENT,
+          },
+        },
+        async ({ session, applications, seconds, fps, maxLongEdge, intent }) => {
+          const answer = await call("live_clip", {
+            session,
+            applications,
+            ...(seconds === undefined ? {} : { seconds }),
+            ...(fps === undefined ? {} : { fps }),
+            ...(maxLongEdge === undefined ? {} : { maxLongEdge }),
+            ...(intent === undefined ? {} : { intent }),
+          });
+          const given = liveClipResultSchema.safeParse(answer["result"]);
+          // Anything but a whole clip is said in words, and never with a picture's bytes in them.
+          if (answer["status"] === "succeeded" && !given.success) throw new Error("Yam's broker sent a clip this server cannot read, so there are no pictures.");
+          return given.success && answer["status"] === "succeeded" ? { content: clipContent(given.data.clip) } : text(answer);
+        },
+      );
+    }
     server.registerTool(
       "surface_window",
       {
