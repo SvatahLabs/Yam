@@ -63,13 +63,15 @@ const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid
 /** Who holds the permissions: changed by a test, as moving the broker under the app would. */
 let holder = { program: "Terminal", path: "/System/Applications/Utilities/Terminal.app", isYam: false };
 let measured = 0;
+let screenState: OsPermissionRow["state"] = "denied";
+let refuseToAsk = false;
 const rows = async (): Promise<OsPermissionRow[]> => {
   measured += 1;
   return [
     { permission: "Accessibility", state: "granted", holder, enables: ["pressing"], canRequest: false, check: "ax/accessibility", settings: "x-apple.systempreferences:a" },
     {
       permission: "Screen Recording",
-      state: "denied",
+      state: screenState,
       holder,
       enables: ["screenshots"],
       fix: "Switch it on in System Settings.",
@@ -98,6 +100,7 @@ beforeAll(async () => {
     osPermissions: rows,
     requestOsPermission: async (check) => {
       asked.push(check);
+      if (refuseToAsk) throw new Error("osascript did not start");
       return true;
     },
     onAdopt: () => {
@@ -146,7 +149,7 @@ describe("the operating system's permissions (PA-12, CA-U06)", () => {
     const settingOf = async (path: string) => ((await accessBroker(person(), "POST", path, { open: true })).body as { settings?: string }).settings;
     expect(await settingOf("/access/os/screen-recording")).toBe("x-apple.systempreferences:s");
     expect(await settingOf("/access/os/ax%2Faccessibility")).toBe("x-apple.systempreferences:a");
-    expect(asked, "opening a setting asked macOS").toEqual([]);
+    expect(asked, "opening a setting asked macOS on the terminal's behalf").toEqual([]);
     expect((await accessBroker(person(), "POST", "/access/os/camera", {})).status).toBe(404);
   });
 
@@ -157,6 +160,33 @@ describe("the operating system's permissions (PA-12, CA-U06)", () => {
     expect(answer.status, JSON.stringify(answer.body)).toBe(200);
     expect(asked).toEqual(["ax/screen-recording"]);
     expect(measured, "the ask went on rows measured before the holder changed").toBeGreaterThan(before);
+  });
+
+  it("asks for Screen Recording before its setting opens, so macOS lists Yam there, and for nothing else", async () => {
+    holder = { program: "Yam Test", path: "/Applications/Yam Test.app", isYam: true };
+    await accessBroker(person(), "GET", "/access/os");
+    asked.length = 0;
+    const open = async (path: string) => await accessBroker(person(), "POST", path, { open: true });
+    const screen = await open("/access/os/screen-recording");
+    expect(screen.status, JSON.stringify(screen.body)).toBe(200);
+    expect((screen.body as { settings?: string }).settings).toBe("x-apple.systempreferences:s");
+    expect(asked, "the setting opened without Yam in its list").toEqual(["ax/screen-recording"]);
+    await open("/access/os/accessibility");
+    expect(asked, "a permission that was given was asked for again").toEqual(["ax/screen-recording"]);
+  });
+
+  it("opens the setting though the ask fails, and asks nothing once Screen Recording is given", async () => {
+    asked.length = 0;
+    refuseToAsk = true;
+    const failed = await accessBroker(person(), "POST", "/access/os/screen-recording", { open: true });
+    refuseToAsk = false;
+    expect((failed.body as { settings?: string }).settings).toBe("x-apple.systempreferences:s");
+    expect(asked).toEqual(["ax/screen-recording"]);
+    screenState = "granted";
+    asked.length = 0;
+    await accessBroker(person(), "POST", "/access/os/screen-recording", { open: true });
+    screenState = "denied";
+    expect(asked, "macOS was asked for what it had given").toEqual([]);
   });
 
   it("is a person's: an agent can neither read the rows nor ask", async () => {
