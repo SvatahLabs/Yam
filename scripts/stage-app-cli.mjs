@@ -57,6 +57,7 @@ import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnPnpmSync } from "./lib/pnpm.mjs";
+import { lockDifferences, tidyDeployment } from "./lib/stage-lock.mjs";
 import { stageNode } from "./lib/stage-node.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -76,8 +77,17 @@ for (const [name, dir] of [
 }
 
 /*
- * `--legacy` because this workspace does not inject workspace packages, and
- * `--prod` because the app spawns the CLI and never builds it.
+ * From the lockfile, so the app carries the versions this workspace was tested
+ * with and a build never asks npm what is newest. pnpm deploys from the shared
+ * lockfile only when workspace packages are injected, which is set for this one
+ * command: the workspace itself keeps its links, and `--legacy`, the way around
+ * the setting, ignores the lockfile (`scripts/lib/stage-lock.mjs` has what that
+ * cost). What was staged is compared with the lockfile, whatever pnpm did.
+ *
+ * `--prod` because the app spawns the CLI and never builds it. `playwright`,
+ * `@playwright/test` and `webdriverio` are the CLI's optional peers, and the
+ * lockfile counts a package's own peers among its dependencies, unless they are
+ * named as development dependencies too: then `--prod` leaves them out.
  *
  * `node-linker=hoisted` because Squirrel cannot pack pnpm's isolated layout.
  * Squirrel.Windows builds its installer with nuget.exe, which stops at 260
@@ -88,13 +98,12 @@ for (const [name, dir] of [
  * flat layout is 157 at the deepest, has no virtual store to link through, and
  * the CLI resolves its dependencies from it the same way.
  */
-function deploy(filter, to) {
+function deploy(filter, folder, to) {
   rmSync(to, { recursive: true, force: true });
-  const done = spawnPnpmSync(["deploy", "--filter", filter, "--prod", "--legacy", "--config.node-linker=hoisted", to], {
-    cwd: ROOT,
-    stdio: ["ignore", "pipe", "pipe"],
-    encoding: "utf8",
-  });
+  const done = spawnPnpmSync(
+    ["deploy", "--filter", filter, "--prod", "--config.inject-workspace-packages=true", "--config.node-linker=hoisted", to],
+    { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" },
+  );
   if (done.status !== 0) {
     process.stderr.write(done.stdout ?? "");
     process.stderr.write(done.stderr ?? "");
@@ -107,6 +116,12 @@ function deploy(filter, to) {
     process.exit(1);
   }
   pruneLinksOut(to);
+  tidyDeployment(to, join(ROOT, folder));
+  const differences = lockDifferences(to, { root: ROOT, importer: folder });
+  if (differences.length > 0) {
+    process.stderr.write(`What was staged for ${filter} is not what pnpm-lock.yaml has:\n${differences.map((one) => `  ${one}\n`).join("")}`);
+    process.exit(1);
+  }
 }
 
 /*
@@ -163,8 +178,8 @@ function stageAppNode(to) {
   }
 }
 
-deploy("@svatah/yam", out);
+deploy("@svatah/yam", "packages/cli", out);
 process.stdout.write(`staged the yam CLI for packaging at ${out}\n`);
 stageAppNode(out);
-deploy("@svatah/yam-mcp", mcpOut);
+deploy("@svatah/yam-mcp", "packages/mcp", mcpOut);
 process.stdout.write(`staged the yam MCP server for packaging at ${mcpOut}\n`);

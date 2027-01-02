@@ -449,20 +449,11 @@ jobs:
       # contract, because a stale bundle makes the application's own service
       # replace the session holder the suite is driving through — which reads
       # exactly like a defect in Yam and is a build that was not remade.
+      #
+      # The Playwright staged in the app is the lockfile's, so the browser it
+      # launches is the one `pnpm browsers` installed above.
       - name: Package the app
         run: pnpm --filter @svatah/yam-desktop package
-
-      # The packaged app drives pages with the Playwright staged inside it, which
-      # `pnpm deploy` resolves on its own (an optional peer: 1.65.2 when the
-      # workspace's lockfile has 1.62.1), so `pnpm browsers` above installs a
-      # build it does not look for, and Connect said "Install the browser" (CI
-      # run 48237113257). The app's own copy installs the one it launches, as
-      # its *Install the browser* does for a person.
-      - name: The packaged app's browser
-        shell: bash
-        run: |
-          yam=$(ls -d apps/desktop/out/Yam-darwin-*/Yam.app/Contents/Resources/yam | head -1)
-          "$yam/node" "$yam/dist/bin.js" surface install-browser --browser chromium
 
       - name: What this host can be asked
         run: node packages/cli/dist/bin.js surface doctor || true
@@ -621,14 +612,6 @@ jobs:
       # with the CLI staged inside it by the app's own `package` script.
       - name: Package the app
         run: pnpm --filter @svatah/yam-desktop package
-
-      # The same host the `yam-on-yam` job gives the suite, which `eval self`
-      # runs again as one of its sources: the browser the packaged app launches.
-      - name: The packaged app's browser
-        shell: bash
-        run: |
-          yam=$(ls -d apps/desktop/out/Yam-darwin-*/Yam.app/Contents/Resources/yam | head -1)
-          "$yam/node" "$yam/dist/bin.js" surface install-browser --browser chromium
 
       - name: What this host can be asked
         run: node packages/cli/dist/bin.js surface doctor || true

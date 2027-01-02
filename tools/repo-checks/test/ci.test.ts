@@ -596,7 +596,8 @@ describe("the two jobs that drive the packaged Yam stay in step", () => {
       expect(githubCommands(job).join("\n"), job).toContain("YAM_ON_YAM_RUNNER_GRANTS=1");
       expect(githubCommands(job).join("\n"), job).toContain("pnpm --filter @svatah/yam-desktop package");
     }
-    expect(step("self-parity", "The packaged app's browser")?.run).toBe(step("yam-on-yam", "The packaged app's browser")?.run);
+    // The app is staged from the lockfile, so the workspace's browsers are the ones it launches.
+    for (const job of ["yam-on-yam", "self-parity"]) expect(step(job, "Browsers")?.run, job).toBe("pnpm browsers");
   });
 
   it("runs the self flows on a change that touches what they read, not only at night", () => {
